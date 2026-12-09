@@ -1,0 +1,20 @@
+a: create table sh (x int)
+a: insert into sh values (1), (2), (3)
+b: select count(*) from sh
+a: create temp table sh (x int)
+a: insert into sh values (9)
+a: select count(*) from sh
+b: select count(*) from sh
+b: insert into sh values (4)
+a: select count(*) from sh
+a: select count(*) from public.sh
+a: drop table sh
+a: select count(*) from sh
+b: select count(*) from sh
+a: begin
+a: create temp table sh (x int)
+a: insert into sh values (5), (6)
+a: select count(*) from sh
+a: rollback
+a: select count(*) from sh
+b: select count(*) from pg_class where relname = 'sh'

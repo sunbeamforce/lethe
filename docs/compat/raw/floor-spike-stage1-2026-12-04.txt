@@ -1,0 +1,36 @@
+# bake-off session  2026-12-04 20:19:42 +0600
+host: macOS-15.6-arm64-arm-64bit-Mach-O arm64  java: openjdk version "21.0.11" 2026-04-21 LTS
+load average before: 20:19  up 17 days,  2:28, 6 users, load averages: 16.96 12.86 11.20
+docker containers running before: 2
+candidates: ['floor-spike']  cold runs: 20
+
+## floor-spike
+COLD floor-spike run=0 process_wall_ms=263 in_jvm_total_ms=188 start_ms=56 first_query_ms=131
+COLD floor-spike run=1 process_wall_ms=256 in_jvm_total_ms=189 start_ms=55 first_query_ms=133
+COLD floor-spike run=2 process_wall_ms=237 in_jvm_total_ms=169 start_ms=37 first_query_ms=131
+COLD floor-spike run=3 process_wall_ms=326 in_jvm_total_ms=244 start_ms=48 first_query_ms=196
+COLD floor-spike run=4 process_wall_ms=619 in_jvm_total_ms=523 start_ms=58 first_query_ms=464
+COLD floor-spike run=5 process_wall_ms=321 in_jvm_total_ms=222 start_ms=46 first_query_ms=175
+COLD floor-spike run=6 process_wall_ms=275 in_jvm_total_ms=203 start_ms=47 first_query_ms=156
+COLD floor-spike run=7 process_wall_ms=273 in_jvm_total_ms=204 start_ms=39 first_query_ms=165
+COLD floor-spike run=8 process_wall_ms=329 in_jvm_total_ms=233 start_ms=51 first_query_ms=181
+COLD floor-spike run=9 process_wall_ms=298 in_jvm_total_ms=222 start_ms=49 first_query_ms=172
+COLD floor-spike run=10 process_wall_ms=244 in_jvm_total_ms=162 start_ms=38 first_query_ms=123
+COLD floor-spike run=11 process_wall_ms=203 in_jvm_total_ms=146 start_ms=35 first_query_ms=111
+COLD floor-spike run=12 process_wall_ms=213 in_jvm_total_ms=158 start_ms=35 first_query_ms=123
+COLD floor-spike run=13 process_wall_ms=224 in_jvm_total_ms=157 start_ms=45 first_query_ms=111
+COLD floor-spike run=14 process_wall_ms=252 in_jvm_total_ms=178 start_ms=31 first_query_ms=146
+COLD floor-spike run=15 process_wall_ms=235 in_jvm_total_ms=170 start_ms=38 first_query_ms=132
+COLD floor-spike run=16 process_wall_ms=231 in_jvm_total_ms=163 start_ms=38 first_query_ms=124
+COLD floor-spike run=17 process_wall_ms=514 in_jvm_total_ms=433 start_ms=94 first_query_ms=338
+COLD floor-spike run=18 process_wall_ms=337 in_jvm_total_ms=234 start_ms=48 first_query_ms=185
+COLD floor-spike run=19 process_wall_ms=254 in_jvm_total_ms=171 start_ms=45 first_query_ms=125
+COLD-SUMMARY floor-spike n=20 process_wall median=259ms p95=619ms | in-JVM start+first-query median=188ms p95=523ms
+RESULT ops floor-spike | empty database + first query | n=20 median=4.14ms p95=5.37ms
+RESULT ops floor-spike | apply public schemas (3 scripts, 61 statements) | n=20 median=10.54ms p95=14.34ms
+RESULT ops floor-spike | migrated clone + first query (template) | n=20 median=3.26ms p95=10.36ms
+RESULT ops floor-spike | reset: rollback after 100 inserts (reset step only) | n=20 median=0.07ms p95=0.15ms
+RESULT ops floor-spike | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=0.10ms p95=0.28ms
+
+load average after: 20:19  up 17 days,  2:28, 6 users, load averages: 16.56 12.85 11.20
+docker containers running after: 2

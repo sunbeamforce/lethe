@@ -1,0 +1,25 @@
+# bake-off session  2026-12-04 20:19:50 +0600
+host: macOS-15.6-arm64-arm-64bit-Mach-O arm64  java: openjdk version "21.0.11" 2026-04-21 LTS
+load average before: 20:19  up 17 days,  2:28, 6 users, load averages: 16.56 12.85 11.20
+docker containers running before: 2
+candidates: ['floor-spike']  cold runs: 20
+
+## floor-spike
+RESULT mem floor-spike | dbs=0 | heap_mb=6 jvm_rss_mb=83 engine_external_mb=n/a
+RESULT mem floor-spike | dbs=1 | heap_mb=6 jvm_rss_mb=71 engine_external_mb=n/a
+RESULT mem floor-spike | dbs=10 | heap_mb=8 jvm_rss_mb=78 engine_external_mb=n/a
+RESULT mem floor-spike | dbs=50 | heap_mb=16 jvm_rss_mb=116 engine_external_mb=n/a
+RESULT conc floor-spike | threads=1 | ops_per_s=5775 errors=0
+RESULT conc floor-spike | threads=4 | ops_per_s=17778 errors=0
+RESULT conc floor-spike | threads=16 | ops_per_s=32715 errors=0
+RESULT lock floor-spike | second FOR UPDATE on the same row returned after 2 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock floor-spike | session A: ok in 3 ms | session B: ok in 2 ms
+FORK floor-spike rep=0 parallel=4 group_wall_ms=413 per_fork_ms=[309, 329, 303, 296] all_ok=True
+FORK floor-spike rep=1 parallel=4 group_wall_ms=545 per_fork_ms=[352, 327, 338, 312] all_ok=True
+FORK floor-spike rep=2 parallel=4 group_wall_ms=321 per_fork_ms=[227, 228, 210, 254] all_ok=True
+FORK floor-spike rep=3 parallel=4 group_wall_ms=341 per_fork_ms=[252, 276, 275, 247] all_ok=True
+FORK floor-spike rep=4 parallel=4 group_wall_ms=338 per_fork_ms=[262, 262, 260, 272] all_ok=True
+FORK-SUMMARY floor-spike parallel=4 n=5 group wall median=341ms max=545ms
+
+load average after: 20:20  up 17 days,  2:29, 6 users, load averages: 16.95 13.14 11.33
+docker containers running after: 2

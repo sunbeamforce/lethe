@@ -1,0 +1,3 @@
+a: select pg_advisory_lock('7')
+b: select pg_try_advisory_lock(7)
+a: select pg_advisory_unlock(7)

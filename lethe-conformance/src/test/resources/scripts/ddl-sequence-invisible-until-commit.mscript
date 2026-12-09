@@ -1,0 +1,6 @@
+b: begin
+b: create sequence sq
+b: select nextval('sq')
+a: select nextval('sq')
+b: commit
+a: select nextval('sq')

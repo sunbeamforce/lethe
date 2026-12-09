@@ -1,0 +1,9 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 0), (2, 0)
+c: begin isolation level serializable read only deferrable
+c: select count(*) from t
+a: begin isolation level serializable
+a: update t set v = 1 where id = 1
+a: commit
+c: select * from t order by id
+c: commit

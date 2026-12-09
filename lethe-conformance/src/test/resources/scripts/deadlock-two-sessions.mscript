@@ -1,0 +1,13 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1,0),(2,0),(3,0)
+a: set deadlock_timeout = '50ms'
+b: set deadlock_timeout = '50ms'
+a: begin
+b: begin
+a: update t set v = 1 where id = 1
+b: update t set v = 1 where id = 2
+a: update t set v = 2 where id = 2
+b: update t set v = 2 where id = 1
+a: commit
+b: rollback
+a: select id, v from t order by id

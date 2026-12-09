@@ -1,0 +1,16 @@
+/bench/
+target/
+build/
+.idea/
+.gradle/
+*.iml
+.DS_Store
+
+# Throwaway parser spike: generated ANTLR sources and local builds are not tracked
+lethe-bench/spikes/parser/src/main/java/com/sunbeamforce/lethe/spike/pg/
+lethe-bench/spikes/parser/target/
+
+# Native libraries are built locally by tools/build-native.sh and not tracked
+lethe-parser-native/native-libs/
+lethe-parser-native/native-build/
+.flattened-pom.xml

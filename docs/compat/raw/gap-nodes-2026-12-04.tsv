@@ -1,0 +1,344 @@
+NODES	petclinic	data-postgres.sql	1	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	2	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	3	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	4	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	5	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	6	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	7	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	8	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	9	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	10	InsertStmt	A_Const,IndexElem,InsertStmt,List,SelectStmt		
+NODES	petclinic	data-postgres.sql	11	InsertStmt	A_Const,IndexElem,InsertStmt,List,SelectStmt		
+NODES	petclinic	data-postgres.sql	12	InsertStmt	A_Const,IndexElem,InsertStmt,List,SelectStmt		
+NODES	petclinic	data-postgres.sql	13	InsertStmt	A_Const,IndexElem,InsertStmt,List,SelectStmt		
+NODES	petclinic	data-postgres.sql	14	InsertStmt	A_Const,IndexElem,InsertStmt,List,SelectStmt		
+NODES	petclinic	data-postgres.sql	15	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	16	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	17	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	18	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	19	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	20	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	21	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	22	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	23	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	24	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	25	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	26	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	27	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	28	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	29	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	30	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	31	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	32	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	33	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	34	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	35	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	36	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	37	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	38	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	39	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	40	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	41	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	42	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	43	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	44	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	45	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	46	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	data-postgres.sql	47	InsertStmt	A_Const,A_Expr,A_Star,BoolExpr,ColumnRef,InsertStmt,RangeVar,ResTarget,SelectStmt,String,SubLink		AEXPR_OP:=
+NODES	petclinic	schema-postgres.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	2	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	3	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	4	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	5	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	6	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	7	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	8	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	9	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	10	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	11	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	12	IndexStmt	IndexElem,IndexStmt		
+NODES	petclinic	schema-postgres.sql	13	IndexStmt	ColumnRef,FuncCall,IndexElem,IndexStmt,String	lower	
+NODES	petclinic	schema-postgres.sql	14	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	petclinic	schema-postgres.sql	15	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	1	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	2	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	3	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	4	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	5	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	6	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	7	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	8	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	9	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	10	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	11	DropStmt	DropStmt,List,String		
+NODES	quartz	tables_postgres.sql	12	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	13	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	14	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	15	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	16	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	17	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	18	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	19	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	20	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	21	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	22	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	quartz	tables_postgres.sql	23	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	24	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	25	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	26	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	27	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	28	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	29	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	30	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	31	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	32	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	33	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	34	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	35	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	36	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	37	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	38	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	39	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	40	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	41	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	42	IndexStmt	IndexElem,IndexStmt		
+NODES	quartz	tables_postgres.sql	43	TransactionStmt	TransactionStmt		
+NODES	spring-batch	schema-postgresql.sql	1	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	2	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	3	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	4	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	5	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	6	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-batch	schema-postgresql.sql	7	CreateSeqStmt	Boolean,CreateSeqStmt,DefElem,Float		
+NODES	spring-batch	schema-postgresql.sql	8	CreateSeqStmt	Boolean,CreateSeqStmt,DefElem,Float		
+NODES	spring-batch	schema-postgresql.sql	9	CreateSeqStmt	Boolean,CreateSeqStmt,DefElem,Float		
+NODES	spring-session	schema-postgresql.sql	1	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	spring-session	schema-postgresql.sql	2	IndexStmt	IndexElem,IndexStmt		
+NODES	spring-session	schema-postgresql.sql	3	IndexStmt	IndexElem,IndexStmt		
+NODES	spring-session	schema-postgresql.sql	4	IndexStmt	IndexElem,IndexStmt		
+NODES	spring-session	schema-postgresql.sql	5	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	advisory-locks.sql	1	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	pg_try_advisory_lock	
+NODES	synthetic	advisory-locks.sql	2	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	pg_try_advisory_lock	
+NODES	synthetic	advisory-locks.sql	3	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	pg_advisory_unlock	
+NODES	synthetic	advisory-locks.sql	4	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	pg_advisory_xact_lock	
+NODES	synthetic	alter-table-forms.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	alter-table-forms.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	alter-table-forms.sql	3	AlterTableStmt	A_Const,AlterTableCmd,AlterTableStmt,ColumnDef,Constraint,String		
+NODES	synthetic	alter-table-forms.sql	4	AlterTableStmt	AlterTableCmd,AlterTableStmt,ColumnDef,ColumnRef,String,TypeCast		
+NODES	synthetic	alter-table-forms.sql	5	RenameStmt	RenameStmt		
+NODES	synthetic	alter-table-forms.sql	6	AlterTableStmt	A_Const,A_Expr,AlterTableCmd,AlterTableStmt,ColumnRef,Constraint,String		AEXPR_OP:\u003c
+NODES	synthetic	alter-table-forms.sql	7	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	alter-table-forms.sql	8	AlterTableStmt	AlterTableCmd,AlterTableStmt		
+NODES	synthetic	alter-table-forms.sql	9	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	alter-table-forms.sql	10	RenameStmt	RenameStmt		
+NODES	synthetic	alter-table-forms.sql	11	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	arrays.sql	1	SelectStmt	A_ArrayExpr,A_Const,ResTarget,SelectStmt		
+NODES	synthetic	arrays.sql	2	SelectStmt	A_ArrayExpr,A_Const,A_Indices,A_Indirection,ResTarget,SelectStmt		
+NODES	synthetic	arrays.sql	3	SelectStmt	A_ArrayExpr,A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP_ANY:=
+NODES	synthetic	arrays.sql	4	SelectStmt	A_ArrayExpr,A_Const,FuncCall,ResTarget,SelectStmt,String	unnest	
+NODES	synthetic	arrays.sql	5	CreateStmt	ColumnDef,CreateStmt,Integer,String		
+NODES	synthetic	arrays.sql	6	InsertStmt	A_ArrayExpr,A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	arrays.sql	7	SelectStmt	A_Const,A_Expr,ColumnRef,RangeVar,ResTarget,SelectStmt,String		AEXPR_OP_ANY:=
+NODES	synthetic	arrays.sql	8	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,SortBy,String	array_agg	
+NODES	synthetic	arrays.sql	9	SelectStmt	A_ArrayExpr,A_Const,FuncCall,ResTarget,SelectStmt,String	cardinality	
+NODES	synthetic	boolean-and-casts.sql	1	SelectStmt	A_Const,ResTarget,SelectStmt,String,TypeCast		
+NODES	synthetic	boolean-and-casts.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:||
+NODES	synthetic	boolean-and-casts.sql	3	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:+
+NODES	synthetic	boolean-and-casts.sql	4	SelectStmt	A_Const,ResTarget,SelectStmt,String,TypeCast		
+NODES	synthetic	boolean-and-casts.sql	5	SelectStmt	A_Const,BoolExpr,ResTarget,SelectStmt		
+NODES	synthetic	boolean-and-casts.sql	6	SelectStmt	A_Const,A_Expr,NullTest,ResTarget,SelectStmt,String		AEXPR_DISTINCT:=,AEXPR_OP:=
+NODES	synthetic	case-and-text-compare.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	case-and-text-compare.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	case-and-text-compare.sql	3	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	case-and-text-compare.sql	4	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:=,AEXPR_OP:\u003c
+NODES	synthetic	case-and-text-compare.sql	5	SelectStmt	A_Const,A_Expr,ColumnRef,RangeVar,ResTarget,SelectStmt,String		AEXPR_OP:=
+NODES	synthetic	case-and-text-compare.sql	6	IndexStmt	IndexElem,IndexStmt		
+NODES	synthetic	case-and-text-compare.sql	7	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	check-and-not-null.sql	1	CreateStmt	A_Const,A_Expr,ColumnDef,ColumnRef,Constraint,CreateStmt,String		AEXPR_OP:\u003e
+NODES	synthetic	check-and-not-null.sql	2	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	check-and-not-null.sql	3	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	check-and-not-null.sql	4	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	check-and-not-null.sql	5	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	check-and-not-null.sql	6	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	copy-and-sequences.sql	1	CreateSeqStmt	CreateSeqStmt,DefElem,Integer		
+NODES	synthetic	copy-and-sequences.sql	2	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	currval,nextval	
+NODES	synthetic	copy-and-sequences.sql	3	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	setval	
+NODES	synthetic	copy-and-sequences.sql	4	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	nextval	
+NODES	synthetic	copy-and-sequences.sql	5	AlterSeqStmt	AlterSeqStmt,DefElem,Integer		
+NODES	synthetic	copy-and-sequences.sql	6	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	nextval	
+NODES	synthetic	distinct-on.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	distinct-on.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	distinct-on.sql	3	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	do-block-plpgsql.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	do-block-plpgsql.sql	2	DoStmt	DefElem,DoStmt,String		
+NODES	synthetic	do-block-plpgsql.sql	3	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	do-block-plpgsql.sql	4	CreateFunctionStmt	CreateFunctionStmt,DefElem,FunctionParameter,List,String	twice	
+NODES	synthetic	do-block-plpgsql.sql	5	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	twice	
+NODES	synthetic	fk-deferrable-cascade.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	fk-deferrable-cascade.sql	2	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	fk-deferrable-cascade.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	4	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	5	DeleteStmt	A_Const,A_Expr,ColumnRef,DeleteStmt,String		AEXPR_OP:=
+NODES	synthetic	fk-deferrable-cascade.sql	6	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	fk-deferrable-cascade.sql	7	TransactionStmt	TransactionStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	8	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	9	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	10	TransactionStmt	TransactionStmt		
+NODES	synthetic	fk-deferrable-cascade.sql	11	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	fk-deferrable-cascade.sql	12	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	for-update-skip-locked.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	for-update-skip-locked.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	for-update-skip-locked.sql	3	TransactionStmt	TransactionStmt		
+NODES	synthetic	for-update-skip-locked.sql	4	SelectStmt	A_Const,A_Expr,ColumnRef,LockingClause,RangeVar,ResTarget,SelectStmt,SortBy,String		AEXPR_OP:=
+NODES	synthetic	for-update-skip-locked.sql	5	UpdateStmt	A_Const,A_Expr,ColumnRef,ResTarget,String,UpdateStmt		AEXPR_OP:=
+NODES	synthetic	for-update-skip-locked.sql	6	TransactionStmt	TransactionStmt		
+NODES	synthetic	for-update-skip-locked.sql	7	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	for-update-skip-locked.sql	8	SelectStmt	A_Const,A_Expr,ColumnRef,LockingClause,RangeVar,ResTarget,SelectStmt,String		AEXPR_OP:=
+NODES	synthetic	generate-series.sql	1	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	generate_series	
+NODES	synthetic	generate-series.sql	2	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	generate_series	
+NODES	synthetic	generate-series.sql	3	SelectStmt	A_Const,A_Star,ColumnRef,FuncCall,List,RangeFunction,ResTarget,SelectStmt,SortBy,String,TypeCast	generate_series	
+NODES	synthetic	generated-columns.sql	1	CreateStmt	A_Const,A_Expr,ColumnDef,ColumnRef,Constraint,CreateStmt,String		AEXPR_OP:*
+NODES	synthetic	generated-columns.sql	2	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	generated-columns.sql	3	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	generated-columns.sql	4	UpdateStmt	A_Const,A_Expr,ColumnRef,ResTarget,String,UpdateStmt		AEXPR_OP:=
+NODES	synthetic	generated-columns.sql	5	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	identity-and-serial.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	identity-and-serial.sql	2	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	identity-and-serial.sql	3	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	identity-and-serial.sql	4	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	identity-and-serial.sql	5	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	identity-and-serial.sql	6	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	identity-and-serial.sql	7	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	identity-and-serial.sql	8	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	identity-and-serial.sql	9	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	identity-and-serial.sql	10	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	identity-and-serial.sql	11	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	identity-and-serial.sql	12	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	currval,pg_get_serial_sequence	
+NODES	synthetic	ilike-and-regex.sql	1	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_ILIKE:~~*
+NODES	synthetic	ilike-and-regex.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:~
+NODES	synthetic	ilike-and-regex.sql	3	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:~*
+NODES	synthetic	ilike-and-regex.sql	4	SelectStmt	A_Const,A_Expr,FuncCall,ResTarget,SelectStmt,String	similar_to_escape	AEXPR_SIMILAR:~
+NODES	synthetic	ilike-and-regex.sql	5	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	regexp_replace	
+NODES	synthetic	ilike-and-regex.sql	6	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	substring	
+NODES	synthetic	ilike-and-regex.sql	7	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_LIKE:~~
+NODES	synthetic	interval-arithmetic.sql	1	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:+
+NODES	synthetic	interval-arithmetic.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:-
+NODES	synthetic	interval-arithmetic.sql	3	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	age	
+NODES	synthetic	interval-arithmetic.sql	4	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:*
+NODES	synthetic	interval-arithmetic.sql	5	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:-
+NODES	synthetic	jsonb-operators.sql	1	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:-\u003e,AEXPR_OP:-\u003e\u003e
+NODES	synthetic	jsonb-operators.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:@\u003e
+NODES	synthetic	jsonb-operators.sql	3	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:||
+NODES	synthetic	jsonb-operators.sql	4	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	jsonb_set	
+NODES	synthetic	jsonb-operators.sql	5	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	jsonb_array_length,jsonb_typeof	
+NODES	synthetic	jsonb-operators.sql	6	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	jsonb-operators.sql	7	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	jsonb-operators.sql	8	SelectStmt	A_Const,A_Expr,ColumnRef,RangeVar,ResTarget,SelectStmt,String		AEXPR_OP:-\u003e\u003e,AEXPR_OP:=
+NODES	synthetic	jsonb-operators.sql	9	SelectStmt	A_Const,A_Expr,ColumnRef,RangeVar,ResTarget,SelectStmt,String		AEXPR_OP:-\u003e,AEXPR_OP:?
+NODES	synthetic	lateral-join.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	lateral-join.sql	2	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	lateral-join.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	lateral-join.sql	4	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	lateral-join.sql	5	SelectStmt	A_Const,A_Expr,ColumnRef,JoinExpr,RangeSubselect,RangeVar,ResTarget,SelectStmt,SortBy,String		AEXPR_OP:=
+NODES	synthetic	like-escape-and-wildcards.sql	1	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_LIKE:~~
+NODES	synthetic	like-escape-and-wildcards.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_LIKE:~~
+NODES	synthetic	like-escape-and-wildcards.sql	3	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_LIKE:~~
+NODES	synthetic	mixed-case-identifiers.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	mixed-case-identifiers.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	mixed-case-identifiers.sql	3	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,String		
+NODES	synthetic	mixed-case-identifiers.sql	4	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,String		
+NODES	synthetic	mixed-case-identifiers.sql	5	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	mixed-case-identifiers.sql	6	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,String		
+NODES	synthetic	mixed-case-identifiers.sql	7	SelectStmt	A_Const,A_Expr,ColumnRef,RangeVar,ResTarget,SelectStmt,String		AEXPR_ILIKE:~~*
+NODES	synthetic	null-ordering-and-sort.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	null-ordering-and-sort.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	null-ordering-and-sort.sql	3	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	null-ordering-and-sort.sql	4	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	null-ordering-and-sort.sql	5	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	null-ordering-and-sort.sql	6	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	null-ordering-and-sort.sql	7	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	numeric-and-integers.sql	1	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:/
+NODES	synthetic	numeric-and-integers.sql	2	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:%,AEXPR_OP:/
+NODES	synthetic	numeric-and-integers.sql	3	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:+
+NODES	synthetic	numeric-and-integers.sql	4	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:+
+NODES	synthetic	numeric-and-integers.sql	5	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:+
+NODES	synthetic	numeric-and-integers.sql	6	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:+
+NODES	synthetic	numeric-and-integers.sql	7	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	round	
+NODES	synthetic	numeric-and-integers.sql	8	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String,TypeCast		AEXPR_OP:/
+NODES	synthetic	numeric-and-integers.sql	9	SelectStmt	A_Const,A_Expr,ResTarget,SelectStmt,String		AEXPR_OP:/
+NODES	synthetic	on-conflict-do-update.sql	1	CreateStmt	A_Const,ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	on-conflict-do-update.sql	2	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	on-conflict-do-update.sql	3	InsertStmt	A_Const,A_Expr,ColumnRef,IndexElem,InsertStmt,List,ResTarget,SelectStmt,String		AEXPR_OP:+
+NODES	synthetic	on-conflict-do-update.sql	4	InsertStmt	A_Const,A_Expr,ColumnRef,IndexElem,InsertStmt,List,ResTarget,SelectStmt,String		AEXPR_OP:\u003e
+NODES	synthetic	on-conflict-do-update.sql	5	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	on-conflict-do-update.sql	6	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	on-conflict-do-update.sql	7	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	partial-unique-index.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	partial-unique-index.sql	2	IndexStmt	ColumnRef,IndexElem,IndexStmt,String		
+NODES	synthetic	partial-unique-index.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	partial-unique-index.sql	4	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	partial-unique-index.sql	5	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	partial-unique-index.sql	6	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	partial-unique-index.sql	7	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	partial-unique-index.sql	8	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	recursive-cte.sql	1	SelectStmt	A_Const,A_Expr,ColumnRef,CommonTableExpr,FuncCall,RangeVar,ResTarget,SelectStmt,String	sum	AEXPR_OP:+,AEXPR_OP:\u003c
+NODES	synthetic	recursive-cte.sql	2	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	recursive-cte.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	recursive-cte.sql	4	SelectStmt	A_Const,A_Expr,ColumnRef,CommonTableExpr,JoinExpr,NullTest,RangeVar,ResTarget,SelectStmt,SortBy,String		AEXPR_OP:+,AEXPR_OP:=
+NODES	synthetic	returning.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	returning.sql	2	InsertStmt	A_Const,ColumnRef,InsertStmt,List,ResTarget,SelectStmt,String		
+NODES	synthetic	returning.sql	3	UpdateStmt	A_Const,A_Expr,ColumnRef,FuncCall,ResTarget,String,UpdateStmt	upper	AEXPR_OP:=
+NODES	synthetic	returning.sql	4	DeleteStmt	A_Const,A_Expr,ColumnRef,DeleteStmt,ResTarget,String		AEXPR_OP:=
+NODES	synthetic	returning.sql	5	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	string-functions.sql	1	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	concat_ws	
+NODES	synthetic	string-functions.sql	2	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	split_part	
+NODES	synthetic	string-functions.sql	3	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	left,right	
+NODES	synthetic	string-functions.sql	4	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	format	
+NODES	synthetic	string-functions.sql	5	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	initcap,lpad,reverse	
+NODES	synthetic	string-functions.sql	6	SelectStmt	A_Const,ColumnRef,FuncCall,List,RangeSubselect,ResTarget,SelectStmt,SortBy,String	string_agg	
+NODES	synthetic	string-functions.sql	7	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	overlay,position	
+NODES	synthetic	string-functions.sql	8	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String	md5	
+NODES	synthetic	timestamptz-and-zone.sql	1	VariableSetStmt	A_Const,VariableSetStmt		
+NODES	synthetic	timestamptz-and-zone.sql	2	SelectStmt	A_Const,ResTarget,SelectStmt,String,TypeCast		
+NODES	synthetic	timestamptz-and-zone.sql	3	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	timezone	
+NODES	synthetic	timestamptz-and-zone.sql	4	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	date_trunc	
+NODES	synthetic	timestamptz-and-zone.sql	5	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	extract	
+NODES	synthetic	timestamptz-and-zone.sql	6	VariableSetStmt	A_Const,VariableSetStmt		
+NODES	synthetic	timestamptz-and-zone.sql	7	SelectStmt	A_Const,ResTarget,SelectStmt,String,TypeCast		
+NODES	synthetic	timestamptz-and-zone.sql	8	SelectStmt	A_Const,FuncCall,ResTarget,SelectStmt,String,TypeCast	date_trunc	
+NODES	synthetic	timestamptz-and-zone.sql	9	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	timestamptz-and-zone.sql	10	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	timestamptz-and-zone.sql	11	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,String		
+NODES	synthetic	transaction-time-and-isolation.sql	1	TransactionStmt	TransactionStmt		
+NODES	synthetic	transaction-time-and-isolation.sql	2	SelectStmt	A_Expr,FuncCall,ResTarget,SelectStmt,String	now	AEXPR_OP:=
+NODES	synthetic	transaction-time-and-isolation.sql	3	SelectStmt	A_Expr,FuncCall,ResTarget,SelectStmt,String	statement_timestamp,transaction_timestamp	AEXPR_OP:=
+NODES	synthetic	transaction-time-and-isolation.sql	4	TransactionStmt	TransactionStmt		
+NODES	synthetic	transaction-time-and-isolation.sql	5	VariableShowStmt	VariableShowStmt		
+NODES	synthetic	transaction-time-and-isolation.sql	6	TransactionStmt	A_Const,DefElem,TransactionStmt		
+NODES	synthetic	transaction-time-and-isolation.sql	7	VariableShowStmt	VariableShowStmt		
+NODES	synthetic	transaction-time-and-isolation.sql	8	TransactionStmt	TransactionStmt		
+NODES	synthetic	truncate-restart-identity.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	truncate-restart-identity.sql	2	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	truncate-restart-identity.sql	3	TruncateStmt	RangeVar,TruncateStmt		
+NODES	synthetic	truncate-restart-identity.sql	4	InsertStmt	A_Const,InsertStmt,List,ResTarget,SelectStmt		
+NODES	synthetic	truncate-restart-identity.sql	5	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,String		
+NODES	synthetic	update-from-delete-using.sql	1	CreateStmt	ColumnDef,Constraint,CreateStmt,String		
+NODES	synthetic	update-from-delete-using.sql	2	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	update-from-delete-using.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	update-from-delete-using.sql	4	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	update-from-delete-using.sql	5	UpdateStmt	A_Expr,ColumnRef,RangeVar,ResTarget,String,UpdateStmt		AEXPR_OP:+,AEXPR_OP:=
+NODES	synthetic	update-from-delete-using.sql	6	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	update-from-delete-using.sql	7	DeleteStmt	A_Const,A_Expr,BoolExpr,ColumnRef,DeleteStmt,RangeVar,String		AEXPR_OP:=,AEXPR_OP:\u003e
+NODES	synthetic	update-from-delete-using.sql	8	SelectStmt	ColumnRef,RangeVar,ResTarget,SelectStmt,SortBy,String		
+NODES	synthetic	varchar-length.sql	1	CreateStmt	A_Const,ColumnDef,CreateStmt,String		
+NODES	synthetic	varchar-length.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	varchar-length.sql	3	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	varchar-length.sql	4	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,String	length	
+NODES	synthetic	varchar-length.sql	5	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	varchar-length.sql	6	InsertStmt	A_Const,FuncCall,InsertStmt,List,SelectStmt,String	repeat	
+NODES	synthetic	varchar-length.sql	7	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,String	length	
+NODES	synthetic	window-functions.sql	1	CreateStmt	ColumnDef,CreateStmt,String		
+NODES	synthetic	window-functions.sql	2	InsertStmt	A_Const,InsertStmt,List,SelectStmt		
+NODES	synthetic	window-functions.sql	3	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,SortBy,String	row_number,sum	
+NODES	synthetic	window-functions.sql	4	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,SortBy,String	lag,rank	
+NODES	synthetic	window-functions.sql	5	SelectStmt	ColumnRef,FuncCall,RangeVar,ResTarget,SelectStmt,SortBy,String	avg	

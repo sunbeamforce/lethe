@@ -1,0 +1,10 @@
+a: listen ch
+a: unlisten ch
+b: notify ch, 'x'
+a: @notifications
+a: listen ch
+a: listen other
+a: unlisten *
+b: notify ch, 'y'
+b: notify other, 'z'
+a: @notifications

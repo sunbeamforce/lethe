@@ -1,0 +1,15 @@
+setup: create table control (batch int)
+setup: create table receipts (batch int, amount int)
+setup: insert into control values (1)
+a: begin isolation level serializable
+b: begin isolation level serializable
+a: select batch from control
+b: select sum(amount) from receipts where batch = 1
+a: insert into receipts values (1, 100)
+b: update control set batch = 2
+b: commit
+c: begin isolation level serializable read only
+c: select sum(amount) from receipts where batch = 1
+c: select batch from control
+a: commit
+c: commit

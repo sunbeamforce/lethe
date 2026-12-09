@@ -1,0 +1,5 @@
+a: begin
+a: set local statement_timeout = '100ms'
+a: select pg_sleep(5)
+a: rollback
+a: select pg_sleep(0.2)

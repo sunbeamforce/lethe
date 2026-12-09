@@ -1,0 +1,3 @@
+a: listen ch
+b: select pg_notify('ch', 'via function')
+a: @notifications

@@ -1,0 +1,35 @@
+# Synthetic features: self vs oracle (0 of 33 cases diverge)
+
+## advisory-locks: same
+## alter-table-forms: same
+## arrays: same
+## boolean-and-casts: same
+## case-and-text-compare: same
+## check-and-not-null: same
+## copy-and-sequences: same
+## distinct-on: same
+## do-block-plpgsql: same
+## fk-deferrable-cascade: same
+## for-update-skip-locked: same
+## generate-series: same
+## generated-columns: same
+## identity-and-serial: same
+## ilike-and-regex: same
+## interval-arithmetic: same
+## jsonb-operators: same
+## lateral-join: same
+## like-escape-and-wildcards: same
+## mixed-case-identifiers: same
+## null-ordering-and-sort: same
+## numeric-and-integers: same
+## on-conflict-do-update: same
+## partial-unique-index: same
+## recursive-cte: same
+## returning: same
+## string-functions: same
+## timestamptz-and-zone: same
+## transaction-time-and-isolation: same
+## truncate-restart-identity: same
+## update-from-delete-using: same
+## varchar-length: same
+## window-functions: same

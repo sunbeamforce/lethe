@@ -1,0 +1,5 @@
+a: select pg_advisory_lock(-5)
+a: select pg_advisory_lock(4294967297)
+b: select pg_try_advisory_lock(-5)
+b: select pg_try_advisory_lock(4294967297)
+a: select pg_advisory_unlock_all()

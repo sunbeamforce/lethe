@@ -1,0 +1,9 @@
+setup: create extension if not exists btree_gist
+setup: create table t (id int primary key, room int, r int4range, exclude using gist (room with =, r with &&))
+setup: insert into t values (1, 1, '[1,5)')
+setup: insert into t values (2, 1, '[10,20)')
+a: begin
+a: update t set r = '[3,4)' where id = 2
+b: update t set r = '[12,13)' where id = 1
+a: commit
+b: select id, room, r from t order by id

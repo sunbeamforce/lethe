@@ -1,0 +1,32 @@
+setup: create table t (id int primary key, v int)
+setup: create view vt as select * from t
+setup: create table pt (a int, b int) partition by range (a)
+setup: create table pt1 partition of pt for values from (0) to (10)
+a: begin
+a: lock table vt in access exclusive mode
+b: select count(*) from t
+a: rollback
+a: begin
+a: lock table t in access exclusive mode
+b: select count(*) from vt
+a: rollback
+a: begin
+a: lock table pt in share mode
+b: insert into pt1 values (1, 1)
+a: rollback
+a: begin
+a: lock table pt1 in share mode
+b: select count(*) from pt
+b: insert into pt values (2, 2)
+a: rollback
+a: begin
+a: comment on table t is 'x'
+b: begin
+b: comment on table t is 'y'
+a: commit
+b: commit
+a: begin
+a: analyze t
+b: select count(*) from t
+b: update t set v = 1
+a: commit

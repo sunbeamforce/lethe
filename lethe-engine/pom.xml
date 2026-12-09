@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.sunbeamforce</groupId>
+    <artifactId>lethe-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>lethe-engine</artifactId>
+  <name>lethe-engine</name>
+  <description>The Lethe database engine: storage, MVCC transactions, locks, types, catalogs and a PL/pgSQL interpreter, behaving like PostgreSQL 16 and 17.</description>
+
+  <properties>
+    <!-- Library modules target Java 17 (ADR 0010); built with JDK 21 using release 17 and the Kotlin jdk-release 17 flag -->
+    <java.version>17</java.version>
+    <maven.compiler.release>17</maven.compiler.release>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.sunbeamforce</groupId>
+      <artifactId>lethe-sql</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>src/main/kotlin</sourceDirectory>
+    <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries><Automatic-Module-Name>com.sunbeamforce.lethe.engine</Automatic-Module-Name></manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <configuration>
+          <jvmTarget>17</jvmTarget>
+          <args>
+            <arg>-Xjdk-release=17</arg>
+            <!-- lethe-sql keeps its declarations internal; the engine is its friend module -->
+            <arg>-Xfriend-paths=${project.basedir}/../lethe-sql/target/classes,${project.basedir}/../lethe-sql/target/lethe-sql-${project.version}.jar</arg>
+          </args>
+        </configuration>
+        <executions>
+          <execution>
+            <id>compile</id>
+            <configuration>
+              <args>
+                <arg>-Xjdk-release=17</arg>
+                <arg>-Xfriend-paths=${project.basedir}/../lethe-sql/target/classes,${project.basedir}/../lethe-sql/target/lethe-sql-${project.version}.jar</arg>
+                <arg>-Xexplicit-api=strict</arg>
+              </args>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <!-- Central requires a javadoc jar; the engine declares no public API (Dokka documents nothing), so the jar carries a note -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-jar-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>javadoc-placeholder</id>
+                <phase>package</phase>
+                <goals><goal>jar</goal></goals>
+                <configuration><classifier>javadoc</classifier><classesDirectory>${project.basedir}/src/javadoc-placeholder</classesDirectory></configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

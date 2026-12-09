@@ -1,0 +1,11 @@
+create table at (id int primary key, v text);
+insert into at values (1, '10'), (2, '20');
+alter table at add column w int default 7;
+alter table at alter column v type int using v::int;
+alter table at rename column w to ww;
+alter table at add constraint ck check (v < 100);
+insert into at values (3, 500, 1);
+alter table at drop constraint ck;
+insert into at values (3, 500, 1);
+alter table at rename to at2;
+select id, v, ww from at2 order by id;

@@ -1,0 +1,4 @@
+a: select pg_advisory_lock(1)
+b: select pg_advisory_lock(1)
+c: select pg_cancel_backend({pid:b})
+a: select pg_advisory_unlock(1)

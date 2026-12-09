@@ -1,0 +1,7 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: select id from q where id = 1 for key share
+b: update q set id = 10 where id = 1
+a: rollback
+b: select id, st from q order by id

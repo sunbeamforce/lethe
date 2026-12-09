@@ -1,0 +1,4 @@
+a: select pg_advisory_lock(1)
+b: set lock_timeout = '100ms'
+b: select pg_advisory_lock(1)
+a: select pg_advisory_unlock(1)

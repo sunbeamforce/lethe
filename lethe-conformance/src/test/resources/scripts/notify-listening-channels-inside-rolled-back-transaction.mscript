@@ -1,0 +1,6 @@
+a: listen keep
+a: begin
+a: listen gone
+a: select * from pg_listening_channels() order by 1
+a: rollback
+a: select * from pg_listening_channels() order by 1

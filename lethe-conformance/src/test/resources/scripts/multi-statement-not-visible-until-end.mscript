@@ -1,0 +1,4 @@
+setup: create table t (id int primary key, v int)
+a: insert into t values (1, 0); select pg_sleep(0.2); insert into t values (2, 0)
+b: select count(*) from t
+a: select count(*) from t

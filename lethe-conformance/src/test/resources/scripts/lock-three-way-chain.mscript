@@ -1,0 +1,7 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: select id from q where id = 1 for update
+b: select id from q where id = 1 for update
+c: select id from q where id = 1 for update
+a: commit

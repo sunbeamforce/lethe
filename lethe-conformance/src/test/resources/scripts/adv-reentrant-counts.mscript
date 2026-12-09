@@ -1,0 +1,8 @@
+a: select pg_advisory_lock(1)
+a: select pg_advisory_lock(1)
+b: select pg_try_advisory_lock(1)
+a: select pg_advisory_unlock(1)
+b: select pg_try_advisory_lock(1)
+a: select pg_advisory_unlock(1)
+b: select pg_try_advisory_lock(1)
+a: select pg_advisory_unlock(1)

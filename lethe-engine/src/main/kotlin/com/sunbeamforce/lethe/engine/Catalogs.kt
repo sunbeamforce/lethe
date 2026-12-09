@@ -1,0 +1,636 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sunbeamforce Limited
+package com.sunbeamforce.lethe.engine
+
+import com.sunbeamforce.lethe.engine.types.*
+
+/**
+ * The `pg_catalog` and `information_schema` relations the engine serves, as virtual relations over its own state. M1.6 grows this list in
+ * the order the captured client traffic needs it. Columns are the Postgres ones clients read; object ids are allocated by [Database.oidOf].
+ */
+internal object Catalogs {
+    private val nameColumns = setOf("relname", "attname", "nspname", "typname", "conname", "rolname", "datname", "amname", "proname")
+    private val aclArr = ArrayType(AclItem)
+    private fun aclText(a: List<AclEntry>?): Any? = a?.map { it.toString() }
+    private fun col(name: String, type: PgType = if (name in nameColumns) Name else Text) = Column(name, type, false, null)
+    private val oid = Oid
+    private val int2vec = ArrayType(Int2)
+    private val oidVec = ArrayType(Oid)
+
+    private const val PG_CATALOG = 11L
+    private const val PUBLIC = 2200L
+    private const val INFO_SCHEMA = 13000L
+
+    fun namespaceOid(name: String): Long = when (name) { "pg_catalog" -> PG_CATALOG; "public" -> PUBLIC; "information_schema" -> INFO_SCHEMA; else -> 16384L + (name.hashCode().toLong() and 0xFFFF) }
+
+    // ---- pg_type ---------------------------------------------------------------------------------------------------------------------
+
+    private class TypeRow(val oid: Int, val name: String, val len: Int, val category: Char, val elem: Int = 0, val array: Int = 0, val byVal: Boolean = false, val input: String = name + "in")
+
+    private val builtinTypes: List<TypeRow> = listOf(
+        TypeRow(16, "bool", 1, 'B', array = 1000, byVal = true), TypeRow(17, "bytea", -1, 'U', array = 1001), TypeRow(18, "char", 1, 'Z', byVal = true), TypeRow(19, "name", 64, 'S'),
+        TypeRow(20, "int8", 8, 'N', array = 1016, byVal = true), TypeRow(21, "int2", 2, 'N', array = 1005, byVal = true), TypeRow(23, "int4", 4, 'N', array = 1007, byVal = true),
+        TypeRow(25, "text", -1, 'S', array = 1009), TypeRow(26, "oid", 4, 'N', array = 1028, byVal = true), TypeRow(700, "float4", 4, 'N', array = 1021, byVal = true), TypeRow(701, "float8", 8, 'N', array = 1022, byVal = true),
+        TypeRow(705, "unknown", -2, 'X'), TypeRow(1033, "aclitem", 12, 'U', array = 1034), TypeRow(114, "json", -1, 'U', array = 199), TypeRow(2249, "record", -1, 'P', array = 2287), TypeRow(3904, "int4range", -1, 'R', array = 3905), TypeRow(3906, "numrange", -1, 'R', array = 3907), TypeRow(3908, "tsrange", -1, 'R', array = 3909), TypeRow(3910, "tstzrange", -1, 'R', array = 3911), TypeRow(3912, "daterange", -1, 'R', array = 3913), TypeRow(3926, "int8range", -1, 'R', array = 3927), TypeRow(4451, "int4multirange", -1, 'M', array = 6150), TypeRow(4532, "nummultirange", -1, 'M', array = 6151), TypeRow(4533, "tsmultirange", -1, 'M', array = 6152), TypeRow(4534, "tstzmultirange", -1, 'M', array = 6153), TypeRow(4535, "datemultirange", -1, 'M', array = 6155), TypeRow(4536, "int8multirange", -1, 'M', array = 6157), TypeRow(3220, "pg_lsn", 8, 'U', array = 3221, byVal = true), TypeRow(28, "xid", 4, 'U', array = 1011, byVal = true), TypeRow(5069, "xid8", 8, 'U', array = 271, byVal = true), TypeRow(5038, "pg_snapshot", -1, 'U', array = 5039), TypeRow(2970, "txid_snapshot", -1, 'U', array = 2949), TypeRow(142, "xml", -1, 'U', array = 143), TypeRow(600, "point", 16, 'G', array = 1017), TypeRow(601, "lseg", 32, 'G', array = 1018), TypeRow(603, "box", 32, 'G', array = 1020), TypeRow(628, "line", 24, 'G', array = 629), TypeRow(718, "circle", 24, 'G', array = 719), TypeRow(602, "path", -1, 'G', array = 1019), TypeRow(604, "polygon", -1, 'G', array = 1027), TypeRow(2206, "regtype", 4, 'N', array = 2211, byVal = true), TypeRow(4089, "regnamespace", 4, 'N', array = 4090, byVal = true), TypeRow(4191, "regcollation", 4, 'N', array = 4192, byVal = true), TypeRow(3769, "regdictionary", 4, 'N', array = 3770, byVal = true), TypeRow(4096, "regrole", 4, 'N', array = 4097, byVal = true), TypeRow(24, "regproc", 4, 'N', array = 1008, byVal = true), TypeRow(2202, "regprocedure", 4, 'N', array = 2207, byVal = true), TypeRow(2203, "regoper", 4, 'N', array = 2208, byVal = true), TypeRow(2204, "regoperator", 4, 'N', array = 2209, byVal = true), TypeRow(790, "money", 8, 'N', array = 791, byVal = true), TypeRow(1266, "timetz", 12, 'D', array = 1270), TypeRow(1560, "bit", -1, 'V', array = 1561), TypeRow(1562, "varbit", -1, 'V', array = 1563), TypeRow(869, "inet", -1, 'I', array = 1041), TypeRow(650, "cidr", -1, 'I', array = 651), TypeRow(829, "macaddr", 6, 'U', array = 1040), TypeRow(774, "macaddr8", 8, 'U', array = 775), TypeRow(1042, "bpchar", -1, 'S', array = 1014), TypeRow(1043, "varchar", -1, 'S', array = 1015), TypeRow(1082, "date", 4, 'D', array = 1182, byVal = true),
+        TypeRow(1083, "time", 8, 'D', array = 1183, byVal = true), TypeRow(1114, "timestamp", 8, 'D', array = 1115, byVal = true), TypeRow(1184, "timestamptz", 8, 'D', array = 1185, byVal = true),
+        TypeRow(1186, "interval", 16, 'T', array = 1187), TypeRow(1700, "numeric", -1, 'N', array = 1231), TypeRow(2205, "regclass", 4, 'N', byVal = true), TypeRow(2950, "uuid", 16, 'U', array = 2951),
+        TypeRow(3802, "jsonb", -1, 'U', array = 3807), TypeRow(1790, "refcursor", -1, 'U', array = 2201), TypeRow(3614, "tsvector", -1, 'U', array = 3643), TypeRow(3615, "tsquery", -1, 'U', array = 3645), TypeRow(3734, "regconfig", 4, 'N', array = 3735, byVal = true), TypeRow(114, "json", -1, 'U', array = 199), TypeRow(2249, "record", -1, 'P'), TypeRow(2278, "void", 4, 'P', byVal = true),
+    )
+
+    private val typeRows: List<Array<Any?>> by lazy {
+        val base = builtinTypes.map { t ->
+            arrayOf<Any?>(t.oid.toLong(), t.name, PG_CATALOG, 10L, t.len.toShort(), t.byVal, if (t.category == 'R') "r" else if (t.category == 'M') "m" else if (t.category == 'P') "p" else "b", (if (t.category == 'M') "R" else t.category.toString()), false, true, ",", 0L, t.elem.toLong(), t.array.toLong(), t.input, t.name + "out", false, 0L, -1, 0, 0L)
+        }
+        val arrays = builtinTypes.filter { it.array != 0 }.map { t ->
+            arrayOf<Any?>(t.array.toLong(), "_" + t.name, PG_CATALOG, 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, t.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)
+        }
+        base + arrays
+    }
+
+    private val types = VirtualRelation("pg_catalog", "pg_type", listOf(col("oid", oid), col("typname"), col("typnamespace", oid), col("typowner", oid), col("typlen", Int2), col("typbyval", Bool), col("typtype"), col("typcategory"),
+        col("typispreferred", Bool), col("typisdefined", Bool), col("typdelim"), col("typrelid", oid), col("typelem", oid), col("typarray", oid), col("typinput"), col("typoutput"), col("typnotnull", Bool), col("typbasetype", oid), col("typtypmod", Int4), col("typndims", Int4), col("typcollation", oid), col("typacl", aclArr))) { s ->
+        withTypeAcls(s, typeRows + (if (s.db.extensions.containsKey("citext")) listOf(
+            arrayOf<Any?>(Citext.oid.toLong(), "citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "S", false, true, ",", 0L, 0L, Citext.ARRAY_OID.toLong(), "citextin", "citextout", false, 0L, -1, 0, 0L),
+            arrayOf<Any?>(Citext.ARRAY_OID.toLong(), "_citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Citext.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + s.db.allEnums().flatMap { e -> listOf(
+            arrayOf<Any?>(e.oid.toLong(), e.name, namespaceOid(e.schema), ownerOid(s, e.owner), 4.toShort(), true, "e", "E", false, true, ",", 0L, 0L, e.arrayOid.toLong(), "enum_in", "enum_out", false, 0L, -1, 0, 0L),
+            arrayOf<Any?>(e.arrayOid.toLong(), "_" + e.name, namespaceOid(e.schema), ownerOid(s, e.owner), (-1).toShort(), false, "b", "A", false, true, ",", 0L, e.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) } +
+        s.db.allDomains().map { d -> arrayOf<Any?>(d.domainOid.toLong(), d.name, namespaceOid(d.schema), ownerOid(s, d.owner), d.typlen.toShort(), d.typlen in 1..8, "d", typeCategory(d.base), false, true, ",", 0L, 0L, 0L, "domain_in", "domain_out", d.notNull, typeOidOf(d.base).toLong(), -1, 0, 0L) })
+    }
+    /** Adds the `typacl` column: the access list of each enum and domain, null for every other type. */
+    private fun withTypeAcls(s: EngineSession, rows: List<Array<Any?>>): List<Array<Any?>> {
+        val acls = HashMap<Long, Any?>()
+        for (e in s.db.allEnums()) { acls[e.oid.toLong()] = aclText(e.acl) }
+        for (d in s.db.allDomains()) acls[d.domainOid.toLong()] = aclText(d.acl)
+        return rows.map { r -> val x = r.copyOf(r.size + 1); x[r.size] = acls[r[0] as Long]; x }
+    }
+
+    private fun typeCategory(t: PgType): String = builtinTypes.firstOrNull { it.oid == t.oid }?.category?.toString() ?: "U"
+
+    private val pgEnum = VirtualRelation("pg_catalog", "pg_enum", listOf(col("oid", oid), col("enumtypid", oid), col("enumsortorder", Float8), col("enumlabel", Name))) { s ->
+        s.db.allEnums().flatMap { e -> e.labels.mapIndexed { i, l -> arrayOf<Any?>(s.db.oidOf(Pair(e, l)), e.oid.toLong(), (i + 1).toDouble(), l) } }
+    }
+
+    // ---- pg_class, pg_attribute, pg_index, pg_attrdef, pg_constraint ------------------------------------------------------------------
+
+    private fun relOid(s: EngineSession, t: Table) = s.db.oidOf(t)
+    private fun idxOid(s: EngineSession, c: UniqueConstraint) = s.db.oidOf(c)
+
+    private class Indexed(val table: Table, val name: String, val cols: List<Int>, val unique: Boolean, val primary: Boolean, val constraint: UniqueConstraint?, val exclusion: ExclusionConstraint? = null)
+
+    private fun indexes(s: EngineSession): List<Indexed> = s.db.allTables().flatMap { t ->
+        t.constraints.map { Indexed(t, it.name, it.columns, true, it.primary, it) } + t.plainIndexes.map { (n, cols) -> Indexed(t, n, cols, false, false, null) } +
+            t.exclusions.map { ex -> Indexed(t, ex.name, ex.elements.map { e -> (e.expr as? com.sunbeamforce.lethe.sql.Expr.ColumnRef)?.let { c -> t.columnIndex(c.name) } ?: -1 }, false, false, null, ex) }
+    }
+
+    /** The oids `pg_class` gives the indexes of [t] (for `pg_locks`, which lists the locks on a table's indexes beside the table's own). */
+    internal fun indexOidsOf(s: EngineSession, t: Table): List<Long> =
+        (t.constraints.map { idxOid(s, it) } + t.plainIndexes.entries.map { s.db.oidOf(it) } + t.exclusions.map { s.db.oidOf(Pair(it, "index")) })
+
+    /** The table and index name behind an index oid, or null. */
+    internal fun indexByOid(s: EngineSession, oid: Long): Pair<Table, String>? {
+        for (t in s.db.allTables()) {
+            t.constraints.firstOrNull { idxOid(s, it) == oid }?.let { return t to it.name }
+            t.plainIndexes.entries.firstOrNull { s.db.oidOf(it) == oid }?.let { return t to it.key }
+            t.exclusions.firstOrNull { s.db.oidOf(Pair(it, "index")) == oid }?.let { return t to it.name }
+        }
+        return null
+    }
+
+    private fun indexOid(s: EngineSession, ix: Indexed): Long = ix.exclusion?.let { s.db.oidOf(Pair(it, "index")) } ?: ix.constraint?.let { idxOid(s, it) } ?: s.db.oidOf(ix.table.plainIndexes.entries.first { it.key == ix.name })
+
+    internal fun typeOidOf(t: PgType): Long = when (t) {
+        is ArrayType -> ArrayType.arrayOid(t.element).toLong()
+        is VarcharType -> 1043; is CharType -> 1042; is NumericType -> 1700
+        else -> t.oid
+    }.toLong()
+
+    private fun typmodOf(t: PgType): Int = when (t) {
+        is VarcharType -> t.limit?.plus(4) ?: -1
+        is BitType -> t.limit ?: -1
+        is VarbitType -> t.limit ?: -1
+        is CharType -> t.limit?.plus(4) ?: -1
+        is NumericType -> t.precision.let { p -> if (p == null) -1 else ((p shl 16) or (t.scale ?: 0)) + 4 }
+        else -> -1
+    }
+
+    private val classes = VirtualRelation("pg_catalog", "pg_class", listOf(col("oid", oid), col("relname"), col("relnamespace", oid), col("reltype", oid), col("reloftype", oid), col("relowner", oid), col("relam", oid), col("relfilenode", oid),
+        col("reltablespace", oid), col("relpages", Int4), col("reltuples", Float4), col("relallvisible", Int4), col("reltoastrelid", oid), col("relhasindex", Bool), col("relisshared", Bool), col("relpersistence"), col("relkind"),
+        col("relnatts", Int2), col("relchecks", Int2), col("relhasrules", Bool), col("relhastriggers", Bool), col("relhassubclass", Bool), col("relrowsecurity", Bool), col("relforcerowsecurity", Bool), col("relispopulated", Bool),
+        col("relreplident"), col("relispartition", Bool), col("relrewrite", oid), col("relfrozenxid", Int4), col("relminmxid", Int4), col("relacl", aclArr), col("reloptions"), col("relpartbound")) ) { s ->
+        val out = ArrayList<Array<Any?>>()
+        for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
+            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty(), t.partitions.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
+        for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
+            v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
+        val unloggedSeqs = s.db.allTables().filter { it.unlogged }.flatMap { it.ownedSequences }.toSet()
+        for ((schema, q) in s.db.allSequences()) out += arrayOf<Any?>(s.db.oidOf(q), q.name, namespaceOid(schema), 0L, 0L, ownerOid(s, q.owner), 0L, 0L, 0L, 1, 1f, 0, 0L, false, false, if (isTempSchema(schema)) "t" else if (q in unloggedSeqs) "u" else "p", "S", 3.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(q.acl), null, null)
+        for (ix in indexes(s)) out += arrayOf<Any?>(indexOid(s, ix), ix.name, namespaceOid(ix.table.schema), 0L, 0L, ownerOid(s, ix.table.owner), 403L, 0L, 0L, (ix.table.indexRel[ix.name]?.first ?: 1), (ix.table.indexRel[ix.name]?.second ?: 0f), 0, 0L, false, false, if (isTempSchema(ix.table.schema)) "t" else if (ix.table.unlogged) "u" else "p", "i", ix.cols.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, null, null, null)
+        out
+    }
+
+    private val attributes = VirtualRelation("pg_catalog", "pg_attribute", listOf(col("attrelid", oid), col("attname"), col("atttypid", oid), col("attstattarget", Int4), col("attlen", Int2), col("attnum", Int2), col("attndims", Int4),
+        col("attcacheoff", Int4), col("atttypmod", Int4), col("attbyval", Bool), col("attalign"), col("attstorage"), col("attcompression"), col("attnotnull", Bool), col("atthasdef", Bool), col("atthasmissing", Bool),
+        col("attidentity"), col("attgenerated"), col("attisdropped", Bool), col("attislocal", Bool), col("attinhcount", Int4), col("attcollation", oid), col("attacl", aclArr), col("attoptions"), col("attfdwoptions"), col("attmissingval"))) { s ->
+        val out = ArrayList<Array<Any?>>()
+        for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
+            out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, "i", "p", "", c.notNull, c.default != null, false,
+                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, true, 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, null, null)
+        }
+        for (v in s.db.allViews()) v.columns.forEachIndexed { i, c ->
+            out += arrayOf<Any?>(s.db.oidOf(v), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, "i", "p", "", false, false, false, "", "", false, true, 0,
+                if (TypeSupport.isTextLike(c.type)) 100L else 0L, aclText(v.columnAcls[c.name]), null, null, null)
+        }
+        for (ix in indexes(s)) ix.cols.forEachIndexed { i, ci ->
+            if (ci < 0) return@forEachIndexed
+            val c = ix.table.columns[ci]
+            out += arrayOf<Any?>(indexOid(s, ix), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), false, "i", "p", "", false, false, false, "", "", false, true, 0, 0L, null, null, null, null)
+        }
+        out
+    }
+
+    private val attrdefs = VirtualRelation("pg_catalog", "pg_attrdef", listOf(col("oid", oid), col("adrelid", oid), col("adnum", Int2), col("adbin"))) { s ->
+        s.db.allTables().flatMap { t -> t.columns.mapIndexedNotNull { i, c -> c.default?.let { d -> arrayOf<Any?>(s.db.oidOf(Pair(t, c)), relOid(s, t), (i + 1).toShort(), Deparse.expr(d, c.type)) } } }
+    }
+
+    private val indexRel = VirtualRelation("pg_catalog", "pg_index", listOf(col("indexrelid", oid), col("indrelid", oid), col("indnatts", Int2), col("indnkeyatts", Int2), col("indisunique", Bool), col("indnullsnotdistinct", Bool),
+        col("indisprimary", Bool), col("indisexclusion", Bool), col("indimmediate", Bool), col("indisclustered", Bool), col("indisvalid", Bool), col("indcheckxmin", Bool), col("indisready", Bool), col("indislive", Bool),
+        col("indisreplident", Bool), col("indkey", int2vec), col("indcollation", oidVec), col("indclass", oidVec), col("indoption", int2vec), col("indexprs"), col("indpred"))) { s ->
+        indexes(s).map { ix ->
+            arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, false,
+                ix.cols.map { (it + 1).toShort() }, ix.cols.map { 0L }, ix.cols.map { 0L }, ix.cols.map { 0.toShort() }, ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
+        }
+    }
+
+    private val constraints = VirtualRelation("pg_catalog", "pg_constraint", listOf(col("oid", oid), col("conname"), col("connamespace", oid), col("contype"), col("condeferrable", Bool), col("condeferred", Bool), col("convalidated", Bool),
+        col("conrelid", oid), col("contypid", oid), col("conindid", oid), col("conparentid", oid), col("confrelid", oid), col("confupdtype"), col("confdeltype"), col("confmatchtype"), col("conislocal", Bool), col("coninhcount", Int4),
+        col("connoinherit", Bool), col("conkey", int2vec), col("confkey", int2vec), col("conpfeqop", oidVec), col("conppeqop", oidVec), col("conffeqop", oidVec), col("confdelsetcols", int2vec), col("conexclop", oidVec), col("conbin"))) { s ->
+        val out = ArrayList<Array<Any?>>()
+        fun action(a: FkAction) = when (a) { FkAction.NO_ACTION -> "a"; FkAction.RESTRICT -> "r"; FkAction.CASCADE -> "c"; FkAction.SET_NULL -> "n"; FkAction.SET_DEFAULT -> "d" }
+        for (t in s.db.allTables()) {
+            for (c in t.constraints.filter { !it.isIndex }) out += arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(t.schema), if (c.primary) "p" else "u", false, false, true, relOid(s, t), 0L, idxOid(s, c), 0L, 0L, " ", " ", " ", true, 0, true,
+                c.columns.map { (it + 1).toShort() }, null, null, null, null, null, null, null)
+            for (ex in t.exclusions) out += arrayOf<Any?>(s.db.oidOf(ex), ex.name, namespaceOid(t.schema), "x", ex.deferrable, ex.initiallyDeferred, true, relOid(s, t), 0L, s.db.oidOf(Pair(ex, "index")), 0L, 0L, " ", " ", " ", true, 0, true,
+                ex.elements.mapNotNull { e -> (e.expr as? com.sunbeamforce.lethe.sql.Expr.ColumnRef)?.let { c -> (t.columnIndex(c.name) + 1).toShort() } }, null, null, null, null, null, null, null)
+            for (fk in t.foreignKeys) out += arrayOf<Any?>(s.db.oidOf(fk), fk.name, namespaceOid(t.schema), "f", false, false, true, relOid(s, t), 0L, fk.refTable.constraints.firstOrNull { it.columns == fk.refColumns }?.let { idxOid(s, it) } ?: 0L, 0L,
+                relOid(s, fk.refTable), action(fk.onUpdate), action(fk.onDelete), "s", true, 0, true, fk.columns.map { (it + 1).toShort() }, fk.refColumns.map { (it + 1).toShort() }, null, null, null, null, null, null)
+            for (d in t.triggers.filter { it.constraint }) out += arrayOf<Any?>(s.db.oidOf(d.constraintKey), d.name, namespaceOid(t.schema), "t", d.deferrable, d.initiallyDeferred, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, null)
+            for (ck in t.checks) out += arrayOf<Any?>(s.db.oidOf(ck), ck.name, namespaceOid(t.schema), "c", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, Deparse.expr(ck.expr))
+        }
+        out
+    }
+
+    /** User triggers (the server also lists the internal triggers behind foreign keys; Lethe has none). */
+    private val pgTrigger = VirtualRelation("pg_catalog", "pg_trigger", listOf(col("oid", oid), col("tgrelid", oid), col("tgparentid", oid), col("tgname", Name), col("tgfoid", oid), col("tgtype", Int2), col("tgenabled"), col("tgisinternal", Bool),
+        col("tgconstrrelid", oid), col("tgconstrindid", oid), col("tgconstraint", oid), col("tgdeferrable", Bool), col("tginitdeferred", Bool), col("tgnargs", Int2), col("tgattr", int2vec), col("tgargs", Bytea), col("tgqual"), col("tgoldtable", Name), col("tgnewtable", Name))) { s ->
+        val out = ArrayList<Array<Any?>>()
+        fun add(owner: Relation, d: TriggerDef) {
+            val type = (if (d.forEachRow) 1 else 0) or (when (d.timing) { "BEFORE" -> 2; "INSTEAD" -> 64; else -> 0 }) or (if ("INSERT" in d.events) 4 else 0) or (if ("DELETE" in d.events) 8 else 0) or (if ("UPDATE" in d.events) 16 else 0)
+            out += arrayOf<Any?>(s.db.oidOf(d), s.db.oidOf(owner), 0L, d.name, s.db.oidOf(d.function), type.toShort(), if (d.enabled) "O" else "D", false, d.fromTable?.let { f -> relOid(s, f) } ?: 0L, 0L,
+                if (d.constraint) s.db.oidOf(d.constraintKey) else 0L, d.deferrable, d.initiallyDeferred, d.args.size.toShort(), (d.updateColumns ?: emptySet()).map { (it + 1).toShort() }, null, null, null, null)
+        }
+        for (t in s.db.allTables()) t.triggers.forEach { add(t, it) }
+        for (v in s.db.allViews()) v.triggers.forEach { add(v, it) }
+        out
+    }
+
+    private fun roleOid(s: EngineSession, name: String): Long = s.db.roleOid(name)
+    private fun ownerName(o: String) = o.ifEmpty { "postgres" }
+    private fun ownerOid(s: EngineSession, o: String): Long = s.db.roleOid(ownerName(o))
+    private fun cmdChar(c: String) = when (c) { "SELECT" -> "r"; "INSERT" -> "a"; "UPDATE" -> "w"; "DELETE" -> "d"; else -> "*" }
+
+    private val pgPolicy = VirtualRelation("pg_catalog", "pg_policy", listOf(col("oid", oid), col("polname", Name), col("polrelid", oid), col("polcmd"), col("polpermissive", Bool), col("polroles", oidVec), col("polqual"), col("polwithcheck"))) { s ->
+        s.db.allTables().flatMap { t -> t.policies.map { p -> arrayOf<Any?>(s.db.oidOf(p), p.name, relOid(s, t), cmdChar(p.command), p.permissive, p.roles.map { roleOid(s, it) }, p.usingText, p.checkText) } }
+    }
+
+    private val pgPolicies = VirtualRelation("pg_catalog", "pg_policies", listOf(col("schemaname", Name), col("tablename", Name), col("policyname", Name), col("permissive"), col("roles", ArrayType(Name)), col("cmd"), col("qual"), col("with_check"))) { s ->
+        s.db.allTables().flatMap { t -> t.policies.map { p -> arrayOf<Any?>(t.schema, t.name, p.name, if (p.permissive) "PERMISSIVE" else "RESTRICTIVE", p.roles, p.command, p.usingText, p.checkText) } }
+    }
+
+    private val empty = { name: String, cols: List<Column> -> VirtualRelation("pg_catalog", name, cols) { _ -> emptyList() } }
+    private val descriptions = empty("pg_description", listOf(col("objoid", oid), col("classoid", oid), col("objsubid", Int4), col("description")))
+    private val depends = empty("pg_depend", listOf(col("classid", oid), col("objid", oid), col("objsubid", Int4), col("refclassid", oid), col("refobjid", oid), col("refobjsubid", Int4), col("deptype")))
+    private val pgParameterAcl = VirtualRelation("pg_catalog", "pg_parameter_acl", listOf(col("oid", oid), col("parname"), col("paracl", aclArr))) { s ->
+        s.db.parameterAcls.entries.sortedBy { it.key }.map { (k, v) -> arrayOf<Any?>(s.db.oidOf(v), k, aclText(v)) }
+    }
+    private val pgDefaultAcl = VirtualRelation("pg_catalog", "pg_default_acl", listOf(col("oid", oid), col("defaclrole", oid), col("defaclnamespace", oid), col("defaclobjtype"), col("defaclacl", aclArr))) { s ->
+        s.db.defaultAcls.map { d -> arrayOf<Any?>(s.db.oidOf(d), s.db.roleOid(d.role), d.schema?.let { namespaceOid(it) } ?: 0L, d.kind.toString(), aclText(d.acl)) }
+    }
+    private val pgAuthMembers = VirtualRelation("pg_catalog", "pg_auth_members", listOf(col("oid", oid), col("roleid", oid), col("member", oid), col("grantor", oid), col("admin_option", Bool), col("inherit_option", Bool), col("set_option", Bool))) { s ->
+        s.db.memberships.map { m -> arrayOf<Any?>(s.db.oidOf(m), s.db.roleOid(m.role), s.db.roleOid(m.member), s.db.roleOid(m.grantor), m.admin, m.inherit, m.set) }
+    }
+    private val procs = VirtualRelation("pg_catalog", "pg_proc", listOf(col("oid", oid), col("proname", Name), col("pronamespace", oid), col("proowner", oid), col("prolang", oid), col("prokind"), col("prorettype", oid), col("proargtypes", oidVec), col("prosrc"), col("prosecdef", Bool), col("proacl", aclArr), col("proconfig", ArrayType(Text)))) { s ->
+        s.db.allFunctions().sortedWith(compareBy({ it.schema }, { it.name }, { it.signature })).map { f ->
+            arrayOf<Any?>(s.db.oidOf(f), f.name, namespaceOid(f.schema), ownerOid(s, f.owner), if (f.language == "sql") 14L else 13676L, if (f.procedure) "p" else "f", f.returnType?.let { typeOidOf(it) } ?: 2278L, f.inputParams.map { typeOidOf(it.type) }, f.body, f.securityDefiner, aclText(f.acl), f.config.map { "${it.first}=${it.second}" }.takeIf { it.isNotEmpty() })
+        } + LargeObjectFunctions.functions.map { f -> arrayOf<Any?>(f.oid, f.name, PG_CATALOG, 10L, 12L, "f", f.result.oid.toLong(), f.args.map { it.oid.toLong() }, f.name, false, null, null) }
+    }
+    private val am = VirtualRelation("pg_catalog", "pg_am", listOf(col("oid", oid), col("amname"), col("amhandler"), col("amtype"))) { _ -> listOf(arrayOf<Any?>(403L, "btree", "bthandler", "i"), arrayOf<Any?>(2L, "heap", "heap_tableam_handler", "t")) }
+    private val databases = VirtualRelation("pg_catalog", "pg_database", listOf(col("oid", oid), col("datname"), col("datdba", oid), col("encoding", Int4), col("datcollate"), col("datctype"), col("datistemplate", Bool), col("datallowconn", Bool), col("datconnlimit", Int4), col("datacl", aclArr))) { s ->
+        listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, "C", "C", false, true, -1, aclText(s.db.databaseAcls[s.databaseName])), arrayOf<Any?>(1L, "template1", 10L, 6, "C", "C", true, true, -1, aclText(s.db.databaseAcls["template1"])),
+            arrayOf<Any?>(4L, "template0", 10L, 6, "C", "C", true, false, -1, aclText(s.db.databaseAcls["template0"])), arrayOf<Any?>(6L, "postgres", 10L, 6, "C", "C", false, true, -1, aclText(s.db.databaseAcls["postgres"])))
+    }
+
+    // ---- settings, namespaces, roles ----------------------------------------------------------------------------------------------------
+
+    private val settings = VirtualRelation("pg_catalog", "pg_settings",
+        listOf("name", "setting", "unit", "category", "short_desc", "extra_desc", "context", "vartype", "source", "min_val", "max_val", "enumvals", "boot_val", "reset_val", "sourcefile").map { col(it) } + listOf(col("sourceline", Int4), col("pending_restart", Bool))) { s ->
+        val current = s.settingsSnapshot()
+        val rows = ArrayList<Array<Any?>>()
+        for (d in Settings.all.values.sortedBy { it.name }) {
+            if (!s.enforce.mayExamine(d.name)) continue
+            val v = current[d.key] ?: Settings.bootValue(d)
+            val boot = s.defaultOf(d.key) ?: Settings.bootValue(d)
+            rows += arrayOf<Any?>(d.name, Settings.baseValue(d, v), d.unit.ifEmpty { null }, "Lethe", "", null, d.context, d.vartype, if (v == boot) "default" else "session", d.min.ifEmpty { null }, d.max.ifEmpty { null },
+                d.enumvals.takeIf { it.isNotEmpty() }?.joinToString(",", "{", "}"), Settings.baseValue(d, boot), Settings.baseValue(d, boot), null, null, false)
+        }
+        for ((k, v) in current) if (Settings.find(k) == null) rows += arrayOf<Any?>(k, v, null, "Lethe", "", null, "user", "string", "session", null, null, null, v, v, null, null, false)
+        rows
+    }
+
+    private val namespaces = VirtualRelation("pg_catalog", "pg_namespace", listOf(col("oid", oid), col("nspname"), col("nspowner", oid), col("nspacl", aclArr))) { s ->
+        s.schemaNames().map { arrayOf<Any?>(namespaceOid(it), it, ownerOid(s, s.db.schemaOwner(it)), aclText(s.db.schemaAcls[it])) }
+    }
+
+    /** Every role as `pg_authid` lists it: the bootstrap superuser first (oid 10), then the created roles by name. */
+    private fun roleRows(s: EngineSession): List<Pair<String, RoleAttrs>> =
+        listOf((s.userName.takeIf { !s.db.roles.contains(it) } ?: "postgres") to RoleAttrs(superuser = true, createDb = true, createRole = true, login = true, replication = true, bypassRls = true)) + s.db.roles.sorted().map { it to (s.db.roleAttrs[it] ?: RoleAttrs()) }
+    private fun roleConfig(s: EngineSession, name: String): Any? = s.db.settingDefaults[Pair(name, "")]?.map { (n, x) -> "$n=$x" }?.takeIf { it.isNotEmpty() }
+    private val textArray = ArrayType(Text)
+    private val roles = VirtualRelation("pg_catalog", "pg_roles", listOf(col("rolname"), col("rolsuper", Bool), col("rolinherit", Bool), col("rolcreaterole", Bool), col("rolcreatedb", Bool), col("rolcanlogin", Bool),
+        col("rolreplication", Bool), col("rolconnlimit", Int4), col("rolpassword"), col("rolvaliduntil", Timestamptz), col("rolbypassrls", Bool), col("rolconfig", textArray), col("oid", oid))) { s ->
+        roleRows(s).map { (r, a) -> arrayOf<Any?>(r, a.superuser, a.inherit, a.createRole, a.createDb, a.login, a.replication, a.connectionLimit, "********", a.validUntil, a.bypassRls, roleConfig(s, r), s.db.roleOid(r)) }
+    }
+    private val pgAuthid = VirtualRelation("pg_catalog", "pg_authid", listOf(col("oid", oid), col("rolname", Name), col("rolsuper", Bool), col("rolinherit", Bool), col("rolcreaterole", Bool), col("rolcreatedb", Bool), col("rolcanlogin", Bool),
+        col("rolreplication", Bool), col("rolbypassrls", Bool), col("rolconnlimit", Int4), col("rolpassword"), col("rolvaliduntil", Timestamptz))) { s ->
+        roleRows(s).map { (r, a) -> arrayOf<Any?>(s.db.roleOid(r), r, a.superuser, a.inherit, a.createRole, a.createDb, a.login, a.replication, a.bypassRls, a.connectionLimit, a.password, a.validUntil) }
+    }
+    private fun userRows(s: EngineSession, secret: Boolean) = roleRows(s).filter { it.second.login }.map { (r, a) ->
+        arrayOf<Any?>(r, s.db.roleOid(r), a.createDb, a.superuser, a.replication, a.bypassRls, if (secret) a.password else "********", a.validUntil, roleConfig(s, r)) }
+    private val userCols = listOf(col("usename", Name), col("usesysid", oid), col("usecreatedb", Bool), col("usesuper", Bool), col("userepl", Bool), col("usebypassrls", Bool), col("passwd"), col("valuntil", Timestamptz), col("useconfig", textArray))
+    private val pgUser = VirtualRelation("pg_catalog", "pg_user", userCols) { s -> userRows(s, false) }
+    private val pgShadow = VirtualRelation("pg_catalog", "pg_shadow", userCols) { s -> userRows(s, true) }
+    private val pgGroup = VirtualRelation("pg_catalog", "pg_group", listOf(col("groname", Name), col("grosysid", oid), col("grolist", ArrayType(Oid)))) { s ->
+        roleRows(s).filter { !it.second.login }.map { (r, _) -> arrayOf<Any?>(r, s.db.roleOid(r), s.db.memberships.filter { it.role == r }.map { s.db.roleOid(it.member) }.takeIf { it.isNotEmpty() }) }
+    }
+
+    // ---- information_schema -----------------------------------------------------------------------------------------------------------
+
+    /** Does the current role own [h] (or is a member of its owner), or hold one of [letters] on it or on one of its columns? What `information_schema` decides before it shows an object. */
+    private fun canSee(s: EngineSession, h: AclHolder, kind: Char, letters: String): Boolean {
+        val cur = s.currentUserName()
+        if (s.db.isSuper(cur) || h.owner.ifEmpty { "postgres" } in s.db.inheritedRoles(cur)) return true
+        if (letters.any { s.grants.holds(cur, kind, h.owner.ifEmpty { "postgres" }, h.acl, it) }) return true
+        val who = s.db.inheritedRoles(cur)
+        val cols = (h as? Table)?.columnAcls ?: (h as? View)?.columnAcls
+        return cols != null && cols.values.any { acl -> letters.any { Acls.allows(acl, who, it) } }
+    }
+
+    private fun canSeeColumn(s: EngineSession, h: AclHolder, column: String): Boolean {
+        val cur = s.currentUserName()
+        if (s.db.isSuper(cur) || h.owner.ifEmpty { "postgres" } in s.db.inheritedRoles(cur)) return true
+        if ("arwx".any { s.grants.holds(cur, 'r', h.owner.ifEmpty { "postgres" }, h.acl, it) }) return true
+        val acl = ((h as? Table)?.columnAcls ?: (h as? View)?.columnAcls)?.get(column) ?: return false
+        val who = s.db.inheritedRoles(cur)
+        return "arwx".any { Acls.allows(acl, who, it) }
+    }
+    /** Is the current role the named one or a member of it that inherits ("" is PUBLIC)? Superusers hold every role. */
+    private fun usage(s: EngineSession, role: String): Boolean = s.db.isSuper(s.currentUserName()) || role in s.db.inheritedRoles(s.currentUserName())
+    /** `YES` when the grantee may pass the privilege on: it holds the grant option, or it is (a member of) the owner or a superuser. */
+    private fun grantable(s: EngineSession, e: AclEntry, l: Char, owner: String) = l in e.grantable || (e.grantee.isNotEmpty() && (s.db.isSuper(e.grantee) || owner in s.db.inheritedRoles(e.grantee)))
+    private fun grantName(r: String) = if (r.isEmpty()) "PUBLIC" else r
+    private val privilegeNames = mapOf('a' to "INSERT", 'r' to "SELECT", 'w' to "UPDATE", 'd' to "DELETE", 'D' to "TRUNCATE", 'x' to "REFERENCES", 't' to "TRIGGER", 'm' to "MAINTAIN", 'U' to "USAGE", 'X' to "EXECUTE", 'C' to "CREATE")
+
+    private fun info(name: String, cols: List<Column>, rows: (EngineSession) -> List<Array<Any?>>) = VirtualRelation("information_schema", name, cols, rows)
+
+    private val infoTables = info("tables", listOf("table_catalog", "table_schema", "table_name", "table_type", "self_referencing_column_name", "reference_generation", "user_defined_type_catalog", "user_defined_type_schema", "user_defined_type_name",
+        "is_insertable_into", "is_typed", "commit_action").map { col(it) }) { s ->
+        s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { t -> arrayOf<Any?>(s.databaseName, t.schema, t.name, (if (isTempSchema(t.schema)) "LOCAL TEMPORARY" else "BASE TABLE"), null, null, null, null, null, "YES", "NO", null) } +
+            s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { v -> val ins = (try { UpdatableViews.resolve(s, v, "INSERT"); true } catch (e: PgException) { false }); arrayOf<Any?>(s.databaseName, v.schema, v.name, (if (isTempSchema(v.schema)) "LOCAL TEMPORARY" else "VIEW"), null, null, null, null, null, if (ins) "YES" else "NO", "NO", null) }
+    }
+
+    private val infoViews = info("views", listOf("table_catalog", "table_schema", "table_name", "view_definition", "check_option", "is_updatable", "is_insertable_into").map { col(it) }) { s ->
+        s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { v -> val u = (try { UpdatableViews.resolve(s, v, "UPDATE"); true } catch (e: PgException) { false }); val ins = u
+            arrayOf<Any?>(s.databaseName, v.schema, v.name, null, when (v.checkOption) { "LOCAL" -> "LOCAL"; "CASCADED" -> "CASCADED"; else -> "NONE" }, if (u) "YES" else "NO", if (ins) "YES" else "NO") }
+    }
+
+    private val pgViews = VirtualRelation("pg_catalog", "pg_views", listOf(col("schemaname", Name), col("viewname", Name), col("viewowner", Name), col("definition"))) { s ->
+        s.db.allViews().map { v -> arrayOf<Any?>(v.schema, v.name, ownerName(v.owner), null) }
+    }
+
+    private val pgCursors = VirtualRelation("pg_catalog", "pg_cursors", listOf(col("name"), col("statement"), col("is_holdable", Bool), col("is_binary", Bool), col("is_scrollable", Bool), col("creation_time", Timestamptz))) { s ->
+        s.cursors.open.values.map { c -> arrayOf<Any?>(c.name, c.sql, c.hold, false, c.scroll, com.sunbeamforce.lethe.engine.types.PgTimestamp(s.engine.nowMicros())) }
+    }
+
+    private val pgPartitioned = VirtualRelation("pg_catalog", "pg_partitioned_table", listOf(col("partrelid", oid), col("partstrat"), col("partnatts", Int2), col("partdefid", oid), col("partattrs"), col("partclass"), col("partcollation"), col("partexprs"))) { s ->
+        s.db.allTables().filter { it.partitionKey != null }.map { t ->
+            val k = t.partitionKey!!
+            arrayOf<Any?>(relOid(s, t), when (k.strategy) { "RANGE" -> "r"; "LIST" -> "l"; else -> "h" }, k.columns.size.toShort(), t.partitions.firstOrNull { it.bound === PartitionBound.Default }?.let { relOid(s, it.table) } ?: 0L, k.columns.joinToString(" ") { (it + 1).toString() }, "", "", null)
+        }
+    }
+
+    private val pgInherits = VirtualRelation("pg_catalog", "pg_inherits", listOf(col("inhrelid", oid), col("inhparent", oid), col("inhseqno", Int4), col("inhdetachpending", Bool))) { s ->
+        s.db.allTables().filter { it.partitionParent != null }.map { t -> arrayOf<Any?>(relOid(s, t), relOid(s, t.partitionParent!!), 1, false) }
+    }
+
+    private val pgMatviews = VirtualRelation("pg_catalog", "pg_matviews", listOf(col("schemaname", Name), col("matviewname", Name), col("matviewowner", Name), col("tablespace", Name), col("hasindexes", Bool), col("ispopulated", Bool), col("definition"))) { s ->
+        s.db.allTables().filter { it.matviewQuery != null }.map { t -> arrayOf<Any?>(t.schema, t.name, ownerName(t.owner), null, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), t.populated, null) }
+    }
+
+    private val pgExtension = VirtualRelation("pg_catalog", "pg_extension", listOf(col("oid", oid), col("extname", Name), col("extowner", oid), col("extnamespace", oid), col("extrelocatable", Bool), col("extversion"))) { s ->
+        s.db.extensions.entries.sortedBy { it.key }.mapIndexed { i, (n, v) -> arrayOf<Any?>(13000L + i, n, 10L, namespaceOid("pg_catalog"), false, v) }
+    }
+
+    private val dbRoleSetting = VirtualRelation("pg_catalog", "pg_db_role_setting", listOf(col("setdatabase", oid), col("setrole", oid), col("setconfig", ArrayType(Text)))) { s ->
+        s.db.settingDefaults.entries.sortedBy { it.key.first + "/" + it.key.second }.map { (k, v) ->
+            arrayOf<Any?>(if (k.second.isEmpty()) 0L else 5L, if (k.first.isEmpty()) 0L else s.db.roleOid(k.first), v.map { (n, x) -> "$n=$x" })
+        }
+    }
+
+    private val pgSequences = VirtualRelation("pg_catalog", "pg_sequences", listOf(col("schemaname", Name), col("sequencename", Name), col("sequenceowner", Name), col("data_type", RegObjType.RegType), col("start_value", Int8), col("min_value", Int8),
+        col("max_value", Int8), col("increment_by", Int8), col("cycle", Bool), col("cache_size", Int8), col("last_value", Int8))) { s ->
+        s.db.allSequences().sortedWith(compareBy({ it.first }, { it.second.name })).map { (schema, q) ->
+            val type = when (q.dataType) { "smallint" -> PgReg(21, "smallint"); "integer" -> PgReg(23, "integer"); else -> PgReg(20, "bigint") }
+            arrayOf<Any?>(schema, q.name, ownerName(q.owner), type, q.start, q.min, q.max, q.increment, q.cycle, q.cache, q.reservedEnd)
+        }
+    }
+
+    private val pgAvailableExtensions = VirtualRelation("pg_catalog", "pg_available_extensions", listOf(col("name", Name), col("default_version"), col("installed_version"), col("comment"))) { s ->
+        Extras.available.entries.sortedBy { it.key }.map { (n, v) -> arrayOf<Any?>(n, v.first, s.db.extensions[n], v.second) }
+    }
+
+    private val pgAvailableExtensionVersions = VirtualRelation("pg_catalog", "pg_available_extension_versions", listOf(col("name", Name), col("version"), col("installed", Bool), col("superuser", Bool), col("trusted", Bool),
+        col("relocatable", Bool), col("schema", Name), col("requires", ArrayType(Name)), col("comment"))) { s ->
+        Extras.available.entries.sortedBy { it.key }.map { (n, v) -> arrayOf<Any?>(n, v.first, s.db.extensions[n] == v.first, false, true, false, null, null, v.second) }
+    }
+
+    private val pgTables = VirtualRelation("pg_catalog", "pg_tables", listOf(col("schemaname", Name), col("tablename", Name), col("tableowner", Name), col("tablespace", Name), col("hasindexes", Bool), col("hasrules", Bool), col("hastriggers", Bool), col("rowsecurity", Bool))) { s ->
+        s.db.allTables().filter { it.matviewQuery == null }.map { t -> arrayOf<Any?>(t.schema, t.name, ownerName(t.owner), null, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, t.foreignKeys.isNotEmpty(), t.rowSecurity) }
+    }
+
+    private fun dataTypeName(t: PgType) = when (t) { is com.sunbeamforce.lethe.engine.types.EnumType -> "USER-DEFINED"; Citext -> "USER-DEFINED"; is VarcharType -> "character varying"; is CharType -> "character"; is BitType -> "bit"; is VarbitType -> "bit varying"; is NumericType -> "numeric"; is ArrayType -> "ARRAY"; else -> TypeSupport.display(t) }
+
+    private val infoColumns = info("columns", listOf("table_catalog", "table_schema", "table_name", "column_name").map { col(it) } + listOf(col("ordinal_position", Int4), col("column_default"), col("is_nullable"), col("data_type"),
+        col("character_maximum_length", Int4), col("character_octet_length", Int4), col("numeric_precision", Int4), col("numeric_precision_radix", Int4), col("numeric_scale", Int4), col("datetime_precision", Int4), col("interval_type"),
+        col("interval_precision", Int4), col("domain_catalog"), col("domain_schema"), col("domain_name"), col("udt_catalog"), col("udt_schema"), col("udt_name"), col("is_identity"), col("identity_generation"), col("identity_start"), col("identity_increment"), col("identity_maximum"),
+        col("identity_minimum"), col("identity_cycle"), col("is_generated"), col("generation_expression"), col("is_updatable"))) { s ->
+        (s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', "arwx") }.map { it as Relation } + s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', "arwx") }).flatMap { t -> t.columns.mapIndexed { i, c -> i to c }.filter { (_, c) -> canSeeColumn(s, t as AclHolder, c.name) }.map { (i, c) ->
+            val ty = c.type
+            arrayOf<Any?>(s.databaseName, t.schema, t.name, c.name, i + 1, c.default?.takeIf { c.identity == null && c.generated == null }?.let { Deparse.expr(it, ty) }, if (c.notNull) "NO" else "YES", dataTypeName(ty),
+                (ty as? VarcharType)?.limit ?: (ty as? CharType)?.limit ?: (ty as? BitType)?.limit ?: (ty as? VarbitType)?.limit, null, when (ty) { Int2 -> 16; Int4 -> 32; Int8 -> 64; is NumericType -> ty.precision; Float4 -> 24; Float8 -> 53; else -> null },
+                when (ty) { Int2, Int4, Int8, Float4, Float8 -> 2; is NumericType -> if (ty.precision != null) 10 else null; else -> null }, when (ty) { Int2, Int4, Int8 -> 0; is NumericType -> if (ty.precision != null) ty.scale ?: 0 else null; else -> null },
+                if (ty === Date) 0 else if (ty === Time || ty === TimeTz || ty === Timestamp || ty === Timestamptz) 6 else null, null, null, c.domain?.let { s.databaseName }, c.domain?.schema, c.domain?.name, s.databaseName, "pg_catalog",
+                when (ty) { is VarcharType -> "varchar"; is CharType -> "bpchar"; is BitType -> "bit"; is VarbitType -> "varbit"; TimeTz -> "timetz"; Int2 -> "int2"; Int4 -> "int4"; Int8 -> "int8"; else -> ty.name }, if (c.identity != null) "YES" else "NO",
+                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "ALWAYS"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "BY DEFAULT"; null -> null }, if (c.identity != null) "1" else null, if (c.identity != null) "1" else null,
+                if (c.identity != null) "9223372036854775807" else null, if (c.identity != null) "1" else null, if (c.identity != null) "NO" else null, if (c.generated != null) "ALWAYS" else "NEVER", c.generated?.let { Deparse.expr(it) }, "YES")
+        } }
+    }
+
+    private val infoDomains = info("domains", listOf("domain_catalog", "domain_schema", "domain_name", "data_type").map { col(it) } + listOf(col("character_maximum_length", Int4), col("character_octet_length", Int4), col("numeric_precision", Int4),
+        col("numeric_precision_radix", Int4), col("numeric_scale", Int4), col("datetime_precision", Int4)) + listOf("interval_type", "interval_precision", "domain_default", "udt_catalog", "udt_schema", "udt_name", "dtd_identifier").map { col(it) }) { s ->
+        s.db.allDomains().sortedBy { it.name }.map { d ->
+            val ty = d.base
+            arrayOf<Any?>(s.databaseName, d.schema, d.name, dataTypeName(ty), (ty as? VarcharType)?.limit ?: (ty as? CharType)?.limit, null, when (ty) { Int2 -> 16; Int4 -> 32; Int8 -> 64; is NumericType -> ty.precision; Float4 -> 24; Float8 -> 53; else -> null },
+                when (ty) { Int2, Int4, Int8, Float4, Float8 -> 2; is NumericType -> if (ty.precision != null) 10 else null; else -> null }, when (ty) { Int2, Int4, Int8 -> 0; is NumericType -> if (ty.precision != null) ty.scale ?: 0 else null; else -> null },
+                if (ty === Date) 0 else if (ty === Time || ty === Timestamp || ty === Timestamptz) 6 else null, null, null, d.default?.let { Deparse.expr(it, ty) }, s.databaseName, "pg_catalog",
+                when (ty) { is VarcharType -> "varchar"; is CharType -> "bpchar"; Int2 -> "int2"; Int4 -> "int4"; Int8 -> "int8"; else -> ty.name }, "1")
+        }
+    }
+
+    private val infoDomainConstraints = info("domain_constraints", listOf("constraint_catalog", "constraint_schema", "constraint_name", "domain_catalog", "domain_schema", "domain_name", "is_deferrable", "initially_deferred").map { col(it) }) { s ->
+        s.db.allDomains().flatMap { d -> d.checks.map { c -> arrayOf<Any?>(s.databaseName, d.schema, c.name, s.databaseName, d.schema, d.name, "NO", "NO") } }
+    }
+
+    private fun relationsWithAcl(s: EngineSession): List<Triple<String, String, AclHolder>> =
+        s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) }.map { Triple(it.schema, it.name, it as AclHolder) } + s.db.allViews().filter { !s.isOtherTemp(it.schema) }.map { Triple(it.schema, it.name, it as AclHolder) }
+
+    private fun tablePrivilegeRows(s: EngineSession, grantGate: (AclEntry) -> Boolean): List<Array<Any?>> {
+        val out = ArrayList<Array<Any?>>()
+        for ((schema, name, h) in relationsWithAcl(s)) {
+            if (!canSee(s, h, 'r', Acls.relationAll)) continue
+            val owner = h.owner.ifEmpty { "postgres" }
+            for (e in h.acl ?: Acls.default('r', owner)) {
+                if (!grantGate(e)) continue
+                for (l in e.privs) if (l != 'm') out += arrayOf<Any?>(e.grantor, grantName(e.grantee), s.databaseName, schema, name, privilegeNames[l], if (grantable(s, e, l, owner)) "YES" else "NO", if (l == 'r') "YES" else "NO")
+            }
+        }
+        return out
+    }
+    private val tablePrivCols = listOf("grantor", "grantee", "table_catalog", "table_schema", "table_name", "privilege_type", "is_grantable", "with_hierarchy").map { col(it) }
+    private val infoTablePrivileges = info("table_privileges", tablePrivCols) { s -> tablePrivilegeRows(s) { e -> usage(s, e.grantor) || usage(s, e.grantee) || e.grantee.isEmpty() } }
+    private val infoRoleTableGrants = info("role_table_grants", tablePrivCols) { s -> tablePrivilegeRows(s) { e -> usage(s, e.grantor) || usage(s, e.grantee) } }
+    private fun columnPrivilegeRows(s: EngineSession, gate: (String, String) -> Boolean): List<Array<Any?>> {
+        val out = ArrayList<Array<Any?>>()
+        for ((schema, name, h) in relationsWithAcl(s)) {
+            if (!canSee(s, h, 'r', "arwx")) continue
+            val owner = h.owner.ifEmpty { "postgres" }
+            val columns = (h as? Table)?.columns ?: (h as View).columns
+            val colAcls = (h as? Table)?.columnAcls ?: (h as View).columnAcls
+            for (c in columns) {
+                val rows = LinkedHashSet<List<Any?>>()
+                for (e in (h.acl ?: Acls.default('r', owner)) + (colAcls[c.name] ?: emptyList())) for (l in e.privs) if (l in "arwx") rows += listOf(e.grantor, e.grantee, privilegeNames[l], if (grantable(s, e, l, owner)) "YES" else "NO")
+                for (r in rows) if (gate(r[0] as String, r[1] as String)) out += arrayOf<Any?>(r[0], grantName(r[1] as String), s.databaseName, schema, name, c.name, r[2], r[3])
+            }
+        }
+        return out
+    }
+    private val columnPrivCols = listOf("grantor", "grantee", "table_catalog", "table_schema", "table_name", "column_name", "privilege_type", "is_grantable").map { col(it) }
+    private val infoColumnPrivileges = info("column_privileges", columnPrivCols) { s -> columnPrivilegeRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) || ge.isEmpty() } }
+    private val infoRoleColumnGrants = info("role_column_grants", columnPrivCols) { s -> columnPrivilegeRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) } }
+    private fun usageRows(s: EngineSession, gate: (String, String) -> Boolean): List<Array<Any?>> {
+        val out = ArrayList<Array<Any?>>()
+        fun add(schema: String, name: String, type: String, h: AclHolder, kind: Char) {
+            val owner = h.owner.ifEmpty { "postgres" }
+            for (e in h.acl ?: Acls.default(kind, owner)) if (gate(e.grantor, e.grantee)) for (l in e.privs) if (l == 'U') out += arrayOf<Any?>(e.grantor, grantName(e.grantee), s.databaseName, schema, name, type, "USAGE", if (grantable(s, e, l, owner)) "YES" else "NO")
+        }
+        for ((schema, q) in s.db.allSequences()) if (!s.isOtherTemp(schema)) add(schema, q.name, "SEQUENCE", q, 'S')
+        for (d in s.db.allDomains()) add(d.schema, d.name, "DOMAIN", d, 'T')
+        return out
+    }
+    private val usageCols = listOf("grantor", "grantee", "object_catalog", "object_schema", "object_name", "object_type", "privilege_type", "is_grantable").map { col(it) }
+    private val infoUsagePrivileges = info("usage_privileges", usageCols) { s -> usageRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) || ge.isEmpty() } }
+    private val infoRoleUsageGrants = info("role_usage_grants", usageCols) { s -> usageRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) } }
+
+    /** User functions and procedures the current role may see (it owns them or may execute them). */
+    private fun visibleRoutines(s: EngineSession) = s.db.allFunctions().filter { f -> !f.polymorphic && (s.db.isSuper(s.currentUserName()) || f.owner.ifEmpty { "postgres" } in s.db.inheritedRoles(s.currentUserName()) || s.grants.holds(s.currentUserName(), 'f', f.owner.ifEmpty { "postgres" }, f.acl, 'X')) }.sortedWith(compareBy({ it.schema }, { it.name }, { it.signature }))
+    private fun specificName(s: EngineSession, f: UserFunction) = f.name + "_" + s.db.oidOf(f)
+    private val routineCols = listOf("specific_catalog", "specific_schema", "specific_name", "routine_catalog", "routine_schema", "routine_name", "routine_type", "module_catalog", "module_schema", "module_name", "udt_catalog", "udt_schema", "udt_name", "data_type",
+        "character_maximum_length", "character_octet_length", "character_set_catalog", "character_set_schema", "character_set_name", "collation_catalog", "collation_schema", "collation_name", "numeric_precision", "numeric_precision_radix", "numeric_scale",
+        "datetime_precision", "interval_type", "interval_precision", "type_udt_catalog", "type_udt_schema", "type_udt_name", "scope_catalog", "scope_schema", "scope_name", "maximum_cardinality", "dtd_identifier", "routine_body", "routine_definition",
+        "external_name", "external_language", "parameter_style", "is_deterministic", "sql_data_access", "is_null_call", "sql_path", "schema_level_routine", "max_dynamic_result_sets", "is_user_defined_cast", "is_implicitly_invocable", "security_type",
+        "to_sql_specific_catalog", "to_sql_specific_schema", "to_sql_specific_name", "as_locator", "created", "last_altered", "new_savepoint_level", "is_udt_dependent").map { col(it) }
+    private val infoRoutines = info("routines", routineCols) { s ->
+        visibleRoutines(s).map { f ->
+            val ret = f.returnType
+            val row = arrayOfNulls<Any?>(routineCols.size)
+            fun put(n: String, v: Any?) { row[routineCols.indexOfFirst { it.name == n }] = v }
+            put("specific_catalog", s.databaseName); put("specific_schema", f.schema); put("specific_name", specificName(s, f)); put("routine_catalog", s.databaseName); put("routine_schema", f.schema); put("routine_name", f.name)
+            put("routine_type", if (f.procedure) "PROCEDURE" else "FUNCTION")
+            if (!f.procedure && ret != null) { put("data_type", dataTypeName(ret)); put("type_udt_catalog", s.databaseName); put("type_udt_schema", "pg_catalog"); put("type_udt_name", TypeSupport.display(ret)) }
+            put("routine_body", if (f.language == "sql" || f.language == "plpgsql") (if (f.language == "sql") "SQL" else "EXTERNAL") else "EXTERNAL"); put("routine_definition", f.body.ifEmpty { null })
+            put("external_language", f.language.uppercase()); put("parameter_style", "GENERAL"); put("is_deterministic", if (f.volatility == "immutable") "YES" else "NO"); put("sql_data_access", "MODIFIES"); put("is_null_call", if (f.strict) "YES" else "NO")
+            put("schema_level_routine", "YES"); put("max_dynamic_result_sets", 0); put("is_user_defined_cast", "NO"); put("is_implicitly_invocable", "NO"); put("security_type", if (f.securityDefiner) "DEFINER" else "INVOKER"); put("as_locator", "NO"); put("is_udt_dependent", "NO")
+            row
+        }
+    }
+    private fun routinePrivilegeRows(s: EngineSession, gate: (String, String) -> Boolean): List<Array<Any?>> {
+        val out = ArrayList<Array<Any?>>()
+        for (f in visibleRoutines(s)) {
+            val owner = f.owner.ifEmpty { "postgres" }
+            for (e in f.acl ?: Acls.default('f', owner)) if (gate(e.grantor, e.grantee) && 'X' in e.privs) out += arrayOf<Any?>(e.grantor, grantName(e.grantee), s.databaseName, f.schema, specificName(s, f), s.databaseName, f.schema, f.name, "EXECUTE", if (grantable(s, e, 'X', owner)) "YES" else "NO")
+        }
+        return out
+    }
+    private val routinePrivCols = listOf("grantor", "grantee", "specific_catalog", "specific_schema", "specific_name", "routine_catalog", "routine_schema", "routine_name", "privilege_type", "is_grantable").map { col(it) }
+    private val infoRoutinePrivileges = info("routine_privileges", routinePrivCols) { s -> routinePrivilegeRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) || ge.isEmpty() } }
+    private val infoRoleRoutineGrants = info("role_routine_grants", routinePrivCols) { s -> routinePrivilegeRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) } }
+    /** The composite types (and the row types of tables and views): `TYPE USAGE` goes to everybody by default. */
+    private fun udtRows(s: EngineSession, gate: (String, String) -> Boolean): List<Array<Any?>> {
+        val out = ArrayList<Array<Any?>>()
+        for ((schema, name, h) in relationsWithAcl(s)) {
+            val owner = h.owner.ifEmpty { "postgres" }
+            for (e in Acls.default('T', owner)) if (gate(e.grantor, e.grantee)) out += arrayOf<Any?>(e.grantor, grantName(e.grantee), s.databaseName, schema, name, "TYPE USAGE", if (e.grantee.isNotEmpty() && (e.grantee == owner || s.db.isSuper(e.grantee))) "YES" else "NO")
+        }
+        return out
+    }
+    private val udtCols = listOf("grantor", "grantee", "udt_catalog", "udt_schema", "udt_name", "privilege_type", "is_grantable").map { col(it) }
+    private val infoUdtPrivileges = info("udt_privileges", udtCols) { s -> udtRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) || ge.isEmpty() } }
+    private val infoRoleUdtGrants = info("role_udt_grants", udtCols) { s -> udtRows(s) { gr, ge -> usage(s, gr) || usage(s, ge) } }
+    private val infoApplicableRoles = info("applicable_roles", listOf("grantee", "role_name", "is_grantable").map { col(it) }) { s ->
+        s.db.memberships.filter { usage(s, it.member) }.map { arrayOf<Any?>(it.member, it.role, if (it.admin) "YES" else "NO") }.distinct().sortedWith(compareBy({ it[0] as String }, { it[1] as String }))
+    }
+    private val infoEnabledRoles = info("enabled_roles", listOf(col("role_name"))) { s ->
+        (s.db.roles + "postgres").filter { usage(s, it) }.sorted().map { arrayOf<Any?>(it) }
+    }
+
+    private val infoSequences = info("sequences", listOf("sequence_catalog", "sequence_schema", "sequence_name", "data_type", "numeric_precision", "numeric_precision_radix", "numeric_scale", "start_value", "minimum_value", "maximum_value", "increment", "cycle_option").map { col(it) }) { s ->
+        // sequences behind identity columns are not listed (Postgres hides them through an internal dependency)
+        val hidden = s.db.allTables().flatMap { t -> t.columns.filter { it.identity != null }.mapNotNull { c -> (c.default as? com.sunbeamforce.lethe.sql.Expr.Call)?.args?.firstOrNull()?.let { (it as? com.sunbeamforce.lethe.sql.Expr.Const)?.text?.substringAfter('.') } } }.toSet()
+        s.db.allSequences().filter { it.second.name !in hidden && !s.isOtherTemp(it.first) && canSee(s, it.second, 'S', "rwU") }.map { (schema, q) -> arrayOf<Any?>(s.databaseName, schema, q.name, "bigint", "64", "2", "0", q.start.toString(), q.min.toString(), q.max.toString(), q.increment.toString(), if (q.cycle) "YES" else "NO") }
+    }
+
+    private val infoSchemata = info("schemata", listOf("catalog_name", "schema_name", "schema_owner", "default_character_set_catalog", "default_character_set_schema", "default_character_set_name", "sql_path").map { col(it) }) { s ->
+        s.schemaNames().filter { n -> val cur = s.currentUserName(); s.db.isSuper(cur) || ownerName(s.db.schemaOwner(n)) in s.db.inheritedRoles(cur) || "UC".any { l -> s.grants.holds(cur, 'n', s.db.schemaOwner(n), s.db.schemaAcls[n], l) } }.map { arrayOf<Any?>(s.databaseName, it, ownerName(s.db.schemaOwner(it)), null, null, null, null) }
+    }
+
+    private val infoTableConstraints = info("table_constraints", listOf("constraint_catalog", "constraint_schema", "constraint_name", "table_catalog", "table_schema", "table_name", "constraint_type", "is_deferrable", "initially_deferred", "enforced").map { col(it) }) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
+            t.constraints.filter { !it.isIndex }.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, if (it.primary) "PRIMARY KEY" else "UNIQUE", yesNo(it.deferrable), yesNo(it.deferrable && it.initiallyDeferred), "YES") } +
+            t.foreignKeys.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, "FOREIGN KEY", yesNo(it.deferrable), yesNo(it.deferrable && it.initiallyDeferred), "YES") } +
+            t.checks.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, "CHECK", "NO", "NO", "YES") }
+        }
+    }
+
+    private val infoKeyColumns = info("key_column_usage", listOf("constraint_catalog", "constraint_schema", "constraint_name", "table_catalog", "table_schema", "table_name", "column_name").map { col(it) } + listOf(col("ordinal_position", Int4), col("position_in_unique_constraint", Int4))) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
+            t.constraints.filter { !it.isIndex }.flatMap { c -> c.columns.mapIndexed { i, ci -> arrayOf<Any?>(s.databaseName, t.schema, c.name, s.databaseName, t.schema, t.name, t.columns[ci].name, i + 1, null) } } +
+            t.foreignKeys.flatMap { fk -> fk.columns.mapIndexed { i, ci -> arrayOf<Any?>(s.databaseName, t.schema, fk.name, s.databaseName, t.schema, t.name, t.columns[ci].name, i + 1, i + 1) } }
+        }
+    }
+
+    private fun yesNo(b: Boolean) = if (b) "YES" else "NO"
+    private fun rule(a: FkAction) = a.name.replace('_', ' ')
+
+    /** The columns constraints use: a key's own, a foreign key's referenced ones (listed under the referenced table), a CHECK's referenced ones. */
+    private val infoConstraintColumns = info("constraint_column_usage", listOf("table_catalog", "table_schema", "table_name", "column_name", "constraint_catalog", "constraint_schema", "constraint_name").map { col(it) }) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
+            t.constraints.filter { !it.isIndex }.flatMap { c -> c.columns.map { ci -> arrayOf<Any?>(s.databaseName, t.schema, t.name, t.columns[ci].name, s.databaseName, t.schema, c.name) } } +
+            t.foreignKeys.flatMap { fk -> fk.refColumns.map { ci -> arrayOf<Any?>(s.databaseName, fk.refTable.schema, fk.refTable.name, fk.refTable.columns[ci].name, s.databaseName, t.schema, fk.name) } } +
+            t.checks.flatMap { ck -> (s.queries.columnRefs(ck.expr, Queries.scopeOf(t, null)) ?: emptySet()).sorted().map { ci -> arrayOf<Any?>(s.databaseName, t.schema, t.name, t.columns[ci].name, s.databaseName, t.schema, ck.name) } }
+        }
+    }
+
+    private val infoConstraintTables = info("constraint_table_usage", listOf("table_catalog", "table_schema", "table_name", "constraint_catalog", "constraint_schema", "constraint_name").map { col(it) }) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
+            t.constraints.filter { !it.isIndex }.map { c -> arrayOf<Any?>(s.databaseName, t.schema, t.name, s.databaseName, t.schema, c.name) } +
+            t.foreignKeys.map { fk -> arrayOf<Any?>(s.databaseName, fk.refTable.schema, fk.refTable.name, s.databaseName, t.schema, fk.name) }
+        }
+    }
+
+    private val infoReferentialConstraints = info("referential_constraints", listOf("constraint_catalog", "constraint_schema", "constraint_name", "unique_constraint_catalog", "unique_constraint_schema", "unique_constraint_name", "match_option", "update_rule", "delete_rule").map { col(it) }) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
+            t.foreignKeys.map { fk -> arrayOf<Any?>(s.databaseName, t.schema, fk.name, s.databaseName, fk.refTable.schema, fk.refTable.constraints.firstOrNull { !it.isIndex && it.columns == fk.refColumns }?.name, "NONE", rule(fk.onUpdate), rule(fk.onDelete)) }
+        }
+    }
+
+    private val infoCheckConstraints = info("check_constraints", listOf("constraint_catalog", "constraint_schema", "constraint_name", "check_clause").map { col(it) }) { s ->
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t -> t.checks.map { ck -> arrayOf<Any?>(s.databaseName, t.schema, ck.name, Deparse.expr(ck.expr).let { d -> if (s.engine.version.isAtLeast17) d else "($d)" }) } }
+    }
+
+    private val infoViewTables = info("view_table_usage", listOf("view_catalog", "view_schema", "view_name", "table_catalog", "table_schema", "table_name").map { col(it) }) { s ->
+        s.db.allViews().filter { !s.isOtherTemp(it.schema) }.flatMap { v -> v.dependsOn.filter { it is Table || it is View }.map { d -> arrayOf<Any?>(s.databaseName, v.schema, v.name, s.databaseName, d.schema, d.name) } }
+    }
+
+    private val infoTriggers = info("triggers", listOf("trigger_catalog", "trigger_schema", "trigger_name", "event_manipulation", "event_object_catalog", "event_object_schema", "event_object_table").map { col(it) } + listOf(col("action_order", Int4)) +
+        listOf("action_condition", "action_statement", "action_orientation", "action_timing", "action_reference_old_table", "action_reference_new_table", "action_reference_old_row", "action_reference_new_row", "created").map { col(it) }) { s ->
+        val out = ArrayList<Array<Any?>>()
+        fun add(r: Relation, triggers: List<TriggerDef>) {
+            for (d in triggers) for (ev in listOf("INSERT", "DELETE", "UPDATE").filter { it in d.events }) {
+                // the position among the triggers of this table with the same event, timing and orientation, in name order
+                val order = triggers.filter { ev in it.events && it.timing == d.timing && it.forEachRow == d.forEachRow }.sortedBy { it.name }.indexOf(d) + 1
+                val args = d.args.joinToString(", ") { "'" + it.replace("'", "''") + "'" }
+                out += arrayOf<Any?>(s.databaseName, r.schema, d.name, ev, s.databaseName, r.schema, r.name, order, d.whenText, "EXECUTE FUNCTION " + d.function.name + "(" + args + ")",
+                    if (d.forEachRow) "ROW" else "STATEMENT", if (d.timing == "INSTEAD") "INSTEAD OF" else d.timing, null, null, null, null, null)
+            }
+        }
+        for (t in s.db.allTables().filter { !s.isOtherTemp(it.schema) }) add(t, t.triggers.toList())
+        for (v in s.db.allViews().filter { !s.isOtherTemp(it.schema) }) add(v, v.triggers.toList())
+        out
+    }
+
+    private val pgIndexes = VirtualRelation("pg_catalog", "pg_indexes", listOf(col("schemaname", Name), col("tablename", Name), col("indexname", Name), col("tablespace", Name), col("indexdef"))) { s ->
+        indexes(s).map { ix -> arrayOf<Any?>(ix.table.schema, ix.table.name, ix.name, null, s.indexDefinition(indexOid(s, ix))) }
+    }
+
+    private fun micros(v: Long): PgTimestamp? = if (v == 0L) null else PgTimestamp(v)
+
+    private val statActivity = VirtualRelation("pg_catalog", "pg_stat_activity", listOf(col("datid", oid), col("datname", Name), col("pid", Int4), col("leader_pid", Int4), col("usesysid", oid), col("usename", Name), col("application_name"),
+        col("client_addr"), col("client_hostname"), col("client_port", Int4), col("backend_start", Timestamptz), col("xact_start", Timestamptz), col("query_start", Timestamptz), col("state_change", Timestamptz),
+        col("wait_event_type"), col("wait_event"), col("state"), col("backend_xid", Oid), col("backend_xmin", Oid), col("query_id", Int8), col("query"), col("backend_type"))) { s ->
+        s.db.sessions.values.sortedBy { it.pid }.map { o ->
+            val waiting = o.waitingForXid != 0L || o.advisoryWait != null || o.tableWait != null
+            if (!s.enforce.maySeeActivity(o)) return@map arrayOf<Any?>(5L, s.databaseName, o.pid, null, 10L, o.userName, "", null, null, null, null, null, null, null, null, null, null, null, null, null, "<insufficient privilege>", "client backend")
+            arrayOf<Any?>(5L, s.databaseName, o.pid, null, 10L, o.userName, o.settings["application_name"] ?: "", "127.0.0.1", null, -1, null, if (o.transactionActive) micros(o.xactStartMicros) else null, micros(o.queryStartMicros), micros(o.queryStartMicros),
+                if (o.safeSnapshotWait) "IPC" else if (waiting) "Lock" else null, if (o.safeSnapshotWait) "SafeSnapshot" else if (o.advisoryWait != null) "advisory" else if (o.tableWait != null) "relation" else if (waiting) "transactionid" else null, o.activityState, if (o.transactionActive && o.topXid != 0L) o.topXid else null, null, null, o.lastQuery, "client backend")
+        }
+    }
+
+    private val locks = VirtualRelation("pg_catalog", "pg_locks", listOf(col("locktype"), col("database", oid), col("relation", oid), col("page", Int4), col("tuple", Int2), col("virtualxid"), col("transactionid", oid), col("classid", oid), col("objid", oid),
+        col("objsubid", Int2), col("virtualtransaction"), col("pid", Int4), col("mode"), col("granted", Bool), col("fastpath", Bool), col("waitstart", Timestamptz))) { s ->
+        val out = ArrayList<Array<Any?>>()
+        for (o in s.db.sessions.values.sortedBy { it.pid }) {
+            if (o.transactionActive && o.topXid != 0L) out += arrayOf<Any?>("transactionid", null, null, null, null, null, o.topXid, null, null, null, "${o.pid}/${o.topXid}", o.pid, "ExclusiveLock", true, false, null)
+            if (o.waitingForXid != 0L) out += arrayOf<Any?>("transactionid", null, null, null, null, null, o.waitingForXid, null, null, null, "${o.pid}/${o.topXid}", o.pid, "ShareLock", false, false, null)
+            o.advisoryWait?.let { w -> out += arrayOf<Any?>("advisory", 5L, null, null, null, null, null, w.key.classId, w.key.objId, w.key.objSubId.toShort(), "${o.pid}/0", o.pid, if (w.shared) "ShareLock" else "ExclusiveLock", false, false, null) }
+            o.tableWait?.let { w -> out += arrayOf<Any?>("relation", 5L, w.relation, null, null, null, null, null, null, null, "${o.pid}/${o.topXid}", o.pid, w.mode.pgName, false, false, null) }
+        }
+        for ((pid, tg) in s.db.ssi.snapshot()) out += arrayOf<Any?>(when (tg) { is Ssi.Target.Relation -> "relation"; is Ssi.Target.Page -> "page"; is Ssi.Target.Tuple -> "tuple" }, 5L, tg.rel,
+            (tg as? Ssi.Target.Page)?.page ?: (tg as? Ssi.Target.Tuple)?.page, (tg as? Ssi.Target.Tuple)?.item?.toShort(), null, null, null, null, null, "$pid/1", pid, "SIReadLock", true, false, null)
+        for ((rel, h) in s.db.tableLocks.snapshot()) out += arrayOf<Any?>("relation", 5L, rel, null, null, null, null, null, null, null, "${h.pid}/${h.xid}", h.pid, h.mode.pgName, true, false, null)
+        for ((k, h, _) in s.db.advisory.snapshot()) out += arrayOf<Any?>("advisory", 5L, null, null, null, null, null, k.classId, k.objId, k.objSubId.toShort(), "${h.pid}/0", h.pid, if (h.shared) "ShareLock" else "ExclusiveLock", true, false, null)
+        out
+    }
+
+    private val pgStatsRel = VirtualRelation("pg_catalog", "pg_stats", listOf(col("schemaname"), col("tablename"), col("attname"), col("inherited", Bool), col("null_frac", Float4), col("avg_width", Int4), col("n_distinct", Float4),
+        col("most_common_vals"), col("most_common_freqs", ArrayType(Float4)), col("histogram_bounds"), col("correlation", Float4), col("most_common_elems"), col("most_common_elem_freqs", ArrayType(Float4)), col("elem_count_histogram", ArrayType(Float4)))) { s ->
+        val out = ArrayList<Array<Any?>>()
+        for (t in s.db.allTables().sortedWith(compareBy({ it.schema }, { it.name }))) {
+            if (t.stats.isEmpty() || !canSee(s, t, 'r', "r")) continue
+            for (c in t.columns) { val st = t.stats[c.name] ?: continue
+                val arr = ArrayType(c.type)
+                out += arrayOf<Any?>(t.schema, t.name, c.name, false, st.nullFrac, st.avgWidth, st.nDistinct,
+                    if (st.mcvValues.isEmpty()) null else arr.format(st.mcvValues, s.session), if (st.mcvFreqs.isEmpty()) null else st.mcvFreqs,
+                    if (st.histogram.isEmpty()) null else arr.format(st.histogram, s.session), st.correlation, null, null, null) }
+        }
+        out
+    }
+
+    private val pgLargeObjectMetadata = VirtualRelation("pg_catalog", "pg_largeobject_metadata", listOf(col("oid", oid), col("lomowner", oid), col("lomacl", aclArr))) { s ->
+        s.db.largeObjects.objects.values.sortedBy { it.oid }.map { o -> arrayOf<Any?>(o.oid, s.db.roleOid(o.owner), null) }
+    }
+    private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
+        s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
+    }
+    private val pgRelations = listOf(pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
+
+    fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }
+}

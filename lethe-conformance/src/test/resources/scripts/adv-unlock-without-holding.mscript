@@ -1,0 +1,6 @@
+a: select pg_advisory_unlock(1)
+a: select pg_advisory_unlock_shared(1)
+a: select pg_advisory_lock(1)
+a: select pg_advisory_unlock_shared(1)
+a: select pg_advisory_unlock(1)
+a: select pg_advisory_unlock(1)

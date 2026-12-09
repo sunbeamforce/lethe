@@ -1,0 +1,6 @@
+a: listen ch
+b: begin
+b: notify ch, 'x'
+a: @notifications
+b: commit
+a: @notifications

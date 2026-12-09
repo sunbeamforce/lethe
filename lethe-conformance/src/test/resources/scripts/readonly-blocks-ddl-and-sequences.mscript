@@ -1,0 +1,10 @@
+setup: create sequence s
+a: begin read only
+a: create table x (id int)
+a: rollback
+a: begin read only
+a: select nextval('s')
+a: rollback
+a: begin read only
+a: truncate table s
+a: rollback

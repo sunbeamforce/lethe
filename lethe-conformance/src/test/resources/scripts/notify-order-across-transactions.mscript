@@ -1,0 +1,5 @@
+a: listen ch
+b: notify ch, '1'
+c: notify ch, '2'
+b: notify ch, '3'
+a: @notifications

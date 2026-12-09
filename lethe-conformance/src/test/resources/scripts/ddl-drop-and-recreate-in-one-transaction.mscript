@@ -1,0 +1,8 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 10)
+b: begin
+b: drop table t
+b: create table t (id int, w text)
+b: insert into t values (5, 'five')
+b: commit
+a: select * from t

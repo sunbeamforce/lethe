@@ -1,0 +1,3 @@
+a: set application_name = 'base'
+a: set local application_name = 'x'
+a: show application_name

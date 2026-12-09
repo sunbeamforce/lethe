@@ -1,0 +1,10 @@
+a: set application_name = 'x'
+a: reset application_name
+a: show application_name
+a: set application_name = 'y'
+a: set application_name to default
+a: show application_name
+a: set application_name = 'z'
+a: reset all
+a: show application_name
+a: reset nosuchparam

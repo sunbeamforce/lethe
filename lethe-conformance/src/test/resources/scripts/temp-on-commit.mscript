@@ -1,0 +1,21 @@
+a: create temp table oc (x int) on commit delete rows
+a: begin
+a: insert into oc values (1), (2)
+a: select count(*) from oc
+b: select count(*) from pg_class where relname = 'oc'
+a: commit
+a: select count(*) from oc
+a: begin
+a: insert into oc values (3)
+a: rollback
+a: select count(*) from oc
+a: create temp table od (x int) on commit drop
+a: select count(*) from pg_class where relname = 'od'
+a: begin
+a: create temp table od (x int) on commit drop
+a: insert into od values (1)
+a: select count(*) from od
+a: create temp table od2 (x int references od (x)) on commit drop
+a: commit
+b: select count(*) from pg_class where relname in ('od', 'od2')
+a: select count(*) from pg_class where relname in ('od', 'od2')

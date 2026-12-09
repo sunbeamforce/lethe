@@ -1,0 +1,6 @@
+a: begin
+a: savepoint s
+a: select pg_advisory_xact_lock(5)
+a: rollback to s
+b: select pg_try_advisory_lock(5)
+a: commit

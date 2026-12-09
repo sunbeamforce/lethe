@@ -1,0 +1,269 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.sunbeamforce</groupId>
+  <artifactId>lethe-parent</artifactId>
+  <version>${revision}</version>
+  <packaging>pom</packaging>
+  <name>Lethe</name>
+  <description>A PostgreSQL-compatible in-memory database for application tests on the JVM: no Docker, no downloaded binaries, one dependency.</description>
+  <url>https://github.com/sunbeamforce/lethe</url>
+  <inceptionYear>2026</inceptionYear>
+  <organization>
+    <name>Sunbeamforce Limited</name>
+    <url>https://sunbeamforce.com</url>
+  </organization>
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>sunbeamforce</id>
+      <name>Sunbeamforce Limited</name>
+      <email>opensource@sunbeamforce.com</email>
+      <organization>Sunbeamforce Limited</organization>
+      <organizationUrl>https://sunbeamforce.com</organizationUrl>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/sunbeamforce/lethe.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/sunbeamforce/lethe.git</developerConnection>
+    <url>https://github.com/sunbeamforce/lethe</url>
+  </scm>
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/sunbeamforce/lethe/issues</url>
+  </issueManagement>
+
+  <modules>
+    <module>lethe-bom</module>
+    <module>lethe-testkit</module>
+    <module>lethe-sql</module>
+    <module>lethe-parser-native</module>
+    <module>lethe-engine</module>
+    <module>lethe-server</module>
+    <module>lethe-junit</module>
+    <module>lethe-spring-test</module>
+    <module>lethe-spring-boot-starter</module>
+    <module>lethe-spring-boot4-starter</module>
+    <module>lethe-conformance</module>
+    <module>lethe-bench</module>
+    <module>lethe-capture</module>
+  </modules>
+
+  <properties>
+    <!-- CI-friendly version: the release job passes -Drevision=0.1.0; flatten-maven-plugin writes it into the published POMs -->
+    <revision>0.1.0-SNAPSHOT</revision>
+    <chicory.version>1.7.5</chicory.version>
+    <gpg.skip>true</gpg.skip>
+    <project.build.outputTimestamp>2026-12-09T00:00:00Z</project.build.outputTimestamp>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <java.version>21</java.version>
+    <kotlin.version>2.3.21</kotlin.version>
+    <junit.version>5.10.2</junit.version>
+    <!-- Bake-off candidate versions (pinned 2026-12-04, see docs/adr/0004-bakeoff-candidate-versions.md) -->
+    <postgresql.jdbc.version>42.7.15</postgresql.jdbc.version>
+    <h2.version>2.5.252</h2.version>
+    <testcontainers.version>2.0.5</testcontainers.version>
+    <zonky.embedded-postgres.version>2.2.3</zonky.embedded-postgres.version>
+    <zonky.binaries.version>16.16.0</zonky.binaries.version>
+    <pglite4j.version>0.0.3</pglite4j.version>
+    <!-- Real-client scenarios (lethe-capture): pinned 2026-12-04 -->
+    <hibernate.version>7.3.13.Final</hibernate.version>
+    <flyway.version>13.13.0</flyway.version>
+    <liquibase.version>4.24.0</liquibase.version>
+    <maven.compiler.release>21</maven.compiler.release>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <!-- one Chicory version for every module: pglite4j (a bake-off candidate) brings 1.6.1, which would win Maven's nearest-wins mediation and break the WebAssembly parser -->
+      <dependency><groupId>com.dylibso.chicory</groupId><artifactId>runtime</artifactId><version>${chicory.version}</version></dependency>
+      <dependency><groupId>com.dylibso.chicory</groupId><artifactId>wasm</artifactId><version>${chicory.version}</version></dependency>
+      <dependency><groupId>com.dylibso.chicory</groupId><artifactId>wasi</artifactId><version>${chicory.version}</version></dependency>
+      <dependency><groupId>com.dylibso.chicory</groupId><artifactId>log</artifactId><version>${chicory.version}</version></dependency>
+      <dependency><groupId>com.dylibso.chicory</groupId><artifactId>annotations</artifactId><version>${chicory.version}</version></dependency>
+      <dependency>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-stdlib</artifactId>
+        <version>${kotlin.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.zonky.test.postgres</groupId>
+        <artifactId>embedded-postgres-binaries-bom</artifactId>
+        <version>${zonky.binaries.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.junit</groupId>
+        <artifactId>junit-bom</artifactId>
+        <version>${junit.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <plugins>
+      <!-- every published jar carries the licence and the notices (Apache-2.0 requires them to travel with the code, and lethe-sql embeds Chicory) -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>licence-files</id>
+            <phase>process-resources</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}/META-INF</outputDirectory>
+              <resources>
+                <resource><directory>${project.basedir}/..</directory><includes><include>LICENSE</include><include>NOTICE</include><include>THIRD-PARTY-NOTICES.md</include></includes></resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- publish POMs with ${revision} resolved (consumers cannot resolve a CI-friendly property) -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>flatten-maven-plugin</artifactId>
+        <version>1.7.0</version>
+        <configuration>
+          <flattenMode>resolveCiFriendliesOnly</flattenMode>
+          <updatePomFile>true</updatePomFile>
+        </configuration>
+        <executions>
+          <execution><id>flatten</id><phase>process-resources</phase><goals><goal>flatten</goal></goals></execution>
+          <execution><id>flatten-clean</id><phase>clean</phase><goals><goal>clean</goal></goals></execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.3.1</version>
+        <executions>
+          <execution><id>attach-sources</id><phase>package</phase><goals><goal>jar-no-fork</goal></goals></execution>
+        </executions>
+      </plugin>
+    </plugins>
+    <pluginManagement>
+      <plugins>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.5.1</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-clean-plugin</artifactId><version>3.3.2</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-install-plugin</artifactId><version>3.1.2</version></plugin>
+        <plugin>
+          <groupId>org.jetbrains.kotlin</groupId>
+          <artifactId>kotlin-maven-plugin</artifactId>
+          <version>${kotlin.version}</version>
+          <configuration>
+            <jvmTarget>${java.version}</jvmTarget>
+          </configuration>
+          <executions>
+            <execution>
+              <id>compile</id>
+              <phase>compile</phase>
+              <goals><goal>compile</goal></goals>
+            </execution>
+            <execution>
+              <id>test-compile</id>
+              <phase>test-compile</phase>
+              <goals><goal>test-compile</goal></goals>
+            </execution>
+          </executions>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+
+  <profiles>
+    <!-- mvn -Prelease -Drevision=0.1.0 deploy-ready build: javadoc jars (Dokka, Central requires them), signatures, bundle. Used by the release job only. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <!-- signing: in-process BouncyCastle, key from MAVEN_GPG_KEY (armored) and MAVEN_GPG_PASSPHRASE in the release job only; local dry runs use -Dgpg.skip=true -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <configuration>
+              <signer>bc</signer>
+              <skip>${gpg.skip}</skip>
+            </configuration>
+            <executions>
+              <execution><id>sign-artifacts</id><phase>verify</phase><goals><goal>sign</goal></goals></execution>
+            </executions>
+          </plugin>
+          <!-- SBOM (CycloneDX JSON) published next to each jar as <artifact>-<version>-cyclonedx.json -->
+          <plugin>
+            <groupId>org.cyclonedx</groupId>
+            <artifactId>cyclonedx-maven-plugin</artifactId>
+            <version>2.9.1</version>
+            <configuration>
+              <projectType>library</projectType>
+              <schemaVersion>1.6</schemaVersion>
+              <includeCompileScope>true</includeCompileScope>
+              <includeRuntimeScope>true</includeRuntimeScope>
+              <includeProvidedScope>false</includeProvidedScope>
+              <includeTestScope>false</includeTestScope>
+              <outputFormat>json</outputFormat>
+              <outputReactorProjects>false</outputReactorProjects>
+            </configuration>
+            <executions><execution><phase>package</phase><goals><goal>makeBom</goal></goals></execution></executions>
+          </plugin>
+          <plugin>
+            <groupId>org.jetbrains.dokka</groupId>
+            <artifactId>dokka-maven-plugin</artifactId>
+            <version>2.3.1</version>
+            <executions>
+              <execution><phase>package</phase><goals><goal>javadocJar</goal></goals></execution>
+            </executions>
+            <configuration>
+              <sourceDirectories><dir>${project.basedir}/src/main/kotlin</dir></sourceDirectories>
+              <skipDeprecated>true</skipDeprecated>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <!-- with -Prelease: -Pcentral also uploads to the Central Portal (release job only, needs the "central" server credentials in settings.xml) -->
+    <profile>
+      <id>central</id>
+      <build>
+        <plugins>
+          <!-- Central Portal: builds the bundle and, only when publishing is not skipped, uploads it. USER_MANAGED: nothing is released until a person presses Publish in the Portal. -->
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <publishingType>USER_MANAGED</publishingType>
+              <deploymentName>lethe-${revision}</deploymentName>
+              <skipPublishing>false</skipPublishing>
+              <!-- the plugin ignores maven.deploy.skip and would put every module in the bundle: the project-internal modules must never reach Central (found by the mock-Portal rehearsal, working plan M8-P5-publish (not in this repository)) -->
+              <excludeArtifacts>
+                <excludeArtifact>lethe-testkit</excludeArtifact>
+                <excludeArtifact>lethe-bench</excludeArtifact>
+                <excludeArtifact>lethe-capture</excludeArtifact>
+                <excludeArtifact>lethe-conformance</excludeArtifact>
+              </excludeArtifacts>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

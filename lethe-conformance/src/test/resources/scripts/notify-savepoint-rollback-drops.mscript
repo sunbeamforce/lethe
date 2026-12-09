@@ -1,0 +1,9 @@
+a: listen ch
+b: begin
+b: notify ch, 'keep'
+b: savepoint s
+b: notify ch, 'drop'
+b: rollback to s
+b: notify ch, 'after'
+b: commit
+a: @notifications

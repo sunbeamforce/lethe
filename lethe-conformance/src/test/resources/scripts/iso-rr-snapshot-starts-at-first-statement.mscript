@@ -1,0 +1,8 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 0), (2, 0)
+a: begin isolation level repeatable read
+b: update t set v = 1 where id = 1
+a: select id, v from t order by id
+b: update t set v = 2 where id = 1
+a: select id, v from t order by id
+a: commit

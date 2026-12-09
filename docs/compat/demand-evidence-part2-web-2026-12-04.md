@@ -1,0 +1,28 @@
+# Demand evidence, part 2: public web survey (M0 WP9, 2026-12-04)
+
+Method: Stack Exchange API counts (public, unauthenticated), GitHub API reads, and web searches. **Limits:** search-tool summaries and snippets, not every page read in full; vendor guides (Docker, Testcontainers.com) argue a position; Stack Overflow's own question volume fell from 2023 on, so year-over-year trends there are unreliable; none of this is an interview. It shows what is publicly stated, not what a given team feels. Part 1 (issue trackers): `demand-evidence-2026-12-04.md`.
+
+## Findings, graded
+**A. Fidelity pain with H2 is widely documented and stable: strong.**
+- Stack Overflow: 175 questions tagged both `h2` and `postgresql` (31 with `spring-boot`); the top ones are exactly what we measured: "H2 postgresql mode seems not working for me" (about 63k views), `JSONB` unknown in H2 (about 19k), array and UUID/CLOB compatibility (4k-25k each), "Cannot find a common SQL that will work both for H2 and Postgres".
+- The mainstream advice is to **replace H2 with the real database**: Docker's guide "The problem with H2 for testing" and [the Testcontainers guide](https://testcontainers.com/guides/replace-h2-with-real-database-for-testing), [Vaadin's docs](https://vaadin.com/docs/v25/building-apps/forms-data/replace-h2), [Baeldung](https://www.baeldung.com/spring-boot-testcontainers-integration-test), [DZone](https://dzone.com/articles/database-integration-tests-with-spring-boot-and-te), several 2026 posts ("Stop lying to your tests", Spring Boot 4). The failures they cite match our findings: a Flyway migration with Postgres-specific syntax that H2 accepted and production rejected; `ON CONFLICT DO NOTHING` not working on H2; H2's PostgreSQL mode "hadn't actually tested PostgreSQL behavior".
+- Caveat: most of this is vendor or individual-blog material pushing one solution (Testcontainers).
+
+**B. The accepted fix has a visible cost, and people write about it: moderate.**
+- Container startup is described as the most time-consuming part ([Vattenfall Tech](https://medium.com/vattenfall-tech/optimise-testcontainers-for-better-tests-performance-20a131d6003c), [DZone](https://dzone.com/articles/boosting-test-performance-with-testcontainers), [dev.to](https://dev.to/brunokrugel/using-testcontainers-to-improve-performance-in-integration-tests-4cd5)); the reusable-containers feature (since 1.12.3) cut startup about 3x in one sample but is a local opt-in that guides advise **against in CI**; the singleton-container pattern is the standard workaround ([Docker guide](https://docs.docker.com/guides/testcontainers-java-lifecycle/singleton-containers.md)).
+- One report finds Postgres in containers dominated by fsync on slow CI disks and fixes it with tmpfs ([dev.to](https://dev.to/miry/speeding-up-postgresql-in-containers-1eeg)), the same tuning our "tuned" variants use.
+- **Multi-module builds pay per fork:** a [Habr article](https://habr.com/en/articles/951264) describes slow CI because every Gradle module's test JVM starts its own Testcontainers Postgres (our four-fork measurement: 3.2-4.2 s for Docker vs 0.34 s for the floor spike).
+- zonky's Spring test library (`embedded-database-spring-test`, 467 stars, active, Apache-2.0) has an open request ([#185](https://github.com/zonkyio/embedded-database-spring-test/issues/185)) to support reusable containers "which makes test startup faster": a Spring-specific user asking for exactly the startup cost.
+- No source found documents the **template-database clone** technique, so per-test fresh-database speed-ups are not a known pattern (and nobody is asking for it by name).
+
+**C. Docker-less alternatives are in demand across ecosystems: moderate.**
+- Hacker News discussions on [PGlite](https://news.ycombinator.com/item?id=46146133) (people use it in tests "so tests and production run the same Postgres"), [embedded-postgres](https://news.ycombinator.com/item?id=50655422) ("avoids Docker entirely") and [pg_tmp](https://news.ycombinator.com/item?id=26947964); a stack of emulators and wrappers exists in other languages (pg-mem for Node, pgmock, mockgres in Rust, a Go helper that claims about 650 ms starts and up to 90% less overhead than a container), each trading fidelity for speed.
+- The recurring trade-off in those threads is the one Lethe targets: real Postgres semantics are slow or heavy, fast emulators are approximate.
+- JVM-side: the Docker-less options are zonky (real binaries) and pglite4j (18 stars, unusable after the first error); no JVM emulator found. Absence of one is an opening, and also a hint that the JVM community has not asked loudly for one.
+
+**D. Not found: any public complaint about per-database memory.** (consistent with part 1.)
+
+## What this means for Gate G0 criterion 7
+- **Fidelity demand (A): well supported.** It supports the correctness half of the pitch (exact Postgres behaviour for native SQL and migrations).
+- **Startup and per-fork cost (B, C): supported at the level of blog posts, workaround features and one explicit Spring-library request**, not of many complaints. The advantage that matches these complaints is Docker-free startup near 0.2 s (vs 1.5-2.6 s for containers and about 0.8 s for zonky) and no per-fork container; per-database clone speed and memory are not what people write about.
+- **Honest net:** there is public evidence of demand for "real Postgres semantics without Docker's cost"; there is no evidence of demand for a *new engine* as opposed to better use of Testcontainers and zonky. That gap is what interviews or a deliberate decision would close. Criterion 7 moves from "missing" to **partly supported on the web; interviews still outstanding**.

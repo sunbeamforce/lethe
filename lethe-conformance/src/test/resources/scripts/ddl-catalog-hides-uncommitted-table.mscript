@@ -1,0 +1,8 @@
+b: begin
+b: create table x (id int primary key)
+a: select count(*) from pg_class where relname = 'x'
+a: select count(*) from information_schema.tables where table_name = 'x'
+b: select count(*) from pg_class where relname = 'x'
+b: commit
+a: select count(*) from pg_class where relname = 'x'
+a: select count(*) from information_schema.tables where table_name = 'x'

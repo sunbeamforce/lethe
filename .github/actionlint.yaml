@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+# Runner labels newer than the pinned actionlint knows (GitHub announced macos-15-intel as the Intel macOS runner in September 2025).
+self-hosted-runner:
+  labels:
+    - macos-15-intel

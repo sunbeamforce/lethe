@@ -1,0 +1,29 @@
+a: begin
+a: create temp table tl (x int)
+b: select count(*) from pg_class where relname = 'tl'
+a: rollback
+b: select count(*) from pg_class where relname = 'tl'
+a: create temp table tl (x int)
+a: begin
+a: drop table tl
+a: commit
+b: select count(*) from pg_class where relname = 'tl'
+a: create temp table tl2 (x int) on commit drop
+a: begin
+a: create temp table tl3 (x int) on commit drop
+a: insert into tl3 values (1)
+a: commit
+a: select count(*) from pg_class where relname in ('tl2', 'tl3')
+a: create temp table tl4 (x int primary key) on commit delete rows
+a: begin
+a: insert into tl4 values (1)
+a: commit
+a: select count(*) from tl4
+a: create temp table tl5 (x int primary key) on commit delete rows
+a: create temp table tl6 (y int references tl5 (x)) on commit delete rows
+a: create temp table tl7 (y int references tl5 (x)) on commit preserve rows
+a: create temp table tl8 (y int references tl5 (x))
+a: create temp table tl9 (x int primary key) on commit drop
+a: create table tlp (x int primary key)
+a: create temp table tl10 (y int references tlp (x))
+a: create table tlq (y int references tl5 (x))

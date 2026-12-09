@@ -1,0 +1,11 @@
+setup: create table doctors (id int primary key, oncall boolean)
+setup: insert into doctors values (1, true), (2, true)
+a: begin isolation level serializable
+b: begin isolation level serializable
+a: select count(*) from doctors where oncall
+b: select count(*) from doctors where oncall
+a: update doctors set oncall = false where id = 1
+b: update doctors set oncall = false where id = 2
+a: commit
+b: commit
+a: select * from doctors order by id

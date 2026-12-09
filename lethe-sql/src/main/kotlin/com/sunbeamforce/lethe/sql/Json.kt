@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sunbeamforce Limited
+package com.sunbeamforce.lethe.sql
+
+/** Minimal JSON value model for libpg_query's parse trees. Immutable; objects keep insertion order. */
+internal sealed interface Json {
+    /** [sql] marks an object made from an SQL row: as `json` text it prints without spaces, as PostgreSQL does. */
+    data class Obj(val fields: Map<String, Json>) : Json { var sql: Boolean = false; fun asSql(): Obj = apply { sql = true } }
+    /** [sql] marks an array that came from an SQL array value: as `json` text it prints without spaces, as PostgreSQL does. */
+    data class Arr(val elements: List<Json>) : Json { var sql: Boolean = false; fun asSql(): Arr = apply { sql = true } }
+    data class Str(val value: String) : Json
+    data class Num(val text: String) : Json {
+        val long: Long get() = text.toLong()
+        val int: Int get() = text.toInt()
+        val double: Double get() = text.toDouble()
+    }
+    data class Bool(val value: Boolean) : Json
+    data object Null : Json
+
+    /** Field of an object, or null when absent or this is not an object. */
+    operator fun get(key: String): Json? = (this as? Obj)?.fields?.get(key)
+
+    /** Element of an array, or null when out of range or this is not an array. */
+    operator fun get(index: Int): Json? = (this as? Arr)?.elements?.getOrNull(index)
+
+    val str: String? get() = (this as? Str)?.value
+    val items: List<Json> get() = (this as? Arr)?.elements ?: emptyList()
+}
+
+/** Hand-written recursive-descent JSON reader. Measured: 1-3 ms for the first call in a fresh JVM and about 3 microseconds per statement afterwards; Jackson's first ObjectMapper plus readTree costs 144-182 ms in a fresh JVM, so it is not used. */
+internal object JsonReader {
+    class JsonException(message: String) : RuntimeException(message)
+
+    fun parse(s: String): Json {
+        val p = Parser(s)
+        val v = p.value()
+        p.skipWs()
+        if (p.i != s.length) throw JsonException("trailing content at ${p.i}")
+        return v
+    }
+
+    private class Parser(val s: String) {
+        var i = 0
+
+        fun skipWs() { while (i < s.length && s[i].let { it == ' ' || it == '\n' || it == '\t' || it == '\r' }) i++ }
+
+        fun value(): Json {
+            skipWs()
+            if (i >= s.length) throw JsonException("unexpected end")
+            return when (val c = s[i]) {
+                '{' -> obj()
+                '[' -> arr()
+                '"' -> Json.Str(string())
+                't' -> literal("true", Json.Bool(true))
+                'f' -> literal("false", Json.Bool(false))
+                'n' -> literal("null", Json.Null)
+                else -> if (c == '-' || c in '0'..'9') number() else throw JsonException("unexpected '$c' at $i")
+            }
+        }
+
+        fun literal(word: String, v: Json): Json {
+            if (!s.startsWith(word, i)) throw JsonException("bad literal at $i")
+            i += word.length; return v
+        }
+
+        fun number(): Json {
+            val start = i
+            if (s[i] == '-') i++
+            while (i < s.length && (s[i] in '0'..'9' || s[i] == '.' || s[i] == 'e' || s[i] == 'E' || s[i] == '+' || s[i] == '-')) i++
+            return Json.Num(s.substring(start, i))
+        }
+
+        fun string(): String {
+            i++ // opening quote
+            var b: StringBuilder? = null
+            var start = i
+            while (true) {
+                if (i >= s.length) throw JsonException("unterminated string")
+                val c = s[i]
+                if (c == '"') { val r = if (b == null) s.substring(start, i) else b.append(s, start, i).toString(); i++; return r }
+                if (c == '\\') {
+                    if (b == null) b = StringBuilder()
+                    b.append(s, start, i); i++
+                    when (val e = s[i]) {
+                        '"', '\\', '/' -> b.append(e)
+                        'b' -> b.append('\b'); 'f' -> b.append('\u000c'); 'n' -> b.append('\n'); 'r' -> b.append('\r'); 't' -> b.append('\t')
+                        'u' -> { b.append(s.substring(i + 1, i + 5).toInt(16).toChar()); i += 4 }
+                        else -> throw JsonException("bad escape \\$e at $i")
+                    }
+                    i++; start = i
+                } else i++
+            }
+        }
+
+        fun arr(): Json {
+            i++; val items = ArrayList<Json>()
+            skipWs()
+            if (s[i] == ']') { i++; return Json.Arr(items) }
+            while (true) {
+                items += value(); skipWs()
+                when (s[i]) { ',' -> i++; ']' -> { i++; return Json.Arr(items) }; else -> throw JsonException("expected , or ] at $i") }
+            }
+        }
+
+        fun obj(): Json {
+            i++; val fields = LinkedHashMap<String, Json>()
+            skipWs()
+            if (s[i] == '}') { i++; return Json.Obj(fields) }
+            while (true) {
+                skipWs()
+                if (s[i] != '"') throw JsonException("expected key at $i")
+                val k = string(); skipWs()
+                if (s[i] != ':') throw JsonException("expected : at $i")
+                i++; fields[k] = value(); skipWs()
+                when (s[i]) { ',' -> i++; '}' -> { i++; return Json.Obj(fields) }; else -> throw JsonException("expected , or } at $i") }
+            }
+        }
+    }
+}

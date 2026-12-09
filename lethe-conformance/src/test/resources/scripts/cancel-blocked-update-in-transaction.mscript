@@ -1,0 +1,10 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 0)
+b: begin
+b: update t set v = 1 where id = 1
+a: begin
+a: update t set v = 2 where id = 1
+c: select pg_cancel_backend({pid:a})
+a: select 1
+a: rollback
+b: rollback

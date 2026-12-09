@@ -1,0 +1,18 @@
+a: create temp table tv (x int)
+a: insert into tv values (1)
+b: select * from tv
+b: create temp table tv (x int)
+b: insert into tv values (2), (3)
+a: select count(*) from tv
+b: select count(*) from tv
+a: select count(*) from pg_class where relname = 'tv'
+b: select count(*) from pg_class where relname = 'tv'
+a: select count(*) from pg_namespace where nspname like 'pg_temp_%'
+a: select pg_my_temp_schema() <> 0, pg_is_other_temp_schema(pg_my_temp_schema())
+b: do $$ begin execute format('select * from %s.tv', (select nspname from pg_namespace where nspname like 'pg_temp_%' and oid <> pg_my_temp_schema() limit 1)); end $$
+b: do $$ begin execute format('insert into %s.tv values (9)', (select nspname from pg_namespace where nspname like 'pg_temp_%' and oid <> pg_my_temp_schema() limit 1)); end $$
+b: do $$ begin execute format('drop table %s.tv', (select nspname from pg_namespace where nspname like 'pg_temp_%' and oid <> pg_my_temp_schema() limit 1)); end $$
+b: select count(*) from information_schema.tables where table_name = 'tv'
+a: select table_type from information_schema.tables where table_name = 'tv' order by 1
+a: select count(*) from pg_tables where tablename = 'tv'
+b: select pg_table_is_visible(c.oid) from pg_class c where relname = 'tv' order by 1

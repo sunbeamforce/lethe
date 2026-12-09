@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+# Builds libpg_query (the real PostgreSQL parser as a C library) as a standalone WebAssembly module per PostgreSQL major, with emscripten in
+# Docker, and writes lethe-sql/src/main/resources/lethe/wasm/pg<major>.wasm plus MANIFEST.txt (source commit, tool image, SHA-256).
+# Usage: tools/wasm/build-wasm.sh [16] [17]      (default: both). Needs Docker. Nothing is downloaded except the pinned image and the pinned tags.
+#   --check   rebuild and compare with the committed modules instead of replacing them (exit 1 on a difference).
+# Why the odd steps (measured in docs/compat/wasm-parser-spike-2026-12-08.md): splitgram.py splits the bison action switch into functions that
+# fit the JVM's 64 KB method limit, and the link runs at -O1 because binaryen's -O2 inlines the parser back into one huge function. Without both the
+# build-time compiler leaves the parser interpreted and 20x slower.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
+OUT="$ROOT/lethe-sql/src/main/resources/lethe/wasm"; WORK="${WASM_WORK:-$HERE/work}"
+IMAGE="emscripten/emsdk@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06"   # emscripten 3.1.74
+tag_of() { case "$1" in 16) echo 16-5.2.0;; 17) echo 17-6.2.5;; esac; }   # bash 3.2 (macOS) has no associative arrays
+commit_of() { case "$1" in 16) echo fce106abf41205e5d0db47bea7de44ad1e36f7a5;; 17) echo c2c27b1e5b13584b594e5dee082f9d007b5e721b;; esac; }
+check=0; majors=()
+for a in "$@"; do case "$a" in --check) check=1;; 16|17) majors+=("$a");; *) echo "unknown argument $a"; exit 2;; esac; done
+[ ${#majors[@]} -eq 0 ] && majors=(16 17)
+mkdir -p "$OUT" "$WORK"; rc=0; tmpmanifest="$(mktemp)"
+for m in "${majors[@]}"; do
+  tag="$(tag_of "$m")"; commit="$(commit_of "$m")"; src="$WORK/libpg_query-$tag"
+  [ -d "$src/.git" ] || git clone -q --branch "$tag" https://github.com/pganalyze/libpg_query.git "$src"
+  [ "$(git -C "$src" rev-parse HEAD)" = "$commit" ] || { echo "tag $tag is not at the pinned commit $commit"; exit 1; }
+  git -C "$src" reset -q --hard && git -C "$src" clean -q -fdx
+  cp "$HERE/lethe_wasm.c" "$src/"
+  # wasm32 has a 32-bit long: FETCH ALL (howMany = LONG_MAX) would become 2147483647, the same as the literal FETCH 2147483647. LONG_MIN (-2147483648) is
+  # unreachable from any literal, and WasmParser maps it back to 9223372036854775807 so both backends return identical text.
+  hdr="$src/src/postgres/include/nodes/parsenodes.h"
+  sed -i.bak 's/^#define FETCH_ALL\tLONG_MAX/#define FETCH_ALL\tLONG_MIN/' "$hdr" && rm -f "$hdr.bak"; grep -q "FETCH_ALL.LONG_MIN" "$hdr" || { echo "FETCH_ALL patch did not apply"; exit 1; }
+  python3 "$HERE/splitgram.py" <(git -C "$src" show HEAD:src/postgres/src_backend_parser_gram.c) "$src/src/postgres/src_backend_parser_gram.c" 100
+  docker run --rm --platform linux/amd64 -v "$src:/src" -w /src "$IMAGE" bash -c '
+    set -e
+    emmake make -j8 libpg_query.a CFLAGS_OPT_LEVEL=-O2 >/tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
+    emcc -O1 lethe_wasm.c libpg_query.a -I. -o lethe.wasm --no-entry -sSTANDALONE_WASM -sALLOW_MEMORY_GROWTH \
+      -sINITIAL_MEMORY=8388608 -sMAXIMUM_MEMORY=268435456 -sSTACK_SIZE=1048576 \
+      -sEXPORTED_FUNCTIONS=_lethe_parse,_lethe_parse_plpgsql,_lethe_free,_malloc,_free -sERROR_ON_UNDEFINED_SYMBOLS=0' 2>&1 | { grep -v 'INFO' || true; }
+  sum="$(shasum -a 256 "$src/lethe.wasm" | cut -d' ' -f1)"
+  echo "pg$m.wasm sha256=$sum libpg_query=$tag commit=$commit image=$IMAGE" >> "$tmpmanifest"
+  if [ $check -eq 1 ]; then
+    [ "$sum" = "$(shasum -a 256 "$OUT/pg$m.wasm" | cut -d' ' -f1)" ] && echo "pg$m.wasm: identical" || { echo "pg$m.wasm: DIFFERENT ($sum)"; rc=1; }
+  else cp "$src/lethe.wasm" "$OUT/pg$m.wasm"; chmod 644 "$OUT/pg$m.wasm"; echo "built $OUT/pg$m.wasm ($(wc -c < "$OUT/pg$m.wasm") bytes)"; fi
+done
+if [ $check -eq 0 ]; then
+  { [ -f "$OUT/MANIFEST.txt" ] && grep -v -E "^pg($(IFS='|'; echo "${majors[*]}"))\.wasm " "$OUT/MANIFEST.txt" || true; cat "$tmpmanifest"; } | sort > "$OUT/MANIFEST.txt.new"; mv "$OUT/MANIFEST.txt.new" "$OUT/MANIFEST.txt"
+fi
+rm -f "$tmpmanifest"; exit $rc

@@ -1,0 +1,6 @@
+a: listen b_chan
+a: listen a_chan
+a: listen a_chan
+a: select * from pg_listening_channels() order by 1
+a: unlisten a_chan
+a: select * from pg_listening_channels()

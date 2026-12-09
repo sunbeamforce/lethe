@@ -1,0 +1,61 @@
+# Lethe
+
+A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase, Hibernate or jOOQ, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
+
+> **Status: pre-release (not yet published).** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but there is no release on Maven Central yet and the first one will be `0.1.0` and marked experimental. Plans: working plan M8-release-and-after (not in this repository). Not a security boundary and not for production data.
+
+Not affiliated with or endorsed by the PostgreSQL project. PostgreSQL is a trademark of the PostgreSQL Community Association of Canada.
+
+## Why
+
+Tests that run on H2 or HSQLDB in PostgreSQL mode and production on PostgreSQL diverge silently: partial indexes, locking, `DO` blocks, `information_schema`, `jsonb`, migrations that never ran against the test database. Testcontainers and embedded-server tools fix that by running a real server, at the price of Docker or a downloaded binary. Lethe is the third way: an engine written for the JVM that speaks the PostgreSQL wire protocol, starts quickly (timings are measured and published with the first release), gives every test class (or test) a fresh migrated database, and says so loudly when it does not support something.
+
+## How you use it (planned coordinates, not yet on Maven Central)
+
+JUnit 5:
+
+```java
+@LetheTest
+class OrderRepositoryTest {
+    @BeforeAll static void migrate(Lethe lethe) {
+        Flyway.configure().dataSource(lethe.jdbcUrl(), lethe.username(), lethe.password()).load().migrate();
+    }
+    @Test void saves(Lethe lethe) throws Exception {
+        try (Connection c = lethe.connection()) { /* plain JDBC against a PostgreSQL 16 compatible database */ }
+    }
+}
+```
+
+Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) as a test dependency. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
+
+Standalone: `java -cp ... MainKt [port]` starts a loopback-only server (default port 5433).
+
+## What it covers
+
+* **SQL and types:** a wide PostgreSQL 16 dialect (CTEs, window functions, `MERGE`, `ON CONFLICT`, `RETURNING`, arrays, ranges, `jsonb`, enums, domains, partitions, generated columns, full text search, geometric and network types), PL/pgSQL, triggers, cursors, `COPY` forms.
+* **Transactions and locks:** MVCC, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` (with the server's read/write dependency rules), all eight table lock modes, row locks with `SKIP LOCKED`/`NOWAIT`, advisory locks, deadlock detection.
+* **Catalogs:** `pg_catalog` and `information_schema` as queryable tables for what Flyway, Liquibase, Hibernate and drivers read; sizes and `ctid` follow the server's physical layout model.
+* **Security model:** roles, ownership, `GRANT`/`REVOKE`, default privileges, `SECURITY DEFINER`, row level security.
+* **`EXPLAIN`:** exact plans for single-table queries and two-table inner, left and right joins; **everything else is refused with a named error (SQLSTATE `0A000`), never printed wrong**. `-Dlethe.explain=approximate` brings back a best-effort plan.
+
+## How we know it matches
+
+Behaviour is derived from the PostgreSQL documentation and checked statement by statement against a real PostgreSQL 16.16 server (never from its source code): about 120 SQL corpora compared on result sets, column types, update counts and SQLSTATE; hundreds of generated lock scenarios and multi-session scripts with observed blocking; a schedule fuzzer for `SERIALIZABLE`; migration scripts from public open-source projects. Results and the known differences are in [docs/compat/](docs/compat/). An unsupported construct fails with a named error; where Lethe knowingly differs, the compat pages say so.
+
+## Limits to know about
+
+* PostgreSQL 16 (default) and 17 (`-Dlethe.postgres.version=17`, one version per JVM); not a performance benchmark of PostgreSQL; no extensions, no replication, no persistence (data lives in memory).
+* `EXPLAIN` is exact or refused; costs are modelled, not copied.
+* Outer join reduction, full joins and semi/anti joins in `EXPLAIN` are refused; a `SERIALIZABLE` remainder at larger tables is documented in [docs/compat/serializable.md](docs/compat/serializable.md).
+* The SQL parser is PostgreSQL's own, compiled to WebAssembly and run in pure Java: no native code, so no JDK native-access warning and no platform list (any JDK 17+ platform; Windows and macOS are exercised by CI jobs that run once the repository exists, so they are not yet claimed). It costs about 0.1 s once per JVM and about 60 microseconds per distinct statement. An optional module, `lethe-parser-native`, runs the native library instead (`-Dlethe.parser=native`; macOS and Linux glibc).
+* Kotlin users need Kotlin 2.2 or later to compile against the Lethe classes (Java users are not affected).
+* Spring Boot 3.2 and later 3.x, and Boot 4.x, are tested (see [docs/compat/g2-report.md](docs/compat/g2-report.md)).
+* Not a security boundary: side channels and resource limits are not modelled.
+
+## Project documents
+
+[docs/STATUS.md](docs/STATUS.md) (where things are) · [docs/ROADMAP.md](docs/ROADMAP.md) (the plan) · [docs/adr/](docs/adr/) (decisions) · working plans (not in this repository) · [docs/compat/](docs/compat/) (evidence and known differences) · [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Licence
+
+Apache-2.0, copyright Sunbeamforce Limited: [LICENSE](LICENSE), [NOTICE](NOTICE), [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md); decision in [ADR 0019](docs/adr/0019-licence-and-contribution-terms.md). Outside contributions are accepted under a contributor licence agreement ([CONTRIBUTING.md](CONTRIBUTING.md), [CLA.md](CLA.md), draft until reviewed by a lawyer). Security: [SECURITY.md](SECURITY.md). Name and trademarks: [TRADEMARK.md](TRADEMARK.md). Compatibility matrix: [docs/compat/matrix.md](docs/compat/matrix.md).

@@ -1,0 +1,8 @@
+a: set deadlock_timeout = '50ms'
+b: set deadlock_timeout = '50ms'
+a: select pg_advisory_lock(1)
+b: select pg_advisory_lock(2)
+a: select pg_advisory_lock(2)
+b: select pg_advisory_lock(1)
+a: select pg_advisory_unlock_all()
+b: select pg_advisory_unlock_all()

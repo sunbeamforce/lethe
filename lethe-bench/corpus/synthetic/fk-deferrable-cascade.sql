@@ -1,0 +1,12 @@
+create table p (id int primary key);
+create table ch (id int primary key, pid int references p(id) on delete cascade deferrable initially deferred);
+insert into p values (1), (2);
+insert into ch values (10, 1), (11, 2);
+delete from p where id = 1;
+select id from ch order by id;
+begin;
+insert into ch values (12, 99);
+insert into p values (99);
+commit;
+select id from ch order by id;
+insert into ch values (13, 500);

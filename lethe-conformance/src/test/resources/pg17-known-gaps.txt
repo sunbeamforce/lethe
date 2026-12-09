@@ -1,0 +1,9 @@
+# PostgreSQL 17 features Lethe refuses (or does not model) on purpose, so far. Listed per corpus and statement index, or per type input.
+# Only applied when the run uses -Dlethe.postgres.version=17. Each line: kind|name|detail  (docs/compat/pg17-known-gaps.md explains them.)
+# MERGE ... RETURNING (22), WHEN NOT MATCHED BY SOURCE (24) and the statement after it that depends on it (36), MERGE into an updatable view (40)
+statement|merge|22
+statement|merge|24
+statement|merge|36
+statement|merge|40
+# infinite intervals ('infinity' and '-infinity' are valid interval input in 17)
+input|interval|-infinity

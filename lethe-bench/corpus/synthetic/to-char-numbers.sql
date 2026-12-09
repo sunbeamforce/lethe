@@ -1,0 +1,18 @@
+select to_char(1234.5, 'FM9999.99'), to_char(0.5, '0.00'), to_char(1234567, '9,999,999'), to_char(-12, '999'), to_char(12.345, '999.99'), to_char(5, 'FM00');
+select to_char(0.5, '9.99'), to_char(0, '9'), to_char(0, '0'), to_char(0, 'FM9'), to_char(-0.5, '9.99'), to_char(0.05, '9.99');
+select to_char(123, '9'), to_char(12345, '9999'), to_char(-123, '99');
+select to_char(1.5, '9.9'), to_char(2.25, '9.9'), to_char(2.35, '9.9'), to_char(-2.5, '9'), to_char(2.5, '9'), to_char(3.5, '9');
+select to_char(1234.5678, '9,999.99'), to_char(1234.5678, '99999.999'), to_char(1234.5678, '0000.00'), to_char(12.5, '0000.000');
+select to_char(12, 'S99'), to_char(-12, 'S99'), to_char(12, '99S'), to_char(-12, '99S'), to_char(12, '99MI'), to_char(-12, '99MI'), to_char(-12, '99PR'), to_char(12, '99PR'), to_char(12, 'PL99'), to_char(12, 'SG99'), to_char(-12, 'SG99');
+select to_char(1e6, '9.99EEEE'), to_char(12345, '9.99EEEE'), to_char(0.00123, '9.99EEEE'), to_char(-12345, '9.9EEEE');
+select to_char(5, 'FM9th'), to_char(21, '99th'), to_char(22, '99TH'), to_char(3, 'FM9TH');
+select to_char(1, 'RN'), to_char(4, 'FMRN'), to_char(1994, 'FMRN'), to_char(3999, 'RN');
+select to_char(1234.5, '"Total:" 9999.9'), to_char(12, '9"x"9'), to_char(1234, '99-99'), to_char(12, '99 9');
+select to_char(1234.5::float8, '9999.9'), to_char(1.5::float4, '9.9'), to_char(12::int2, '999'), to_char(12::bigint, '999'), to_char(12.5::numeric, '999.9');
+select to_char(null::int, '999'), to_char(1, null);
+select to_char(1234567.891, 'FM9,999,999.99'), to_char(0.1, 'FM0.99'), to_char(10, 'FM999.99'), to_char(10.5, 'FM999.990');
+select to_char(99999, '9999');
+select to_char(interval '1 day 2 hours', 'DD HH24'), to_char(interval '3 hours 4 minutes', 'HH24:MI'), to_char(interval '1 year 2 months', 'YYYY-MM'), to_char(interval '90 minutes', 'HH24:MI:SS');
+select to_char(interval '5 hours 6 minutes 7 seconds', 'HH12:MI:SS'), to_char(interval '13 hours', 'HH12'), to_char(interval '100 hours', 'HH24'), to_char(interval '0', 'HH12:MI');
+select to_char(interval '1.5 seconds', 'SS.MS'), to_char(interval '2 days', 'FMDD'), to_char(interval '-3 hours', 'HH24');
+select to_char(interval '1 day', 'Day');

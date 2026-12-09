@@ -1,0 +1,8 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 10)
+a: @prepared select * from t
+b: alter table t add column w int
+a: begin
+a: @prepared select * from t
+a: rollback
+a: @prepared select * from t

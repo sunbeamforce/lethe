@@ -1,0 +1,15 @@
+a: create temp table cl_a (x int)
+b: create temp table cl_b (x int)
+b: insert into cl_b values (1)
+a: select count(*) from pg_tables where tablename in ('cl_a', 'cl_b')
+b: select count(*) from pg_tables where tablename in ('cl_a', 'cl_b')
+a: select count(*) from information_schema.tables where table_name in ('cl_a', 'cl_b')
+b: select count(*) from information_schema.tables where table_name in ('cl_a', 'cl_b')
+a: select table_type from information_schema.tables where table_name = 'cl_a'
+a: select count(*) from information_schema.columns where table_name in ('cl_a', 'cl_b')
+b: select pg_my_temp_schema() = (select oid from pg_namespace where nspname = (select schemaname from pg_tables where tablename = 'cl_b'))
+a: select pg_is_other_temp_schema((select oid from pg_namespace where nspname = (select schemaname from pg_tables where tablename = 'cl_b')))
+a: select pg_is_other_temp_schema(pg_my_temp_schema())
+a: select count(*) from pg_class where relname = 'cl_b'
+a: do $$ begin execute format('select * from %s.cl_b', (select schemaname from pg_tables where tablename = 'cl_b')); end $$
+a: do $$ begin execute format('create table %s.zz (a int)', (select schemaname from pg_tables where tablename = 'cl_b')); end $$

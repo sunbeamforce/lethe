@@ -1,0 +1,12 @@
+Third-party material in this directory (not part of any released Lethe jar; used by Lethe's own tests)
+
+The files below are unmodified copies from public projects, each licensed under the Apache License 2.0 (the text is in /LICENSE at the repository root).
+The source artifacts (Maven Central) and the spring-petclinic repository were checked on 2026-12-09: none of these artifacts ships a NOTICE file
+(spring-session-jdbc carries META-INF/LICENSE.txt, the same Apache-2.0 text), so there is no upstream NOTICE text to reproduce.
+
+  spring-batch/    from org.springframework.batch:spring-batch-core 6.1.0        Copyright the original authors, Spring Batch project (VMware / Broadcom)
+  spring-session/  from org.springframework.session:spring-session-jdbc 4.2.0    Copyright the original authors, Spring Session project
+  quartz/          from org.quartz-scheduler:quartz 2.5.2                         Copyright the Quartz project contributors
+  petclinic/       from spring-projects/spring-petclinic, commit 1a87d29           Copyright the original authors, Spring PetClinic project
+
+Exact sources, versions and archive checksums: MANIFEST.md. The directory synthetic/ and the file syntax-negatives.sql are written by the Lethe project.

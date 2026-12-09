@@ -1,0 +1,6 @@
+setup: create table t (id int primary key)
+a: begin
+a: select pg_advisory_xact_lock(5)
+a: insert into t values (1), (1)
+b: select pg_try_advisory_lock(5)
+a: rollback

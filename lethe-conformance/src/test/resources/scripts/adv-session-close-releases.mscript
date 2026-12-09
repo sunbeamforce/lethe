@@ -1,0 +1,2 @@
+a: select pg_advisory_lock(1)
+a: select pg_advisory_lock_shared(2)

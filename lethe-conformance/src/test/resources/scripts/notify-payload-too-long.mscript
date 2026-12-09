@@ -1,0 +1,4 @@
+a: listen ch
+b: select pg_notify('ch', repeat('x', 8000))
+b: select pg_notify('ch', repeat('x', 7999))
+a: @notifications

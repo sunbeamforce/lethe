@@ -1,0 +1,6 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 0), (2, 0)
+a: set default_transaction_isolation = 'repeatable read'
+a: begin
+a: show transaction_isolation
+a: commit

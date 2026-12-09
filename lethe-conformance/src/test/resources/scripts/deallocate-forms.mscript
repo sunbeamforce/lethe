@@ -1,0 +1,3 @@
+a: deallocate all
+a: deallocate nosuch
+a: deallocate prepare all

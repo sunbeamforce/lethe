@@ -1,0 +1,11 @@
+set time zone 'UTC';
+select '2026-03-01 12:00:00+06'::timestamptz;
+select ('2026-03-01 12:00:00+06'::timestamptz at time zone 'Asia/Dhaka');
+select date_trunc('day', '2026-03-01 23:30:00+00'::timestamptz);
+select extract(epoch from '2026-03-01 00:00:00+00'::timestamptz);
+set time zone 'Asia/Dhaka';
+select '2026-03-01 12:00:00+00'::timestamptz;
+select date_trunc('month', '2026-03-31 20:00:00+00'::timestamptz);
+create table ts (t timestamptz);
+insert into ts values ('2026-03-01 00:00:00+00');
+select t from ts;

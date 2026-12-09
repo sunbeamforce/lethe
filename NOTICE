@@ -1,0 +1,13 @@
+Lethe
+Copyright 2026 Sunbeamforce Limited
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Lethe is an independent project. It is not affiliated with, endorsed by or sponsored by the PostgreSQL Global Development Group or the PostgreSQL project. "PostgreSQL" is a trademark of the PostgreSQL Community Association of Canada.
+
+This product includes software developed by others, under their own licences. The full notices and licence texts are in THIRD-PARTY-NOTICES.md:
+  - libpg_query (BSD-3-Clause), containing PostgreSQL server source code (PostgreSQL licence), protobuf-c, xxHash and OpenBSD strlcpy, compiled to WebAssembly (and, in lethe-parser-native, to native libraries);
+  - the emscripten C runtime based on musl libc (MIT) inside the WebAssembly modules;
+  - Chicory, the WebAssembly runtime for the JVM (Apache-2.0), embedded and relocated inside lethe-sql;
+  - JNA (Apache-2.0 option) in lethe-parser-native;
+  - the Kotlin standard library (Apache-2.0).

@@ -1,0 +1,6 @@
+a: begin
+a: set statement_timeout = '100ms'
+a: select pg_sleep(5)
+a: select 1
+a: rollback
+a: select 2

@@ -1,0 +1,10 @@
+setup: create table t (id int primary key, v int)
+a: set application_name = 'mine'
+a: select pg_advisory_lock(1)
+a: listen ch
+a: select nextval('s')
+a: discard all
+a: show application_name
+b: select pg_try_advisory_lock(1)
+a: select count(*) from pg_listening_channels()
+a: select pg_advisory_unlock_all()

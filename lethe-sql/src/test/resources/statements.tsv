@@ -1,0 +1,356 @@
+petclinic	data-postgres.sql	1	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'James', 'Carter' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=1)
+petclinic	data-postgres.sql	2	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'Helen', 'Leary' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=2)
+petclinic	data-postgres.sql	3	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'Linda', 'Douglas' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=3)
+petclinic	data-postgres.sql	4	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'Rafael', 'Ortega' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=4)
+petclinic	data-postgres.sql	5	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'Henry', 'Stevens' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=5)
+petclinic	data-postgres.sql	6	1	42P01	INSERT INTO vets (first_name, last_name) SELECT 'Sharon', 'Jenkins' WHERE NOT EXISTS (SELECT * FROM vets WHERE id=6)
+petclinic	data-postgres.sql	7	1	42P01	INSERT INTO specialties (name) SELECT 'radiology' WHERE NOT EXISTS (SELECT * FROM specialties WHERE name='radiology')
+petclinic	data-postgres.sql	8	1	42P01	INSERT INTO specialties (name) SELECT 'surgery' WHERE NOT EXISTS (SELECT * FROM specialties WHERE name='surgery')
+petclinic	data-postgres.sql	9	1	42P01	INSERT INTO specialties (name) SELECT 'dentistry' WHERE NOT EXISTS (SELECT * FROM specialties WHERE name='dentistry')
+petclinic	data-postgres.sql	10	1	42P01	INSERT INTO vet_specialties VALUES (2, 1) ON CONFLICT (vet_id, specialty_id) DO NOTHING
+petclinic	data-postgres.sql	11	1	42P01	INSERT INTO vet_specialties VALUES (3, 2) ON CONFLICT (vet_id, specialty_id) DO NOTHING
+petclinic	data-postgres.sql	12	1	42P01	INSERT INTO vet_specialties VALUES (3, 3) ON CONFLICT (vet_id, specialty_id) DO NOTHING
+petclinic	data-postgres.sql	13	1	42P01	INSERT INTO vet_specialties VALUES (4, 2) ON CONFLICT (vet_id, specialty_id) DO NOTHING
+petclinic	data-postgres.sql	14	1	42P01	INSERT INTO vet_specialties VALUES (5, 1) ON CONFLICT (vet_id, specialty_id) DO NOTHING
+petclinic	data-postgres.sql	15	1	42P01	INSERT INTO types (name) SELECT 'cat' WHERE NOT EXISTS (SELECT * FROM types WHERE name='cat')
+petclinic	data-postgres.sql	16	1	42P01	INSERT INTO types (name) SELECT 'dog' WHERE NOT EXISTS (SELECT * FROM types WHERE name='dog')
+petclinic	data-postgres.sql	17	1	42P01	INSERT INTO types (name) SELECT 'lizard' WHERE NOT EXISTS (SELECT * FROM types WHERE name='lizard')
+petclinic	data-postgres.sql	18	1	42P01	INSERT INTO types (name) SELECT 'snake' WHERE NOT EXISTS (SELECT * FROM types WHERE name='snake')
+petclinic	data-postgres.sql	19	1	42P01	INSERT INTO types (name) SELECT 'bird' WHERE NOT EXISTS (SELECT * FROM types WHERE name='bird')
+petclinic	data-postgres.sql	20	1	42P01	INSERT INTO types (name) SELECT 'hamster' WHERE NOT EXISTS (SELECT * FROM types WHERE name='hamster')
+petclinic	data-postgres.sql	21	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'George', 'Franklin', '110 W. Liberty St.', 'Madison', '6085551023' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=1)
+petclinic	data-postgres.sql	22	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Betty', 'Davis', '638 Cardinal Ave.', 'Sun Prairie', '6085551749' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=2)
+petclinic	data-postgres.sql	23	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Eduardo', 'Rodriquez', '2693 Commerce St.', 'McFarland', '6085558763' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=3)
+petclinic	data-postgres.sql	24	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Harold', 'Davis', '563 Friendly St.', 'Windsor', '6085553198' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=4)
+petclinic	data-postgres.sql	25	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Peter', 'McTavish', '2387 S. Fair Way', 'Madison', '6085552765' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=5)
+petclinic	data-postgres.sql	26	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Jean', 'Coleman', '105 N. Lake St.', 'Monona', '6085552654' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=6)
+petclinic	data-postgres.sql	27	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Jeff', 'Black', '1450 Oak Blvd.', 'Monona', '6085555387' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=7)
+petclinic	data-postgres.sql	28	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Maria', 'Escobito', '345 Maple St.', 'Madison', '6085557683' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=8)
+petclinic	data-postgres.sql	29	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'David', 'Schroeder', '2749 Blackhawk Trail', 'Madison', '6085559435' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=9)
+petclinic	data-postgres.sql	30	1	42P01	INSERT INTO owners (first_name, last_name, address, city, telephone) SELECT 'Carlos', 'Estaban', '2335 Independence La.', 'Waunakee', '6085555487' WHERE NOT EXISTS (SELECT * FROM owners WHERE id=10)
+petclinic	data-postgres.sql	31	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Leo', '2000-09-07', 1, 1 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=1)
+petclinic	data-postgres.sql	32	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Basil', '2002-08-06', 6, 2 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=2)
+petclinic	data-postgres.sql	33	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Rosy', '2001-04-17', 2, 3 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=3)
+petclinic	data-postgres.sql	34	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Jewel', '2000-03-07', 2, 3 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=4)
+petclinic	data-postgres.sql	35	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Iggy', '2000-11-30', 3, 4 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=5)
+petclinic	data-postgres.sql	36	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'George', '2000-01-20', 4, 5 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=6)
+petclinic	data-postgres.sql	37	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Samantha', '1995-09-04', 1, 6 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=7)
+petclinic	data-postgres.sql	38	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Max', '1995-09-04', 1, 6 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=8)
+petclinic	data-postgres.sql	39	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Lucky', '1999-08-06', 5, 7 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=9)
+petclinic	data-postgres.sql	40	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Mulligan', '1997-02-24', 2, 8 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=10)
+petclinic	data-postgres.sql	41	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Freddy', '2000-03-09', 5, 9 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=11)
+petclinic	data-postgres.sql	42	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Lucky', '2000-06-24', 2, 10 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=12)
+petclinic	data-postgres.sql	43	1	42P01	INSERT INTO pets (name, birth_date, type_id, owner_id) SELECT 'Sly', '2002-06-08', 1, 10 WHERE NOT EXISTS (SELECT * FROM pets WHERE id=13)
+petclinic	data-postgres.sql	44	1	42P01	INSERT INTO visits (pet_id, visit_date, description) SELECT 7, '2010-03-04', 'rabies shot' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=1)
+petclinic	data-postgres.sql	45	1	42P01	INSERT INTO visits (pet_id, visit_date, description) SELECT 8, '2011-03-04', 'rabies shot' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=2)
+petclinic	data-postgres.sql	46	1	42P01	INSERT INTO visits (pet_id, visit_date, description) SELECT 8, '2009-06-04', 'neutered' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=3)
+petclinic	data-postgres.sql	47	1	42P01	INSERT INTO visits (pet_id, visit_date, description) SELECT 7, '2008-09-04', 'spayed' WHERE NOT EXISTS (SELECT * FROM visits WHERE id=4)
+petclinic	schema-postgres.sql	1	1	ok	CREATE TABLE IF NOT EXISTS vets (\n  id         INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  first_name TEXT,\n  last_name  TEXT\n)
+petclinic	schema-postgres.sql	2	1	ok	CREATE INDEX IF NOT EXISTS idx_vets_last_name ON vets (last_name)
+petclinic	schema-postgres.sql	3	1	ok	CREATE TABLE IF NOT EXISTS specialties (\n  id   INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  name TEXT\n)
+petclinic	schema-postgres.sql	4	1	ok	CREATE INDEX IF NOT EXISTS idx_specialties_name ON specialties (name)
+petclinic	schema-postgres.sql	5	1	ok	CREATE TABLE IF NOT EXISTS vet_specialties (\n  vet_id       INT NOT NULL REFERENCES vets (id),\n  specialty_id INT NOT NULL REFERENCES specialties (id),\n  UNIQUE (vet_id, specialty_id)\n)
+petclinic	schema-postgres.sql	6	1	ok	CREATE TABLE IF NOT EXISTS types (\n  id   INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  name TEXT\n)
+petclinic	schema-postgres.sql	7	1	ok	CREATE INDEX IF NOT EXISTS idx_types_name ON types (name)
+petclinic	schema-postgres.sql	8	1	ok	CREATE TABLE IF NOT EXISTS owners (\n  id         INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  first_name TEXT,\n  last_name  TEXT,\n  address    TEXT,\n  city       TEXT,\n  telephone  TEXT\n)
+petclinic	schema-postgres.sql	9	1	ok	CREATE INDEX IF NOT EXISTS idx_owners_last_name ON owners (last_name)
+petclinic	schema-postgres.sql	10	1	ok	CREATE TABLE IF NOT EXISTS pets (\n  id         INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  name       TEXT,\n  birth_date DATE,\n  type_id    INT NOT NULL REFERENCES types (id),\n  owner_id   INT REFERENCES owners (id)\n)
+petclinic	schema-postgres.sql	11	1	ok	CREATE INDEX IF NOT EXISTS idx_pets_name ON pets (name)
+petclinic	schema-postgres.sql	12	1	ok	CREATE INDEX IF NOT EXISTS idx_pets_owner_id ON pets (owner_id)
+petclinic	schema-postgres.sql	13	1	ok	CREATE UNIQUE INDEX IF NOT EXISTS unique_owner_pet_name ON pets (owner_id, LOWER(name))
+petclinic	schema-postgres.sql	14	1	ok	CREATE TABLE IF NOT EXISTS visits (\n  id          INT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  pet_id      INT REFERENCES pets (id),\n  visit_date  DATE,\n  description TEXT\n)
+petclinic	schema-postgres.sql	15	1	ok	CREATE INDEX IF NOT EXISTS idx_visits_pet_id ON visits (pet_id)
+quartz	tables_postgres.sql	1	1	ok	DROP TABLE IF EXISTS QRTZ_FIRED_TRIGGERS
+quartz	tables_postgres.sql	2	1	ok	DROP TABLE IF EXISTS QRTZ_PAUSED_TRIGGER_GRPS
+quartz	tables_postgres.sql	3	1	ok	DROP TABLE IF EXISTS QRTZ_SCHEDULER_STATE
+quartz	tables_postgres.sql	4	1	ok	DROP TABLE IF EXISTS QRTZ_LOCKS
+quartz	tables_postgres.sql	5	1	ok	DROP TABLE IF EXISTS QRTZ_SIMPLE_TRIGGERS
+quartz	tables_postgres.sql	6	1	ok	DROP TABLE IF EXISTS QRTZ_CRON_TRIGGERS
+quartz	tables_postgres.sql	7	1	ok	DROP TABLE IF EXISTS QRTZ_SIMPROP_TRIGGERS
+quartz	tables_postgres.sql	8	1	ok	DROP TABLE IF EXISTS QRTZ_BLOB_TRIGGERS
+quartz	tables_postgres.sql	9	1	ok	DROP TABLE IF EXISTS QRTZ_TRIGGERS
+quartz	tables_postgres.sql	10	1	ok	DROP TABLE IF EXISTS QRTZ_JOB_DETAILS
+quartz	tables_postgres.sql	11	1	ok	DROP TABLE IF EXISTS QRTZ_CALENDARS
+quartz	tables_postgres.sql	12	1	ok	CREATE TABLE QRTZ_JOB_DETAILS\n(\n  SCHED_NAME        VARCHAR(120) NOT NULL,\n  JOB_NAME          VARCHAR(200) NOT NULL,\n  JOB_GROUP         VARCHAR(200) NOT NULL,\n  DESCRIPTION       VARCHAR(250) NULL,\n  JOB_CLASS_NAME    VARCHAR(250) NOT NULL,\n  IS_DURABLE        BOOL         NOT NULL,\n  IS_NONCONCURRENT  BOOL         NOT NULL,\n  IS_UPDATE_DATA    BOOL         NOT NULL,\n  REQUESTS_RECOVERY BOOL         NOT NULL,\n  JOB_DATA          BYTEA        NULL,\n  PRIMARY KEY (SCHED_NAME, JOB_NAME, JOB_GROUP)\n)
+quartz	tables_postgres.sql	13	1	ok	CREATE TABLE QRTZ_TRIGGERS\n(\n  SCHED_NAME     VARCHAR(120) NOT NULL,\n  TRIGGER_NAME   VARCHAR(200) NOT NULL,\n  TRIGGER_GROUP  VARCHAR(200) NOT NULL,\n  JOB_NAME       VARCHAR(200) NOT NULL,\n  JOB_GROUP      VARCHAR(200) NOT NULL,\n  DESCRIPTION    VARCHAR(250) NULL,\n  NEXT_FIRE_TIME BIGINT       NULL,\n  PREV_FIRE_TIME BIGINT       NULL,\n  PRIORITY       INTEGER      NULL,\n  TRIGGER_STATE  VARCHAR(16)  NOT NULL,\n  TRIGGER_TYPE   VARCHAR(8)   NOT NULL,\n  START_TIME     BIGINT       NOT NULL,\n  END_TIME       BIGINT       NULL,\n  CALENDAR_NAME  VARCHAR(200) NULL,\n  MISFIRE_INSTR  SMALLINT     NULL,\n  JOB_DATA       BYTEA        NULL,\n  PRIMARY KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP),\n  FOREIGN KEY (SCHED_NAME, JOB_NAME, JOB_GROUP)\n  REFERENCES QRTZ_JOB_DETAILS (SCHED_NAME, JOB_NAME, JOB_GROUP)\n)
+quartz	tables_postgres.sql	14	1	ok	CREATE TABLE QRTZ_SIMPLE_TRIGGERS\n(\n  SCHED_NAME      VARCHAR(120) NOT NULL,\n  TRIGGER_NAME    VARCHAR(200) NOT NULL,\n  TRIGGER_GROUP   VARCHAR(200) NOT NULL,\n  REPEAT_COUNT    BIGINT       NOT NULL,\n  REPEAT_INTERVAL BIGINT       NOT NULL,\n  TIMES_TRIGGERED BIGINT       NOT NULL,\n  PRIMARY KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP),\n  FOREIGN KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n  REFERENCES QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n)
+quartz	tables_postgres.sql	15	1	ok	CREATE TABLE QRTZ_CRON_TRIGGERS\n(\n  SCHED_NAME      VARCHAR(120) NOT NULL,\n  TRIGGER_NAME    VARCHAR(200) NOT NULL,\n  TRIGGER_GROUP   VARCHAR(200) NOT NULL,\n  CRON_EXPRESSION VARCHAR(120) NOT NULL,\n  TIME_ZONE_ID    VARCHAR(80),\n  PRIMARY KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP),\n  FOREIGN KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n  REFERENCES QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n)
+quartz	tables_postgres.sql	16	1	ok	CREATE TABLE QRTZ_SIMPROP_TRIGGERS\n(\n  SCHED_NAME    VARCHAR(120)   NOT NULL,\n  TRIGGER_NAME  VARCHAR(200)   NOT NULL,\n  TRIGGER_GROUP VARCHAR(200)   NOT NULL,\n  STR_PROP_1    VARCHAR(512)   NULL,\n  STR_PROP_2    VARCHAR(512)   NULL,\n  STR_PROP_3    VARCHAR(512)   NULL,\n  INT_PROP_1    INT            NULL,\n  INT_PROP_2    INT            NULL,\n  LONG_PROP_1   BIGINT         NULL,\n  LONG_PROP_2   BIGINT         NULL,\n  DEC_PROP_1    NUMERIC(13, 4) NULL,\n  DEC_PROP_2    NUMERIC(13, 4) NULL,\n  BOOL_PROP_1   BOOL           NULL,\n  BOOL_PROP_2   BOOL           NULL,\n  PRIMARY KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP),\n  FOREIGN KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n  REFERENCES QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n)
+quartz	tables_postgres.sql	17	1	ok	CREATE TABLE QRTZ_BLOB_TRIGGERS\n(\n  SCHED_NAME    VARCHAR(120) NOT NULL,\n  TRIGGER_NAME  VARCHAR(200) NOT NULL,\n  TRIGGER_GROUP VARCHAR(200) NOT NULL,\n  BLOB_DATA     BYTEA        NULL,\n  PRIMARY KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP),\n  FOREIGN KEY (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n  REFERENCES QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)\n)
+quartz	tables_postgres.sql	18	1	ok	CREATE TABLE QRTZ_CALENDARS\n(\n  SCHED_NAME    VARCHAR(120) NOT NULL,\n  CALENDAR_NAME VARCHAR(200) NOT NULL,\n  CALENDAR      BYTEA        NOT NULL,\n  PRIMARY KEY (SCHED_NAME, CALENDAR_NAME)\n)
+quartz	tables_postgres.sql	19	1	ok	CREATE TABLE QRTZ_PAUSED_TRIGGER_GRPS\n(\n  SCHED_NAME    VARCHAR(120) NOT NULL,\n  TRIGGER_GROUP VARCHAR(200) NOT NULL,\n  PRIMARY KEY (SCHED_NAME, TRIGGER_GROUP)\n)
+quartz	tables_postgres.sql	20	1	ok	CREATE TABLE QRTZ_FIRED_TRIGGERS\n(\n  SCHED_NAME        VARCHAR(120) NOT NULL,\n  ENTRY_ID          VARCHAR(95)  NOT NULL,\n  TRIGGER_NAME      VARCHAR(200) NOT NULL,\n  TRIGGER_GROUP     VARCHAR(200) NOT NULL,\n  INSTANCE_NAME     VARCHAR(200) NOT NULL,\n  FIRED_TIME        BIGINT       NOT NULL,\n  SCHED_TIME        BIGINT       NOT NULL,\n  PRIORITY          INTEGER      NOT NULL,\n  STATE             VARCHAR(16)  NOT NULL,\n  JOB_NAME          VARCHAR(200) NULL,\n  JOB_GROUP         VARCHAR(200) NULL,\n  IS_NONCONCURRENT  BOOL         NULL,\n  REQUESTS_RECOVERY BOOL         NULL,\n  PRIMARY KEY (SCHED_NAME, ENTRY_ID)\n)
+quartz	tables_postgres.sql	21	1	ok	CREATE TABLE QRTZ_SCHEDULER_STATE\n(\n  SCHED_NAME        VARCHAR(120) NOT NULL,\n  INSTANCE_NAME     VARCHAR(200) NOT NULL,\n  LAST_CHECKIN_TIME BIGINT       NOT NULL,\n  CHECKIN_INTERVAL  BIGINT       NOT NULL,\n  PRIMARY KEY (SCHED_NAME, INSTANCE_NAME)\n)
+quartz	tables_postgres.sql	22	1	ok	CREATE TABLE QRTZ_LOCKS\n(\n  SCHED_NAME VARCHAR(120) NOT NULL,\n  LOCK_NAME  VARCHAR(40)  NOT NULL,\n  PRIMARY KEY (SCHED_NAME, LOCK_NAME)\n)
+quartz	tables_postgres.sql	23	1	ok	CREATE INDEX IDX_QRTZ_J_REQ_RECOVERY\n  ON QRTZ_JOB_DETAILS (SCHED_NAME, REQUESTS_RECOVERY)
+quartz	tables_postgres.sql	24	1	ok	CREATE INDEX IDX_QRTZ_J_GRP\n  ON QRTZ_JOB_DETAILS (SCHED_NAME, JOB_GROUP)
+quartz	tables_postgres.sql	25	1	ok	CREATE INDEX IDX_QRTZ_T_J\n  ON QRTZ_TRIGGERS (SCHED_NAME, JOB_NAME, JOB_GROUP)
+quartz	tables_postgres.sql	26	1	ok	CREATE INDEX IDX_QRTZ_T_JG\n  ON QRTZ_TRIGGERS (SCHED_NAME, JOB_GROUP)
+quartz	tables_postgres.sql	27	1	ok	CREATE INDEX IDX_QRTZ_T_C\n  ON QRTZ_TRIGGERS (SCHED_NAME, CALENDAR_NAME)
+quartz	tables_postgres.sql	28	1	ok	CREATE INDEX IDX_QRTZ_T_G\n  ON QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_GROUP)
+quartz	tables_postgres.sql	29	1	ok	CREATE INDEX IDX_QRTZ_T_STATE\n  ON QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_STATE)
+quartz	tables_postgres.sql	30	1	ok	CREATE INDEX IDX_QRTZ_T_N_STATE\n  ON QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP, TRIGGER_STATE)
+quartz	tables_postgres.sql	31	1	ok	CREATE INDEX IDX_QRTZ_T_N_G_STATE\n  ON QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_GROUP, TRIGGER_STATE)
+quartz	tables_postgres.sql	32	1	ok	CREATE INDEX IDX_QRTZ_T_NEXT_FIRE_TIME\n  ON QRTZ_TRIGGERS (SCHED_NAME, NEXT_FIRE_TIME)
+quartz	tables_postgres.sql	33	1	ok	CREATE INDEX IDX_QRTZ_T_NFT_ST\n  ON QRTZ_TRIGGERS (SCHED_NAME, TRIGGER_STATE, NEXT_FIRE_TIME)
+quartz	tables_postgres.sql	34	1	ok	CREATE INDEX IDX_QRTZ_T_NFT_MISFIRE\n  ON QRTZ_TRIGGERS (SCHED_NAME, MISFIRE_INSTR, NEXT_FIRE_TIME)
+quartz	tables_postgres.sql	35	1	ok	CREATE INDEX IDX_QRTZ_T_NFT_ST_MISFIRE\n  ON QRTZ_TRIGGERS (SCHED_NAME, MISFIRE_INSTR, NEXT_FIRE_TIME, TRIGGER_STATE)
+quartz	tables_postgres.sql	36	1	ok	CREATE INDEX IDX_QRTZ_T_NFT_ST_MISFIRE_GRP\n  ON QRTZ_TRIGGERS (SCHED_NAME, MISFIRE_INSTR, NEXT_FIRE_TIME, TRIGGER_GROUP, TRIGGER_STATE)
+quartz	tables_postgres.sql	37	1	ok	CREATE INDEX IDX_QRTZ_FT_TRIG_INST_NAME\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, INSTANCE_NAME)
+quartz	tables_postgres.sql	38	1	ok	CREATE INDEX IDX_QRTZ_FT_INST_JOB_REQ_RCVRY\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, INSTANCE_NAME, REQUESTS_RECOVERY)
+quartz	tables_postgres.sql	39	1	ok	CREATE INDEX IDX_QRTZ_FT_J_G\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, JOB_NAME, JOB_GROUP)
+quartz	tables_postgres.sql	40	1	ok	CREATE INDEX IDX_QRTZ_FT_JG\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, JOB_GROUP)
+quartz	tables_postgres.sql	41	1	ok	CREATE INDEX IDX_QRTZ_FT_T_G\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, TRIGGER_NAME, TRIGGER_GROUP)
+quartz	tables_postgres.sql	42	1	ok	CREATE INDEX IDX_QRTZ_FT_TG\n  ON QRTZ_FIRED_TRIGGERS (SCHED_NAME, TRIGGER_GROUP)
+quartz	tables_postgres.sql	43	1	ok	COMMIT
+spring-batch	schema-postgresql.sql	1	1	ok	CREATE TABLE BATCH_JOB_INSTANCE (\n\tJOB_INSTANCE_ID BIGINT  NOT NULL PRIMARY KEY,\n\tVERSION BIGINT,\n\tJOB_NAME VARCHAR(100) NOT NULL,\n\tJOB_KEY VARCHAR(32) NOT NULL,\n\tconstraint JOB_INST_UN unique (JOB_NAME, JOB_KEY)\n)
+spring-batch	schema-postgresql.sql	2	1	ok	CREATE TABLE BATCH_JOB_EXECUTION (\n\tJOB_EXECUTION_ID BIGINT  NOT NULL PRIMARY KEY,\n\tVERSION BIGINT,\n\tJOB_INSTANCE_ID BIGINT NOT NULL,\n\tCREATE_TIME TIMESTAMP NOT NULL,\n\tSTART_TIME TIMESTAMP DEFAULT NULL,\n\tEND_TIME TIMESTAMP DEFAULT NULL,\n\tSTATUS VARCHAR(10),\n\tEXIT_CODE VARCHAR(2500),\n\tEXIT_MESSAGE VARCHAR(2500),\n\tLAST_UPDATED TIMESTAMP,\n\tconstraint JOB_INST_EXEC_FK foreign key (JOB_INSTANCE_ID)\n\treferences BATCH_JOB_INSTANCE(JOB_INSTANCE_ID)\n)
+spring-batch	schema-postgresql.sql	3	1	ok	CREATE TABLE BATCH_JOB_EXECUTION_PARAMS (\n\tJOB_EXECUTION_ID BIGINT NOT NULL,\n\tPARAMETER_NAME VARCHAR(100) NOT NULL,\n\tPARAMETER_TYPE VARCHAR(100) NOT NULL,\n\tPARAMETER_VALUE VARCHAR(2500),\n\tIDENTIFYING CHAR(1) NOT NULL,\n\tconstraint JOB_EXEC_PARAMS_FK foreign key (JOB_EXECUTION_ID)\n\treferences BATCH_JOB_EXECUTION(JOB_EXECUTION_ID)\n)
+spring-batch	schema-postgresql.sql	4	1	ok	CREATE TABLE BATCH_STEP_EXECUTION (\n\tSTEP_EXECUTION_ID BIGINT  NOT NULL PRIMARY KEY,\n\tVERSION BIGINT NOT NULL,\n\tSTEP_NAME VARCHAR(100) NOT NULL,\n\tJOB_EXECUTION_ID BIGINT NOT NULL,\n\tCREATE_TIME TIMESTAMP NOT NULL,\n\tSTART_TIME TIMESTAMP DEFAULT NULL,\n\tEND_TIME TIMESTAMP DEFAULT NULL,\n\tSTATUS VARCHAR(10),\n\tCOMMIT_COUNT BIGINT,\n\tREAD_COUNT BIGINT,\n\tFILTER_COUNT BIGINT,\n\tWRITE_COUNT BIGINT,\n\tREAD_SKIP_COUNT BIGINT,\n\tWRITE_SKIP_COUNT BIGINT,\n\tPROCESS_SKIP_COUNT BIGINT,\n\tROLLBACK_COUNT BIGINT,\n\tEXIT_CODE VARCHAR(2500),\n\tEXIT_MESSAGE VARCHAR(2500),\n\tLAST_UPDATED TIMESTAMP,\n\tconstraint JOB_EXEC_STEP_FK foreign key (JOB_EXECUTION_ID)\n\treferences BATCH_JOB_EXECUTION(JOB_EXECUTION_ID)\n)
+spring-batch	schema-postgresql.sql	5	1	ok	CREATE TABLE BATCH_STEP_EXECUTION_CONTEXT (\n\tSTEP_EXECUTION_ID BIGINT NOT NULL PRIMARY KEY,\n\tSHORT_CONTEXT VARCHAR(2500) NOT NULL,\n\tSERIALIZED_CONTEXT TEXT,\n\tconstraint STEP_EXEC_CTX_FK foreign key (STEP_EXECUTION_ID)\n\treferences BATCH_STEP_EXECUTION(STEP_EXECUTION_ID)\n)
+spring-batch	schema-postgresql.sql	6	1	ok	CREATE TABLE BATCH_JOB_EXECUTION_CONTEXT (\n\tJOB_EXECUTION_ID BIGINT NOT NULL PRIMARY KEY,\n\tSHORT_CONTEXT VARCHAR(2500) NOT NULL,\n\tSERIALIZED_CONTEXT TEXT,\n\tconstraint JOB_EXEC_CTX_FK foreign key (JOB_EXECUTION_ID)\n\treferences BATCH_JOB_EXECUTION(JOB_EXECUTION_ID)\n)
+spring-batch	schema-postgresql.sql	7	1	ok	CREATE SEQUENCE BATCH_STEP_EXECUTION_SEQ MAXVALUE 9223372036854775807 NO CYCLE
+spring-batch	schema-postgresql.sql	8	1	ok	CREATE SEQUENCE BATCH_JOB_EXECUTION_SEQ MAXVALUE 9223372036854775807 NO CYCLE
+spring-batch	schema-postgresql.sql	9	1	ok	CREATE SEQUENCE BATCH_JOB_INSTANCE_SEQ MAXVALUE 9223372036854775807 NO CYCLE
+spring-session	schema-postgresql.sql	1	1	ok	CREATE TABLE SPRING_SESSION (\n\tPRIMARY_ID CHAR(36) NOT NULL,\n\tSESSION_ID CHAR(36) NOT NULL,\n\tCREATION_TIME BIGINT NOT NULL,\n\tLAST_ACCESS_TIME BIGINT NOT NULL,\n\tMAX_INACTIVE_INTERVAL INT NOT NULL,\n\tEXPIRY_TIME BIGINT NOT NULL,\n\tPRINCIPAL_NAME VARCHAR(100),\n\tCONSTRAINT SPRING_SESSION_PK PRIMARY KEY (PRIMARY_ID)\n)
+spring-session	schema-postgresql.sql	2	1	ok	CREATE UNIQUE INDEX SPRING_SESSION_IX1 ON SPRING_SESSION (SESSION_ID)
+spring-session	schema-postgresql.sql	3	1	ok	CREATE INDEX SPRING_SESSION_IX2 ON SPRING_SESSION (EXPIRY_TIME)
+spring-session	schema-postgresql.sql	4	1	ok	CREATE INDEX SPRING_SESSION_IX3 ON SPRING_SESSION (PRINCIPAL_NAME)
+spring-session	schema-postgresql.sql	5	1	ok	CREATE TABLE SPRING_SESSION_ATTRIBUTES (\n\tSESSION_PRIMARY_ID CHAR(36) NOT NULL,\n\tATTRIBUTE_NAME VARCHAR(200) NOT NULL,\n\tATTRIBUTE_BYTES BYTEA NOT NULL,\n\tCONSTRAINT SPRING_SESSION_ATTRIBUTES_PK PRIMARY KEY (SESSION_PRIMARY_ID, ATTRIBUTE_NAME),\n\tCONSTRAINT SPRING_SESSION_ATTRIBUTES_FK FOREIGN KEY (SESSION_PRIMARY_ID) REFERENCES SPRING_SESSION(PRIMARY_ID) ON DELETE CASCADE\n)
+syntax-negatives.sql	syntax-negatives.sql	1	0	42601	select from from t
+syntax-negatives.sql	syntax-negatives.sql	2	0	42601	creat table x (a int)
+syntax-negatives.sql	syntax-negatives.sql	3	0	42601	select * form t
+syntax-negatives.sql	syntax-negatives.sql	4	0	42601	insert into t values (1, 2
+syntax-negatives.sql	syntax-negatives.sql	5	0	42601	select (1 +
+syntax-negatives.sql	syntax-negatives.sql	6	0	42601	update set a = 1
+syntax-negatives.sql	syntax-negatives.sql	7	0	42601	create table t (a int,, b int)
+syntax-negatives.sql	syntax-negatives.sql	8	0	42601	select 1 2 3
+syntax-negatives.sql	syntax-negatives.sql	9	0	42601	delete t where a = 1
+syntax-negatives.sql	syntax-negatives.sql	10	0	42601	alter table add column x int
+syntax-negatives.sql	syntax-negatives.sql	11	0	42601	select a, from t
+syntax-negatives.sql	syntax-negatives.sql	12	0	42601	create index on
+synthetic	advisory-locks.sql	1	1	ok	select pg_try_advisory_lock(42)
+synthetic	advisory-locks.sql	2	1	ok	select pg_try_advisory_lock(42)
+synthetic	advisory-locks.sql	3	1	ok	select pg_advisory_unlock(42)
+synthetic	advisory-locks.sql	4	1	ok	select pg_advisory_xact_lock(7)
+synthetic	alter-table-forms.sql	1	1	ok	create table at (id int primary key, v text)
+synthetic	alter-table-forms.sql	2	1	ok	insert into at values (1, '10'), (2, '20')
+synthetic	alter-table-forms.sql	3	1	ok	alter table at add column w int default 7
+synthetic	alter-table-forms.sql	4	1	ok	alter table at alter column v type int using v::int
+synthetic	alter-table-forms.sql	5	1	ok	alter table at rename column w to ww
+synthetic	alter-table-forms.sql	6	1	ok	alter table at add constraint ck check (v < 100)
+synthetic	alter-table-forms.sql	7	1	23514	insert into at values (3, 500, 1)
+synthetic	alter-table-forms.sql	8	1	ok	alter table at drop constraint ck
+synthetic	alter-table-forms.sql	9	1	ok	insert into at values (3, 500, 1)
+synthetic	alter-table-forms.sql	10	1	ok	alter table at rename to at2
+synthetic	alter-table-forms.sql	11	1	ok	select id, v, ww from at2 order by id
+synthetic	arrays.sql	1	1	ok	select array[1,2,3]
+synthetic	arrays.sql	2	1	ok	select (array[10,20,30])[2]
+synthetic	arrays.sql	3	1	ok	select 2 = any(array[1,2,3])
+synthetic	arrays.sql	4	1	ok	select unnest(array['a','b'])
+synthetic	arrays.sql	5	1	ok	create table a (id int, tags text[])
+synthetic	arrays.sql	6	1	ok	insert into a values (1, array['x','y']), (2, array['z'])
+synthetic	arrays.sql	7	1	ok	select id from a where 'y' = any(tags)
+synthetic	arrays.sql	8	1	ok	select array_agg(id order by id) from a
+synthetic	arrays.sql	9	1	ok	select cardinality(array[1,2,3,4])
+synthetic	boolean-and-casts.sql	1	1	ok	select 'yes'::boolean, 't'::boolean, '0'::boolean
+synthetic	boolean-and-casts.sql	2	1	ok	select 1::text || 'x'
+synthetic	boolean-and-casts.sql	3	1	ok	select '12'::int + 1
+synthetic	boolean-and-casts.sql	4	1	22P02	select 'abc'::int
+synthetic	boolean-and-casts.sql	5	1	ok	select true and null, false and null, true or null
+synthetic	boolean-and-casts.sql	6	1	ok	select null = null, null is null, 1 is distinct from null
+synthetic	case-and-text-compare.sql	1	1	ok	create table tc (s text)
+synthetic	case-and-text-compare.sql	2	1	ok	insert into tc values ('apple'), ('Banana'), ('cherry'), ('apple2'), ('Apple')
+synthetic	case-and-text-compare.sql	3	1	ok	select s from tc order by s
+synthetic	case-and-text-compare.sql	4	1	ok	select 'a' < 'B', 'a' = 'A', 'abc' < 'abd'
+synthetic	case-and-text-compare.sql	5	1	ok	select s from tc where s = 'apple'
+synthetic	case-and-text-compare.sql	6	1	ok	create unique index ux_tc on tc (s)
+synthetic	case-and-text-compare.sql	7	1	23505	insert into tc values ('apple')
+synthetic	check-and-not-null.sql	1	1	ok	create table cn (a int not null, b int check (b > 0), c text default 'dflt')
+synthetic	check-and-not-null.sql	2	1	ok	insert into cn (a, b) values (1, 1)
+synthetic	check-and-not-null.sql	3	1	23502	insert into cn (a, b) values (null, 1)
+synthetic	check-and-not-null.sql	4	1	23514	insert into cn (a, b) values (1, 0)
+synthetic	check-and-not-null.sql	5	1	ok	insert into cn (a) values (2)
+synthetic	check-and-not-null.sql	6	1	ok	select a, b, c from cn order by a
+synthetic	copy-and-sequences.sql	1	1	ok	create sequence sq start 5 increment 3
+synthetic	copy-and-sequences.sql	2	1	ok	select nextval('sq'), nextval('sq'), currval('sq')
+synthetic	copy-and-sequences.sql	3	1	ok	select setval('sq', 100)
+synthetic	copy-and-sequences.sql	4	1	ok	select nextval('sq')
+synthetic	copy-and-sequences.sql	5	1	ok	alter sequence sq restart with 1
+synthetic	copy-and-sequences.sql	6	1	ok	select nextval('sq')
+synthetic	distinct-on.sql	1	1	ok	create table ev (u int, ts int, kind text)
+synthetic	distinct-on.sql	2	1	ok	insert into ev values (1,1,'a'),(1,2,'b'),(2,5,'c'),(2,3,'d'),(3,9,'e')
+synthetic	distinct-on.sql	3	1	ok	select distinct on (u) u, ts, kind from ev order by u, ts desc
+synthetic	do-block-plpgsql.sql	1	1	ok	create table d (id int, note text)
+synthetic	do-block-plpgsql.sql	2	1	ok	do $$\nbegin\n  if not exists (select 1 from information_schema.tables where table_name = 'missing_table') then\n    insert into d values (1, 'created');\n  end if;\n  for i in 2..4 loop\n    insert into d values (i, 'loop');\n  end loop;\nend\n$$
+synthetic	do-block-plpgsql.sql	3	1	ok	select id, note from d order by id
+synthetic	do-block-plpgsql.sql	4	1	ok	create function twice(x int) returns int language sql as 'select x * 2'
+synthetic	do-block-plpgsql.sql	5	1	ok	select twice(21)
+synthetic	fk-deferrable-cascade.sql	1	1	ok	create table p (id int primary key)
+synthetic	fk-deferrable-cascade.sql	2	1	ok	create table ch (id int primary key, pid int references p(id) on delete cascade deferrable initially deferred)
+synthetic	fk-deferrable-cascade.sql	3	1	ok	insert into p values (1), (2)
+synthetic	fk-deferrable-cascade.sql	4	1	ok	insert into ch values (10, 1), (11, 2)
+synthetic	fk-deferrable-cascade.sql	5	1	ok	delete from p where id = 1
+synthetic	fk-deferrable-cascade.sql	6	1	ok	select id from ch order by id
+synthetic	fk-deferrable-cascade.sql	7	1	ok	begin
+synthetic	fk-deferrable-cascade.sql	8	1	ok	insert into ch values (12, 99)
+synthetic	fk-deferrable-cascade.sql	9	1	ok	insert into p values (99)
+synthetic	fk-deferrable-cascade.sql	10	1	ok	commit
+synthetic	fk-deferrable-cascade.sql	11	1	ok	select id from ch order by id
+synthetic	fk-deferrable-cascade.sql	12	1	23503	insert into ch values (13, 500)
+synthetic	for-update-skip-locked.sql	1	1	ok	create table q (id int primary key, st text)
+synthetic	for-update-skip-locked.sql	2	1	ok	insert into q values (1,'new'),(2,'new'),(3,'done')
+synthetic	for-update-skip-locked.sql	3	1	ok	begin
+synthetic	for-update-skip-locked.sql	4	1	ok	select id from q where st = 'new' order by id limit 1 for update skip locked
+synthetic	for-update-skip-locked.sql	5	1	ok	update q set st = 'taken' where id = 1
+synthetic	for-update-skip-locked.sql	6	1	ok	commit
+synthetic	for-update-skip-locked.sql	7	1	ok	select id, st from q order by id
+synthetic	for-update-skip-locked.sql	8	1	ok	select id from q where st = 'new' for update nowait
+synthetic	generate-series.sql	1	1	ok	select generate_series(1, 5)
+synthetic	generate-series.sql	2	1	ok	select generate_series(1, 10, 3)
+synthetic	generate-series.sql	3	1	ok	select * from generate_series('2026-01-01'::date, '2026-01-04'::date, interval '1 day') order by 1
+synthetic	generated-columns.sql	1	1	ok	create table g (a int, b int generated always as (a * 2) stored)
+synthetic	generated-columns.sql	2	1	ok	insert into g (a) values (1), (5)
+synthetic	generated-columns.sql	3	1	428C9	insert into g (a, b) values (2, 3)
+synthetic	generated-columns.sql	4	1	ok	update g set a = 10 where a = 1
+synthetic	generated-columns.sql	5	1	ok	select a, b from g order by a
+synthetic	identity-and-serial.sql	1	1	ok	create table s1 (id serial primary key, v text)
+synthetic	identity-and-serial.sql	2	1	ok	create table s2 (id bigint generated always as identity primary key, v text)
+synthetic	identity-and-serial.sql	3	1	ok	create table s3 (id int generated by default as identity primary key, v text)
+synthetic	identity-and-serial.sql	4	1	ok	insert into s1 (v) values ('a'), ('b')
+synthetic	identity-and-serial.sql	5	1	ok	insert into s2 (v) values ('a'), ('b')
+synthetic	identity-and-serial.sql	6	1	428C9	insert into s2 (id, v) values (99, 'x')
+synthetic	identity-and-serial.sql	7	1	ok	insert into s3 (id, v) values (99, 'x')
+synthetic	identity-and-serial.sql	8	1	ok	insert into s3 (v) values ('y')
+synthetic	identity-and-serial.sql	9	1	ok	select id, v from s1 order by id
+synthetic	identity-and-serial.sql	10	1	ok	select id, v from s2 order by id
+synthetic	identity-and-serial.sql	11	1	ok	select id, v from s3 order by id
+synthetic	identity-and-serial.sql	12	1	ok	select currval(pg_get_serial_sequence('s1', 'id'))
+synthetic	ilike-and-regex.sql	1	1	ok	select 'Hello' ilike 'h%'
+synthetic	ilike-and-regex.sql	2	1	ok	select 'abc123' ~ '^[a-z]+[0-9]+$'
+synthetic	ilike-and-regex.sql	3	1	ok	select 'abc' ~* 'ABC'
+synthetic	ilike-and-regex.sql	4	1	ok	select 'foo bar' similar to 'foo %'
+synthetic	ilike-and-regex.sql	5	1	ok	select regexp_replace('a1b22', '[0-9]+', '#', 'g')
+synthetic	ilike-and-regex.sql	6	1	ok	select substring('abc123' from '[0-9]+')
+synthetic	ilike-and-regex.sql	7	1	ok	select 'a_b' like 'a\\_b'
+synthetic	interval-arithmetic.sql	1	1	ok	select '2026-01-31'::date + interval '1 month'
+synthetic	interval-arithmetic.sql	2	1	ok	select '2026-03-31'::date - interval '1 month'
+synthetic	interval-arithmetic.sql	3	1	ok	select age('2026-03-01'::date, '2025-01-15'::date)
+synthetic	interval-arithmetic.sql	4	1	ok	select '1 day 2 hours'::interval * 2
+synthetic	interval-arithmetic.sql	5	1	ok	select date '2026-03-01' - date '2026-01-01'
+synthetic	jsonb-operators.sql	1	1	ok	select '{"a":{"b":[1,2,3]},"c":"x"}'::jsonb -> 'a' -> 'b' ->> 1
+synthetic	jsonb-operators.sql	2	1	ok	select '{"a":1,"b":2}'::jsonb @> '{"a":1}'::jsonb
+synthetic	jsonb-operators.sql	3	1	ok	select '{"a":1}'::jsonb || '{"b":2}'::jsonb
+synthetic	jsonb-operators.sql	4	1	ok	select jsonb_set('{"a":1}'::jsonb, '{a}', '5'::jsonb)
+synthetic	jsonb-operators.sql	5	1	ok	select jsonb_typeof('[1,2]'::jsonb), jsonb_array_length('[1,2,3]'::jsonb)
+synthetic	jsonb-operators.sql	6	1	ok	create table j (id int, doc jsonb)
+synthetic	jsonb-operators.sql	7	1	ok	insert into j values (1, '{"tags":["x","y"],"n":3}'), (2, '{"tags":["z"],"n":7}')
+synthetic	jsonb-operators.sql	8	1	ok	select id from j where doc ->> 'n' = '7'
+synthetic	jsonb-operators.sql	9	1	ok	select id from j where doc -> 'tags' ? 'x'
+synthetic	lateral-join.sql	1	1	ok	create table o (id int, cid int, amt int)
+synthetic	lateral-join.sql	2	1	ok	create table c (id int, name text)
+synthetic	lateral-join.sql	3	1	ok	insert into c values (1,'x'),(2,'y')
+synthetic	lateral-join.sql	4	1	ok	insert into o values (1,1,5),(2,1,9),(3,2,7)
+synthetic	lateral-join.sql	5	1	ok	select c.name, l.amt from c left join lateral (select amt from o where o.cid = c.id order by amt desc limit 1) l on true order by c.name
+synthetic	like-escape-and-wildcards.sql	1	1	ok	select 'a%b' like 'a\\%b', 'axb' like 'a\\%b', 'a_b' like 'a_b'
+synthetic	like-escape-and-wildcards.sql	2	1	ok	select 'abc' like 'a%', 'ABC' like 'a%'
+synthetic	like-escape-and-wildcards.sql	3	1	ok	select 'a.b' like 'a.b', 'axb' like 'a.b'
+synthetic	mixed-case-identifiers.sql	1	1	ok	create table "MixedCase" (id int, "Val" int)
+synthetic	mixed-case-identifiers.sql	2	1	ok	insert into "MixedCase" values (1, 2)
+synthetic	mixed-case-identifiers.sql	3	1	ok	select "Val" from "MixedCase"
+synthetic	mixed-case-identifiers.sql	4	1	42703	select val from "MixedCase"
+synthetic	mixed-case-identifiers.sql	5	1	ok	create table Plain (Id int)
+synthetic	mixed-case-identifiers.sql	6	1	ok	select id from plain
+synthetic	mixed-case-identifiers.sql	7	1	ok	select table_name from information_schema.tables where table_name ilike 'plain'
+synthetic	null-ordering-and-sort.sql	1	1	ok	create table n (x int, s text)
+synthetic	null-ordering-and-sort.sql	2	1	ok	insert into n values (3,'b'),(null,'a'),(1,'B'),(2,null),(null,'c')
+synthetic	null-ordering-and-sort.sql	3	1	ok	select x from n order by x
+synthetic	null-ordering-and-sort.sql	4	1	ok	select x from n order by x desc
+synthetic	null-ordering-and-sort.sql	5	1	ok	select x from n order by x nulls first
+synthetic	null-ordering-and-sort.sql	6	1	ok	select s from n order by s
+synthetic	null-ordering-and-sort.sql	7	1	ok	select s from n order by s desc nulls last
+synthetic	numeric-and-integers.sql	1	1	ok	select 1.0 / 3
+synthetic	numeric-and-integers.sql	2	1	ok	select 5 / 2, -5 / 2, 5 % 3, -5 % 3
+synthetic	numeric-and-integers.sql	3	1	ok	select 0.1 + 0.2
+synthetic	numeric-and-integers.sql	4	1	ok	select 0.1::float8 + 0.2::float8
+synthetic	numeric-and-integers.sql	5	1	22003	select 2147483647 + 1
+synthetic	numeric-and-integers.sql	6	1	22003	select 9223372036854775807::bigint + 1
+synthetic	numeric-and-integers.sql	7	1	ok	select round(2.5), round(3.5), round(2.5::float8), round(-2.5)
+synthetic	numeric-and-integers.sql	8	1	ok	select cast(1.005 as numeric(10,2)), 10::numeric / 4
+synthetic	numeric-and-integers.sql	9	1	22012	select 1 / 0
+synthetic	on-conflict-do-update.sql	1	1	ok	create table kv (k text primary key, v int, n int default 0)
+synthetic	on-conflict-do-update.sql	2	1	ok	insert into kv (k, v) values ('a', 1)
+synthetic	on-conflict-do-update.sql	3	1	ok	insert into kv (k, v) values ('a', 5) on conflict (k) do update set v = excluded.v + kv.v, n = kv.n + 1
+synthetic	on-conflict-do-update.sql	4	1	ok	insert into kv (k, v) values ('a', 9) on conflict (k) do update set v = 100 where kv.v > 50
+synthetic	on-conflict-do-update.sql	5	1	ok	insert into kv (k, v) values ('b', 2) on conflict do nothing
+synthetic	on-conflict-do-update.sql	6	1	ok	insert into kv (k, v) values ('b', 3) on conflict do nothing
+synthetic	on-conflict-do-update.sql	7	1	ok	select k, v, n from kv order by k
+synthetic	partial-unique-index.sql	1	1	ok	create table t (a int, active boolean)
+synthetic	partial-unique-index.sql	2	1	ok	create unique index ux_t_a_active on t (a) where active
+synthetic	partial-unique-index.sql	3	1	ok	insert into t values (1, true)
+synthetic	partial-unique-index.sql	4	1	ok	insert into t values (1, false)
+synthetic	partial-unique-index.sql	5	1	ok	insert into t values (1, false)
+synthetic	partial-unique-index.sql	6	1	23505	insert into t values (1, true)
+synthetic	partial-unique-index.sql	7	1	ok	insert into t values (2, true)
+synthetic	partial-unique-index.sql	8	1	ok	select a, active from t order by a, active
+synthetic	recursive-cte.sql	1	1	ok	with recursive n(x) as (select 1 union all select x + 1 from n where x < 5) select sum(x) from n
+synthetic	recursive-cte.sql	2	1	ok	create table tree (id int, parent int)
+synthetic	recursive-cte.sql	3	1	ok	insert into tree values (1,null),(2,1),(3,1),(4,2)
+synthetic	recursive-cte.sql	4	1	ok	with recursive d as (select id, 0 lvl from tree where parent is null union all select t.id, d.lvl + 1 from tree t join d on t.parent = d.id) select id, lvl from d order by id
+synthetic	returning.sql	1	1	ok	create table r (id serial primary key, name text not null)
+synthetic	returning.sql	2	1	ok	insert into r (name) values ('x'), ('y') returning id, name
+synthetic	returning.sql	3	1	ok	update r set name = upper(name) where id = 1 returning id, name
+synthetic	returning.sql	4	1	ok	delete from r where id = 2 returning name
+synthetic	returning.sql	5	1	ok	select id, name from r order by id
+synthetic	string-functions.sql	1	1	ok	select concat_ws(',', 'a', null, 'c')
+synthetic	string-functions.sql	2	1	ok	select split_part('a,b,c', ',', 2)
+synthetic	string-functions.sql	3	1	ok	select left('abcdef', 2), right('abcdef', 2)
+synthetic	string-functions.sql	4	1	ok	select format('%s-%s', 'x', 7)
+synthetic	string-functions.sql	5	1	ok	select lpad('7', 3, '0'), initcap('hello world'), reverse('abc')
+synthetic	string-functions.sql	6	1	ok	select string_agg(x, ',' order by x) from (values ('b'),('a'),('c')) v(x)
+synthetic	string-functions.sql	7	1	ok	select position('c' in 'abc'), overlay('abcdef' placing 'XX' from 2 for 2)
+synthetic	string-functions.sql	8	1	ok	select md5('abc')
+synthetic	timestamptz-and-zone.sql	1	1	ok	set time zone 'UTC'
+synthetic	timestamptz-and-zone.sql	2	1	ok	select '2026-03-01 12:00:00+06'::timestamptz
+synthetic	timestamptz-and-zone.sql	3	1	ok	select ('2026-03-01 12:00:00+06'::timestamptz at time zone 'Asia/Dhaka')
+synthetic	timestamptz-and-zone.sql	4	1	ok	select date_trunc('day', '2026-03-01 23:30:00+00'::timestamptz)
+synthetic	timestamptz-and-zone.sql	5	1	ok	select extract(epoch from '2026-03-01 00:00:00+00'::timestamptz)
+synthetic	timestamptz-and-zone.sql	6	1	ok	set time zone 'Asia/Dhaka'
+synthetic	timestamptz-and-zone.sql	7	1	ok	select '2026-03-01 12:00:00+00'::timestamptz
+synthetic	timestamptz-and-zone.sql	8	1	ok	select date_trunc('month', '2026-03-31 20:00:00+00'::timestamptz)
+synthetic	timestamptz-and-zone.sql	9	1	ok	create table ts (t timestamptz)
+synthetic	timestamptz-and-zone.sql	10	1	ok	insert into ts values ('2026-03-01 00:00:00+00')
+synthetic	timestamptz-and-zone.sql	11	1	ok	select t from ts
+synthetic	transaction-time-and-isolation.sql	1	1	ok	begin
+synthetic	transaction-time-and-isolation.sql	2	1	ok	select now() = now()
+synthetic	transaction-time-and-isolation.sql	3	1	ok	select transaction_timestamp() = statement_timestamp()
+synthetic	transaction-time-and-isolation.sql	4	1	ok	commit
+synthetic	transaction-time-and-isolation.sql	5	1	ok	show transaction isolation level
+synthetic	transaction-time-and-isolation.sql	6	1	ok	begin isolation level serializable
+synthetic	transaction-time-and-isolation.sql	7	1	ok	show transaction isolation level
+synthetic	transaction-time-and-isolation.sql	8	1	ok	commit
+synthetic	truncate-restart-identity.sql	1	1	ok	create table tr (id serial primary key, v int)
+synthetic	truncate-restart-identity.sql	2	1	ok	insert into tr (v) values (1), (2)
+synthetic	truncate-restart-identity.sql	3	1	ok	truncate tr restart identity
+synthetic	truncate-restart-identity.sql	4	1	ok	insert into tr (v) values (9)
+synthetic	truncate-restart-identity.sql	5	1	ok	select id, v from tr
+synthetic	update-from-delete-using.sql	1	1	ok	create table a1 (id int primary key, v int)
+synthetic	update-from-delete-using.sql	2	1	ok	create table b1 (id int, add int)
+synthetic	update-from-delete-using.sql	3	1	ok	insert into a1 values (1,10),(2,20),(3,30)
+synthetic	update-from-delete-using.sql	4	1	ok	insert into b1 values (1,5),(3,7)
+synthetic	update-from-delete-using.sql	5	1	ok	update a1 set v = a1.v + b1.add from b1 where a1.id = b1.id
+synthetic	update-from-delete-using.sql	6	1	ok	select id, v from a1 order by id
+synthetic	update-from-delete-using.sql	7	1	ok	delete from a1 using b1 where a1.id = b1.id and b1.add > 6
+synthetic	update-from-delete-using.sql	8	1	ok	select id, v from a1 order by id
+synthetic	varchar-length.sql	1	1	ok	create table v (s varchar(3))
+synthetic	varchar-length.sql	2	1	ok	insert into v values ('abc')
+synthetic	varchar-length.sql	3	1	22001	insert into v values ('abcd')
+synthetic	varchar-length.sql	4	1	ok	select length(s) from v
+synthetic	varchar-length.sql	5	1	ok	create table t2 (s text)
+synthetic	varchar-length.sql	6	1	ok	insert into t2 values (repeat('x', 5000))
+synthetic	varchar-length.sql	7	1	ok	select length(s) from t2
+synthetic	window-functions.sql	1	1	ok	create table w (g text, v int)
+synthetic	window-functions.sql	2	1	ok	insert into w values ('a',1),('a',3),('a',2),('b',10),('b',20)
+synthetic	window-functions.sql	3	1	ok	select g, v, row_number() over (partition by g order by v) rn, sum(v) over (partition by g order by v) running from w order by g, v
+synthetic	window-functions.sql	4	1	ok	select g, v, lag(v) over (partition by g order by v) prev, rank() over (order by v desc) rk from w order by g, v
+synthetic	window-functions.sql	5	1	ok	select g, avg(v) over (partition by g) from w order by g, v

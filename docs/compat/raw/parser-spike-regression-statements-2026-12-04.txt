@@ -1,0 +1,34 @@
+STMTS total=32244 libpg_query accepts 32050 | both accept 32050, ANTLR REJECTS valid 0 | Postgres rejects 194: ANTLR also rejects 15, ANTLR accepts with Postgres SYNTAX error 171, ANTLR accepts with other (semantic/parser-action) Postgres error 8
+ACCEPTED-SYNTAX-ERROR arrays.sql: syntax error at or near "of" @49 :: SELECT ARRAY[1,2,3]::text[]::int[]::float8[] is of (float8[]) as "TRUE"
+ACCEPTED-SYNTAX-ERROR arrays.sql: syntax error at or near "of" @63 :: SELECT ARRAY[['a','bc'],['def','hijk']]::text[]::varchar[] is of (varchar[]) as 
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @11 :: select 1/0\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @26 :: copy (select 1) to stdout\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @26 :: copy (select 2) to stdout\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @9 :: select 0\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @26 :: copy (select 1) to stdout\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @9 :: select 0\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @22 :: copy test3 from stdin\
+ACCEPTED-SYNTAX-ERROR copyselect.sql: syntax error at or near "\" @22 :: copy test3 from stdin\
+ACCEPTED-SYNTAX-ERROR create_operator.sql: syntax error at end of input @13 :: SELECT 2 !=-
+ACCEPTED-SYNTAX-ERROR domain.sql: syntax error at or near "of" @38 :: select coalesce(4::domainint4, 7) is of (int4) as t
+ACCEPTED-SYNTAX-ERROR domain.sql: syntax error at or near "of" @38 :: select coalesce(4::domainint4, 7) is of (domainint4) as f
+ACCEPTED-SYNTAX-ERROR domain.sql: syntax error at or near "of" @50 :: select coalesce(4::domainint4, 7::domainint4) is of (domainint4) as t
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @72 :: CREATE TABLE gtest0 (a int PRIMARY KEY, b int GENERATED ALWAYS AS (55) VIRTUAL)
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @75 :: CREATE TABLE gtest1 (a int PRIMARY KEY, b int GENERATED ALWAYS AS (a * 2) VIRTUA
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @81 :: CREATE TABLE gtest_err_2a (a int PRIMARY KEY, b int GENERATED ALWAYS AS (b * 2) 
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @81 :: CREATE TABLE gtest_err_2b (a int PRIMARY KEY, b int GENERATED ALWAYS AS (a * 2) 
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @103 :: CREATE TABLE gtest_err_2c (a int PRIMARY KEY,     b int GENERATED ALWAYS AS (num
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @80 :: CREATE TABLE gtest_err_3 (a int PRIMARY KEY, b int GENERATED ALWAYS AS (c * 2) V
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @96 :: CREATE TABLE gtest_err_4 (a int PRIMARY KEY, b double precision GENERATED ALWAYS
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @70 :: CREATE TABLE gtest2 (a int, b text GENERATED ALWAYS AS (a || ' sec') VIRTUAL)
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @87 :: CREATE TABLE gtest_err_6a (a int PRIMARY KEY, b bool GENERATED ALWAYS AS (xmin <
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @82 :: CREATE TABLE gtest_err_7a (a int PRIMARY KEY, b int GENERATED ALWAYS AS (avg(a))
+ACCEPTED-SYNTAX-ERROR generated_virtual.sql: syntax error at or near "VIRTUAL" @106 :: CREATE TABLE gtest_err_7b (a int PRIMARY KEY, b int GENERATED ALWAYS AS (row_num
+OTHER-KIND 1 x CREATE SCHEMA IF NOT EXISTS cannot include schema elements
+OTHER-KIND 1 x WITH TIES cannot be specified without ORDER BY clause
+OTHER-KIND 1 x cannot use multiple ORDER BY clauses with WITHIN GROUP
+OTHER-KIND 1 x column number must be in range from 1 to 32767
+OTHER-KIND 1 x constraint declared INITIALLY DEFERRED must be DEFERRABLE
+OTHER-KIND 1 x for a generated column, GENERATED ALWAYS must be specified
+OTHER-KIND 1 x unrecognized partitioning strategy ".."
+OTHER-KIND 1 x unrecognized row security option ".."

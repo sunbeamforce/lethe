@@ -1,0 +1,10 @@
+setup: create table t (id int primary key, g int)
+setup: insert into t values (1, 1), (2, 1)
+a: begin isolation level serializable
+b: begin isolation level serializable
+a: select count(*) from t where g = 1
+b: select count(*) from t where g = 1
+a: insert into t values (3, 1)
+b: insert into t values (4, 1)
+a: commit
+b: commit

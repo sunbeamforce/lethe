@@ -1,0 +1,3 @@
+setup: create table t (id int primary key, v int)
+a: insert into t values (1, 0); insert into t values (2, 0); insert into t values (1, 0)
+a: select count(*) from t

@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+#
+# Not executed until a remote exists (none yet; approval needed). Reviewed with the code.
+#
+# Cost (private repositories count minutes; macOS counts about 10x and Windows about 2x): per pull request the expensive rows are the Linux x64 differential
+# job (two PostgreSQL majors, about 25 minutes each) and four native build jobs (about 6 minutes each); macOS arm64 and Windows run only a short smoke
+# test (about 8 minutes). The newest-PostgreSQL-minor run and the JDK 26 row are nightly only. Estimate per pull request: about 90 Linux minutes plus
+# about 60 macOS-equivalent minutes. Public repositories are free.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        java: ['17', '21', '25']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: build-jdk
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - id: test-jdk
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '${{ matrix.java }}' }
+      # Maven and the compiler run on JDK 21 (release 17); the tests run on the matrix JDK through surefire's jvm property
+      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
+        env:
+          JAVA_HOME: ${{ steps.build-jdk.outputs.path }}
+
+  # Newest JDK, nightly only (the JDK does not exist on every runner image the day it is released).
+  jdk-next:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: build-jdk
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - id: test-jdk
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '26' }
+      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
+        env:
+          JAVA_HOME: ${{ steps.build-jdk.outputs.path }}
+
+  # The differential tests: the same suites as the local regression, against a real PostgreSQL started from the zonky binaries (Linux x64 only).
+  differential:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pg: '16', binaries: '16.16.0' }
+          - { pg: '17', binaries: '17.12.0' }
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: >
+          mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
+          -Dzonky.binaries.version=${{ matrix.binaries }}
+          -Dtest='com.sunbeamforce.lethe.engine.*Test,com.sunbeamforce.lethe.server.*Test,com.sunbeamforce.lethe.sql.*Test,com.sunbeamforce.lethe.conformance.*Test'
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -DargLine="-Dlethe.oracle=zonky-c -Dlethe.postgres.version=${{ matrix.pg }}"
+
+  # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
+  differential-newest-minor:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ['16', '17']
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: >
+          mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
+          -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || vars.PG17_LATEST }}
+          -Dtest='com.sunbeamforce.lethe.conformance.*Test'
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -DargLine="-Dlethe.oracle=zonky-c -Dlethe.postgres.version=${{ matrix.pg }}"
+
+  # macOS arm64 and Windows: smoke rows. The WebAssembly parser is claimed to work on every JDK 17+ platform; these rows keep that claim honest.
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: mvn -B verify -pl lethe-sql,lethe-engine,lethe-server,lethe-junit -am -DskipTests=false
+        shell: bash
+
+  # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: macos, platform: darwin-aarch64 }
+          - { os: macos-15-intel, target: macos, platform: darwin-x86-64 }
+          - { os: ubuntu-24.04, target: linux-x86-64, platform: linux-x86-64 }
+          - { os: ubuntu-24.04-arm, target: linux-aarch64, platform: linux-aarch64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: |
+          LIBPG_QUERY_TAG=16-5.2.0 tools/build-native.sh "${{ matrix.target }}"
+          LIBPG_QUERY_TAG=17-6.2.5 tools/build-native.sh "${{ matrix.target }}"
+      - name: Smoke test (both majors in one JVM, through the service-loaded backend)
+        run: mvn -B test -pl lethe-sql,lethe-parser-native -Dtest='NativeAgreementTest,NativeSelectionTest' -Dsurefire.failIfNoSpecifiedTests=false -Dlethe.require.native=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.platform }}
+          path: lethe-parser-native/native-libs/
+          if-no-files-found: error
+
+  # Checks that do not depend on the platform: licence headers, licence report, the reproducible WebAssembly modules, the staged bundle and the consumer projects.
+  release-checks:
+    needs: [native]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.9.3' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: native-*, path: lethe-parser-native/native-libs, merge-multiple: true }
+      - name: Lint the workflows
+        run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color=false
+      - run: python3 tools/spdx.py --check
+      - run: python3 tools/licence-report.py
+      - name: The committed WebAssembly modules rebuild byte for byte
+        run: tools/wasm/build-wasm.sh --check
+      - name: Stage the bundle, validate it, consume it from Maven and Gradle
+        run: |
+          mvn -B -Prelease -Drevision=0.1.0 -DskipTests clean deploy "-DaltDeploymentRepository=dryrun::file:$PWD/target/staging-repo"
+          python3 tools/validate-bundle.py target/staging-repo
+          GRADLE=gradle tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
+          CLASH=1 GRADLE=gradle tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
+      - name: Rehearse the Central upload against a mock Portal (the bundle must hold exactly the published modules)
+        run: tools/central-rehearsal.sh 0.1.0

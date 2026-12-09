@@ -1,0 +1,5 @@
+setup: create table big (id int)
+setup: insert into big select g from generate_series(1, 3000) g
+a: set statement_timeout = '150ms'
+a: select count(*) from big where pg_sleep(0.01) is not null
+a: select 1

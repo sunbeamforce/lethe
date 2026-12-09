@@ -1,0 +1,8 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: select id from q where id = 1 for key share
+b: update q set st = 'changed' where id = 1
+c: delete from q where id = 1
+a: commit
+c: select id, st from q order by id

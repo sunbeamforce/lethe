@@ -1,0 +1,5 @@
+b: begin
+b: create table x (id int)
+b: rollback
+b: select * from x
+a: select * from x

@@ -1,0 +1,5 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: select id from q where id = 1 for update
+b: select id from q where st = 'new' order by id limit 2 for update skip locked

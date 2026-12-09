@@ -1,0 +1,6 @@
+setup: create sequence s
+a: select nextval('s')
+a: select currval('s')
+a: discard all
+a: select currval('s')
+a: select nextval('s')

@@ -1,0 +1,19 @@
+a: create temp table tq (id serial primary key, v int)
+b: create temp table tq (id serial primary key, v int)
+a: insert into tq (v) values (1), (2), (3)
+b: insert into tq (v) values (10)
+a: select max(id) from tq
+b: select max(id) from tq
+a: create view tqv as select * from tq
+b: select count(*) from pg_views where viewname = 'tqv'
+a: select count(*) from tqv
+b: do $$ begin perform 1 from tqv; end $$
+a: select count(*) from pg_class where relname = 'tq_id_seq'
+a: select relpersistence from pg_class where relname = 'tqv'
+b: create temp sequence tqs
+a: select nextval('tqs')
+b: select nextval('tqs'), nextval('tqs')
+a: create temp sequence tqs start 100
+a: select nextval('tqs')
+b: select currval('tqs')
+a: select count(*) from pg_class where relname = 'tqs'

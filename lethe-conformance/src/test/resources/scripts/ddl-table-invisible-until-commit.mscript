@@ -1,0 +1,8 @@
+b: begin
+b: create table x (id int)
+a: select * from x
+a: insert into x values (1)
+b: insert into x values (2)
+b: select * from x
+b: commit
+a: select * from x

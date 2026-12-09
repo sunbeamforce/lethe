@@ -1,0 +1,8 @@
+setup: create table p (id int primary key)
+setup: create table c (id int primary key, pid int references p(id))
+setup: insert into p values (1)
+a: begin
+a: insert into c values (1, 1)
+b: delete from p where id = 1
+a: commit
+b: select id from p order by id

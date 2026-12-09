@@ -1,0 +1,7 @@
+a: listen ch
+b: begin
+b: savepoint s
+b: notify ch, 'inside'
+b: release savepoint s
+b: commit
+a: @notifications

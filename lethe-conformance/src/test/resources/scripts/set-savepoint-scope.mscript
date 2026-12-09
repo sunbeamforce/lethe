@@ -1,0 +1,7 @@
+a: begin
+a: set application_name = 'outer'
+a: savepoint s
+a: set application_name = 'inner'
+a: rollback to s
+a: show application_name
+a: commit

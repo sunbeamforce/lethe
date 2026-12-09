@@ -1,0 +1,6 @@
+a: begin
+a: select pg_advisory_lock(5)
+a: rollback
+b: select pg_try_advisory_lock(5)
+a: select pg_advisory_unlock_all()
+b: select pg_try_advisory_lock(5)

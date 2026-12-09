@@ -1,0 +1,8 @@
+setup: create table t (id int primary key, v int)
+setup: create table u (id int primary key, tid int)
+setup: insert into t values (1,0),(2,0)
+setup: insert into u values (1,1),(2,2)
+a: begin
+a: select t.id from t join u on u.tid = t.id where t.id = 1 for update
+b: update u set tid = 1 where id = 1
+a: commit

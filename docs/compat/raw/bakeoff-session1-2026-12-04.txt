@@ -1,0 +1,173 @@
+# bake-off session  2026-12-04 19:58:42 +0600
+host: macOS-15.6-arm64-arm-64bit-Mach-O arm64  java: openjdk version "21.0.11" 2026-04-21 LTS
+load average before: 19:58  up 17 days,  2:07, 6 users, load averages: 6.72 4.82 6.64
+docker containers running before: 2
+candidates: ['h2-pg-mode', 'zonky-default', 'zonky-tuned', 'testcontainers-default', 'testcontainers-tuned', 'pglite4j']  cold runs: 20
+
+## h2-pg-mode
+COLD h2-pg-mode run=0 process_wall_ms=217 in_jvm_total_ms=168 start_ms=7 first_query_ms=160
+COLD h2-pg-mode run=1 process_wall_ms=163 in_jvm_total_ms=115 start_ms=5 first_query_ms=109
+COLD h2-pg-mode run=2 process_wall_ms=158 in_jvm_total_ms=114 start_ms=5 first_query_ms=108
+COLD h2-pg-mode run=3 process_wall_ms=159 in_jvm_total_ms=112 start_ms=5 first_query_ms=107
+COLD h2-pg-mode run=4 process_wall_ms=162 in_jvm_total_ms=116 start_ms=5 first_query_ms=111
+COLD h2-pg-mode run=5 process_wall_ms=165 in_jvm_total_ms=120 start_ms=5 first_query_ms=115
+COLD h2-pg-mode run=6 process_wall_ms=179 in_jvm_total_ms=131 start_ms=5 first_query_ms=126
+COLD h2-pg-mode run=7 process_wall_ms=167 in_jvm_total_ms=120 start_ms=4 first_query_ms=115
+COLD h2-pg-mode run=8 process_wall_ms=159 in_jvm_total_ms=115 start_ms=5 first_query_ms=110
+COLD h2-pg-mode run=9 process_wall_ms=159 in_jvm_total_ms=114 start_ms=5 first_query_ms=109
+COLD h2-pg-mode run=10 process_wall_ms=157 in_jvm_total_ms=113 start_ms=5 first_query_ms=107
+COLD h2-pg-mode run=11 process_wall_ms=158 in_jvm_total_ms=113 start_ms=5 first_query_ms=108
+COLD h2-pg-mode run=12 process_wall_ms=161 in_jvm_total_ms=116 start_ms=5 first_query_ms=111
+COLD h2-pg-mode run=13 process_wall_ms=156 in_jvm_total_ms=112 start_ms=4 first_query_ms=107
+COLD h2-pg-mode run=14 process_wall_ms=154 in_jvm_total_ms=112 start_ms=5 first_query_ms=106
+COLD h2-pg-mode run=15 process_wall_ms=154 in_jvm_total_ms=109 start_ms=4 first_query_ms=104
+COLD h2-pg-mode run=16 process_wall_ms=156 in_jvm_total_ms=112 start_ms=5 first_query_ms=107
+COLD h2-pg-mode run=17 process_wall_ms=175 in_jvm_total_ms=122 start_ms=5 first_query_ms=117
+COLD h2-pg-mode run=18 process_wall_ms=157 in_jvm_total_ms=113 start_ms=5 first_query_ms=108
+COLD h2-pg-mode run=19 process_wall_ms=158 in_jvm_total_ms=114 start_ms=5 first_query_ms=108
+COLD-SUMMARY h2-pg-mode n=20 process_wall median=159ms p95=217ms | in-JVM start+first-query median=114ms p95=168ms
+RESULT ops h2-pg-mode | empty database + first query | n=20 median=0.88ms p95=1.34ms
+RESULT ops h2-pg-mode | apply public schemas (3 scripts, 61 statements) | n=20 median=6.61ms p95=11.31ms
+RESULT ops h2-pg-mode | reset: rollback after 100 inserts (reset step only) | n=20 median=0.14ms p95=0.19ms
+RESULT ops h2-pg-mode | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=0.04ms p95=0.07ms
+
+## zonky-default
+COLD zonky-default run=0 process_wall_ms=1257 in_jvm_total_ms=1017 start_ms=951 first_query_ms=66
+COLD zonky-default run=1 process_wall_ms=1176 in_jvm_total_ms=934 start_ms=816 first_query_ms=117
+COLD zonky-default run=2 process_wall_ms=1092 in_jvm_total_ms=855 start_ms=784 first_query_ms=70
+COLD zonky-default run=3 process_wall_ms=1392 in_jvm_total_ms=1089 start_ms=1012 first_query_ms=76
+COLD zonky-default run=4 process_wall_ms=1200 in_jvm_total_ms=930 start_ms=864 first_query_ms=66
+COLD zonky-default run=5 process_wall_ms=1246 in_jvm_total_ms=1003 start_ms=941 first_query_ms=62
+COLD zonky-default run=6 process_wall_ms=1034 in_jvm_total_ms=797 start_ms=739 first_query_ms=58
+COLD zonky-default run=7 process_wall_ms=1070 in_jvm_total_ms=837 start_ms=778 first_query_ms=58
+COLD zonky-default run=8 process_wall_ms=1034 in_jvm_total_ms=799 start_ms=738 first_query_ms=61
+COLD zonky-default run=9 process_wall_ms=1034 in_jvm_total_ms=799 start_ms=737 first_query_ms=61
+COLD zonky-default run=10 process_wall_ms=1071 in_jvm_total_ms=835 start_ms=767 first_query_ms=68
+COLD zonky-default run=11 process_wall_ms=1114 in_jvm_total_ms=852 start_ms=777 first_query_ms=74
+COLD zonky-default run=12 process_wall_ms=1073 in_jvm_total_ms=827 start_ms=764 first_query_ms=63
+COLD zonky-default run=13 process_wall_ms=1104 in_jvm_total_ms=855 start_ms=790 first_query_ms=64
+COLD zonky-default run=14 process_wall_ms=1083 in_jvm_total_ms=841 start_ms=771 first_query_ms=70
+COLD zonky-default run=15 process_wall_ms=1075 in_jvm_total_ms=845 start_ms=772 first_query_ms=72
+COLD zonky-default run=16 process_wall_ms=1057 in_jvm_total_ms=821 start_ms=764 first_query_ms=56
+COLD zonky-default run=17 process_wall_ms=1030 in_jvm_total_ms=798 start_ms=739 first_query_ms=59
+COLD zonky-default run=18 process_wall_ms=1035 in_jvm_total_ms=799 start_ms=738 first_query_ms=60
+COLD zonky-default run=19 process_wall_ms=1039 in_jvm_total_ms=807 start_ms=743 first_query_ms=64
+COLD-SUMMARY zonky-default n=20 process_wall median=1074ms p95=1392ms | in-JVM start+first-query median=839ms p95=1089ms
+RESULT ops zonky-default | empty database + first query | n=20 median=57.10ms p95=67.01ms
+RESULT ops zonky-default | apply public schemas (3 scripts, 61 statements) | n=20 median=81.74ms p95=94.86ms
+RESULT ops zonky-default | migrated clone + first query (template) | n=20 median=70.00ms p95=89.34ms
+RESULT ops zonky-default | reset: rollback after 100 inserts (reset step only) | n=20 median=0.03ms p95=0.04ms
+RESULT ops zonky-default | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=2.61ms p95=3.26ms
+
+## zonky-tuned
+COLD zonky-tuned run=0 process_wall_ms=1113 in_jvm_total_ms=878 start_ms=814 first_query_ms=63
+COLD zonky-tuned run=1 process_wall_ms=1019 in_jvm_total_ms=786 start_ms=729 first_query_ms=56
+COLD zonky-tuned run=2 process_wall_ms=1020 in_jvm_total_ms=789 start_ms=731 first_query_ms=57
+COLD zonky-tuned run=3 process_wall_ms=1016 in_jvm_total_ms=785 start_ms=728 first_query_ms=57
+COLD zonky-tuned run=4 process_wall_ms=1130 in_jvm_total_ms=783 start_ms=727 first_query_ms=55
+COLD zonky-tuned run=5 process_wall_ms=1113 in_jvm_total_ms=879 start_ms=821 first_query_ms=57
+COLD zonky-tuned run=6 process_wall_ms=1015 in_jvm_total_ms=781 start_ms=724 first_query_ms=57
+COLD zonky-tuned run=7 process_wall_ms=1041 in_jvm_total_ms=806 start_ms=752 first_query_ms=53
+COLD zonky-tuned run=8 process_wall_ms=1014 in_jvm_total_ms=779 start_ms=724 first_query_ms=55
+COLD zonky-tuned run=9 process_wall_ms=1027 in_jvm_total_ms=790 start_ms=731 first_query_ms=59
+COLD zonky-tuned run=10 process_wall_ms=1038 in_jvm_total_ms=805 start_ms=746 first_query_ms=58
+COLD zonky-tuned run=11 process_wall_ms=1011 in_jvm_total_ms=779 start_ms=721 first_query_ms=58
+COLD zonky-tuned run=12 process_wall_ms=999 in_jvm_total_ms=765 start_ms=710 first_query_ms=54
+COLD zonky-tuned run=13 process_wall_ms=1008 in_jvm_total_ms=776 start_ms=719 first_query_ms=56
+COLD zonky-tuned run=14 process_wall_ms=1042 in_jvm_total_ms=778 start_ms=719 first_query_ms=59
+COLD zonky-tuned run=15 process_wall_ms=1097 in_jvm_total_ms=825 start_ms=769 first_query_ms=55
+COLD zonky-tuned run=16 process_wall_ms=1040 in_jvm_total_ms=782 start_ms=719 first_query_ms=63
+COLD zonky-tuned run=17 process_wall_ms=1013 in_jvm_total_ms=782 start_ms=727 first_query_ms=54
+COLD zonky-tuned run=18 process_wall_ms=999 in_jvm_total_ms=768 start_ms=713 first_query_ms=54
+COLD zonky-tuned run=19 process_wall_ms=1006 in_jvm_total_ms=775 start_ms=719 first_query_ms=55
+COLD-SUMMARY zonky-tuned n=20 process_wall median=1019ms p95=1130ms | in-JVM start+first-query median=782ms p95=879ms
+RESULT ops zonky-tuned | empty database + first query | n=20 median=47.20ms p95=49.21ms
+RESULT ops zonky-tuned | apply public schemas (3 scripts, 61 statements) | n=20 median=69.15ms p95=81.05ms
+RESULT ops zonky-tuned | migrated clone + first query (template) | n=20 median=64.95ms p95=112.40ms
+RESULT ops zonky-tuned | reset: rollback after 100 inserts (reset step only) | n=20 median=0.03ms p95=0.05ms
+RESULT ops zonky-tuned | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=2.70ms p95=3.56ms
+
+## testcontainers-default
+COLD testcontainers-default run=0 process_wall_ms=2007 in_jvm_total_ms=1757 start_ms=1642 first_query_ms=114
+COLD testcontainers-default run=1 process_wall_ms=1744 in_jvm_total_ms=1524 start_ms=1404 first_query_ms=119
+COLD testcontainers-default run=2 process_wall_ms=1681 in_jvm_total_ms=1450 start_ms=1341 first_query_ms=109
+COLD testcontainers-default run=3 process_wall_ms=1686 in_jvm_total_ms=1448 start_ms=1349 first_query_ms=99
+COLD testcontainers-default run=4 process_wall_ms=1868 in_jvm_total_ms=1499 start_ms=1350 first_query_ms=148
+COLD testcontainers-default run=5 process_wall_ms=1771 in_jvm_total_ms=1493 start_ms=1372 first_query_ms=121
+COLD testcontainers-default run=6 process_wall_ms=1763 in_jvm_total_ms=1535 start_ms=1427 first_query_ms=107
+COLD testcontainers-default run=7 process_wall_ms=1698 in_jvm_total_ms=1465 start_ms=1347 first_query_ms=118
+COLD testcontainers-default run=8 process_wall_ms=1707 in_jvm_total_ms=1488 start_ms=1374 first_query_ms=114
+COLD testcontainers-default run=9 process_wall_ms=1683 in_jvm_total_ms=1453 start_ms=1326 first_query_ms=127
+COLD testcontainers-default run=10 process_wall_ms=1995 in_jvm_total_ms=1768 start_ms=1653 first_query_ms=114
+COLD testcontainers-default run=11 process_wall_ms=1698 in_jvm_total_ms=1459 start_ms=1347 first_query_ms=111
+COLD testcontainers-default run=12 process_wall_ms=1691 in_jvm_total_ms=1463 start_ms=1342 first_query_ms=121
+COLD testcontainers-default run=13 process_wall_ms=1727 in_jvm_total_ms=1473 start_ms=1349 first_query_ms=123
+COLD testcontainers-default run=14 process_wall_ms=1714 in_jvm_total_ms=1485 start_ms=1347 first_query_ms=138
+COLD testcontainers-default run=15 process_wall_ms=1689 in_jvm_total_ms=1450 start_ms=1341 first_query_ms=108
+COLD testcontainers-default run=16 process_wall_ms=2042 in_jvm_total_ms=1817 start_ms=1712 first_query_ms=104
+COLD testcontainers-default run=17 process_wall_ms=1717 in_jvm_total_ms=1491 start_ms=1376 first_query_ms=115
+COLD testcontainers-default run=18 process_wall_ms=1762 in_jvm_total_ms=1508 start_ms=1370 first_query_ms=138
+COLD testcontainers-default run=19 process_wall_ms=1925 in_jvm_total_ms=1678 start_ms=1564 first_query_ms=113
+COLD-SUMMARY testcontainers-default n=20 process_wall median=1722ms p95=2042ms | in-JVM start+first-query median=1490ms p95=1817ms
+RESULT ops testcontainers-default | empty database + first query | n=20 median=53.21ms p95=164.08ms
+RESULT ops testcontainers-default | apply public schemas (3 scripts, 61 statements) | n=20 median=150.64ms p95=305.75ms
+RESULT ops testcontainers-default | migrated clone + first query (template) | n=20 median=46.65ms p95=76.80ms
+RESULT ops testcontainers-default | reset: rollback after 100 inserts (reset step only) | n=20 median=0.45ms p95=0.73ms
+RESULT ops testcontainers-default | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=2.97ms p95=4.08ms
+
+## testcontainers-tuned
+COLD testcontainers-tuned run=0 process_wall_ms=3306 in_jvm_total_ms=2943 start_ms=2704 first_query_ms=239
+COLD testcontainers-tuned run=1 process_wall_ms=2685 in_jvm_total_ms=2346 start_ms=2136 first_query_ms=210
+COLD testcontainers-tuned run=2 process_wall_ms=2751 in_jvm_total_ms=2345 start_ms=2122 first_query_ms=223
+COLD testcontainers-tuned run=3 process_wall_ms=3370 in_jvm_total_ms=2911 start_ms=2259 first_query_ms=651
+COLD testcontainers-tuned run=4 process_wall_ms=2581 in_jvm_total_ms=2267 start_ms=2141 first_query_ms=125
+COLD testcontainers-tuned run=5 process_wall_ms=2354 in_jvm_total_ms=1993 start_ms=1851 first_query_ms=142
+COLD testcontainers-tuned run=6 process_wall_ms=2938 in_jvm_total_ms=2527 start_ms=2367 first_query_ms=160
+COLD testcontainers-tuned run=7 process_wall_ms=3751 in_jvm_total_ms=3183 start_ms=3031 first_query_ms=151
+COLD testcontainers-tuned run=8 process_wall_ms=2971 in_jvm_total_ms=2618 start_ms=2439 first_query_ms=179
+COLD testcontainers-tuned run=9 process_wall_ms=2644 in_jvm_total_ms=2335 start_ms=2203 first_query_ms=131
+COLD testcontainers-tuned run=10 process_wall_ms=2319 in_jvm_total_ms=2053 start_ms=1681 first_query_ms=372
+COLD testcontainers-tuned run=11 process_wall_ms=2422 in_jvm_total_ms=2087 start_ms=1921 first_query_ms=165
+COLD testcontainers-tuned run=12 process_wall_ms=2046 in_jvm_total_ms=1785 start_ms=1668 first_query_ms=116
+COLD testcontainers-tuned run=13 process_wall_ms=2101 in_jvm_total_ms=1824 start_ms=1706 first_query_ms=118
+COLD testcontainers-tuned run=14 process_wall_ms=2126 in_jvm_total_ms=1863 start_ms=1753 first_query_ms=109
+COLD testcontainers-tuned run=15 process_wall_ms=2653 in_jvm_total_ms=2296 start_ms=2179 first_query_ms=117
+COLD testcontainers-tuned run=16 process_wall_ms=2304 in_jvm_total_ms=2029 start_ms=1903 first_query_ms=125
+COLD testcontainers-tuned run=17 process_wall_ms=2543 in_jvm_total_ms=2169 start_ms=1955 first_query_ms=214
+COLD testcontainers-tuned run=18 process_wall_ms=3069 in_jvm_total_ms=2627 start_ms=2478 first_query_ms=148
+COLD testcontainers-tuned run=19 process_wall_ms=3319 in_jvm_total_ms=2828 start_ms=2548 first_query_ms=280
+COLD-SUMMARY testcontainers-tuned n=20 process_wall median=2648ms p95=3751ms | in-JVM start+first-query median=2316ms p95=3183ms
+RESULT ops testcontainers-tuned | empty database + first query | n=20 median=38.24ms p95=51.44ms
+RESULT ops testcontainers-tuned | apply public schemas (3 scripts, 61 statements) | n=20 median=76.64ms p95=137.78ms
+RESULT ops testcontainers-tuned | migrated clone + first query (template) | n=20 median=34.79ms p95=97.60ms
+RESULT ops testcontainers-tuned | reset: rollback after 100 inserts (reset step only) | n=20 median=0.17ms p95=0.29ms
+RESULT ops testcontainers-tuned | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=2.69ms p95=4.64ms
+
+## pglite4j
+COLD pglite4j run=0 process_wall_ms=1277 in_jvm_total_ms=1175 start_ms=21 first_query_ms=1154
+COLD pglite4j run=1 process_wall_ms=1284 in_jvm_total_ms=1192 start_ms=13 first_query_ms=1178
+COLD pglite4j run=2 process_wall_ms=1243 in_jvm_total_ms=1149 start_ms=13 first_query_ms=1136
+COLD pglite4j run=3 process_wall_ms=1448 in_jvm_total_ms=1331 start_ms=19 first_query_ms=1311
+COLD pglite4j run=4 process_wall_ms=1325 in_jvm_total_ms=1199 start_ms=15 first_query_ms=1183
+COLD pglite4j run=5 process_wall_ms=1395 in_jvm_total_ms=1260 start_ms=14 first_query_ms=1245
+COLD pglite4j run=6 process_wall_ms=1816 in_jvm_total_ms=1586 start_ms=22 first_query_ms=1564
+COLD pglite4j run=7 process_wall_ms=1739 in_jvm_total_ms=1609 start_ms=22 first_query_ms=1587
+COLD pglite4j run=8 process_wall_ms=1125 in_jvm_total_ms=1020 start_ms=14 first_query_ms=1006
+COLD pglite4j run=9 process_wall_ms=1148 in_jvm_total_ms=1046 start_ms=14 first_query_ms=1032
+COLD pglite4j run=10 process_wall_ms=1230 in_jvm_total_ms=1116 start_ms=16 first_query_ms=1100
+COLD pglite4j run=11 process_wall_ms=1140 in_jvm_total_ms=1058 start_ms=12 first_query_ms=1045
+COLD pglite4j run=12 process_wall_ms=1183 in_jvm_total_ms=1102 start_ms=12 first_query_ms=1090
+COLD pglite4j run=13 process_wall_ms=1278 in_jvm_total_ms=1201 start_ms=14 first_query_ms=1187
+COLD pglite4j run=14 process_wall_ms=1046 in_jvm_total_ms=957 start_ms=13 first_query_ms=943
+COLD pglite4j run=15 process_wall_ms=1078 in_jvm_total_ms=994 start_ms=12 first_query_ms=982
+COLD pglite4j run=16 process_wall_ms=1206 in_jvm_total_ms=1115 start_ms=12 first_query_ms=1103
+COLD pglite4j run=17 process_wall_ms=1047 in_jvm_total_ms=884 start_ms=12 first_query_ms=872
+COLD pglite4j run=18 process_wall_ms=1070 in_jvm_total_ms=987 start_ms=12 first_query_ms=974
+COLD pglite4j run=19 process_wall_ms=953 in_jvm_total_ms=861 start_ms=12 first_query_ms=849
+COLD-SUMMARY pglite4j n=20 process_wall median=1218ms p95=1816ms | in-JVM start+first-query median=1116ms p95=1609ms
+RESULT ops pglite4j | apply public schemas (once; single instance) | n=1 median=1153.54ms p95=1153.54ms
+RESULT ops pglite4j | reset: rollback after 100 inserts (reset step only) | n=20 median=0.78ms p95=0.82ms
+RESULT ops pglite4j | reset: truncate all batch tables after 100 inserts (reset step only) | n=20 median=30.75ms p95=42.91ms
+
+load average after: 20:02  up 17 days,  2:11, 6 users, load averages: 15.19 9.52 8.16
+docker containers running after: 2

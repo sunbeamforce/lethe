@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.sunbeamforce</groupId>
+    <artifactId>lethe-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>lethe-capture</artifactId>
+  <name>lethe-capture</name>
+  <description>Runs real clients (Hibernate, Flyway, Liquibase, sample apps) against every bake-off candidate.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.sunbeamforce</groupId>
+      <artifactId>lethe-bench</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.hibernate.orm</groupId>
+      <artifactId>hibernate-core</artifactId>
+      <version>${hibernate.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.21.8</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-postgresql</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.liquibase</groupId>
+      <artifactId>liquibase-core</artifactId>
+      <version>${liquibase.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>src/main/kotlin</sourceDirectory>
+    <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+    <plugins>
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <configuration>
+          <args>
+            <!-- tooling module (not published) reads the internal declarations -->
+            <arg>-Xfriend-paths=${project.basedir}/../lethe-engine/target/classes,${project.basedir}/../lethe-sql/target/classes,${project.basedir}/../lethe-server/target/classes,${project.basedir}/../lethe-engine/target/lethe-engine-${project.version}.jar,${project.basedir}/../lethe-sql/target/lethe-sql-${project.version}.jar,${project.basedir}/../lethe-server/target/lethe-server-${project.version}.jar</arg>
+          </args>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+  <properties>
+    <maven.deploy.skip>true</maven.deploy.skip>
+  </properties>
+</project>

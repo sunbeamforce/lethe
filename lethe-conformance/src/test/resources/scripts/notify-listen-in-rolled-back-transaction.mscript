@@ -1,0 +1,5 @@
+a: begin
+a: listen ch
+a: rollback
+b: notify ch, 'x'
+a: @notifications

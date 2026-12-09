@@ -1,0 +1,10 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: select id from q where st = 'new' order by id limit 1 for update skip locked
+b: begin
+b: select id from q where st = 'new' order by id limit 1 for update skip locked
+a: update q set st = 'done' where id = 1
+a: commit
+b: commit
+b: select id, st from q order by id

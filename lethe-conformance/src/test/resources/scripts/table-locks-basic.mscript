@@ -1,0 +1,29 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 1), (2, 2)
+a: begin
+a: lock table t in access exclusive mode
+b: select * from t
+a: commit
+b: select count(*) from t
+a: begin
+a: lock table t in share mode
+b: begin
+b: insert into t values (3, 3)
+a: select count(*) from t
+a: rollback
+b: commit
+a: begin
+a: lock table t in row exclusive mode
+b: begin
+b: lock table t in share mode
+c: begin
+c: select * from t
+c: commit
+a: commit
+b: commit
+a: begin
+a: lock table t in share update exclusive mode
+b: begin
+b: lock table t in share update exclusive mode
+a: rollback
+b: rollback

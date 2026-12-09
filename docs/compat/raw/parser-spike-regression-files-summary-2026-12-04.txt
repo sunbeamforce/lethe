@@ -1,0 +1,1 @@
+SUMMARY files=213 libpg_query accepts 149 | both accept 149, ANTLR rejects valid 0, ANTLR accepts invalid 64, both reject 0 | libpg_query total 81 ms, ANTLR total 2532 ms

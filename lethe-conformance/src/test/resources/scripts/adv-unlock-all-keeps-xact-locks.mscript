@@ -1,0 +1,7 @@
+a: begin
+a: select pg_advisory_lock(1)
+a: select pg_advisory_xact_lock(2)
+a: select pg_advisory_unlock_all()
+b: select pg_try_advisory_lock(1)
+b: select pg_try_advisory_lock(2)
+a: commit

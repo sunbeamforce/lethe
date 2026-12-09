@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.sunbeamforce</groupId>
+    <artifactId>lethe-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>lethe-sql</artifactId>
+  <name>lethe-sql</name>
+  <description>The PostgreSQL parser for Lethe: libpg_query 16 and 17 compiled to WebAssembly and run in pure Java (no native code), and the SQL syntax tree built from it.</description>
+
+  <properties>
+    <!-- Library modules target Java 17 (ADR 0010); built with JDK 21 using release 17 and the Kotlin jdk-release 17 flag -->
+    <java.version>17</java.version>
+    <maven.compiler.release>17</maven.compiler.release>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+    </dependency>
+
+    <!-- The WebAssembly parser (default): libpg_query compiled to WebAssembly by tools/wasm/build-wasm.sh, translated to classes at build time by
+         the chicory compiler plugin below, run by the pure-Java Chicory runtime. Runtime needs only these two jars (no compiler, no ASM). -->
+    <dependency>
+      <groupId>com.dylibso.chicory</groupId>
+      <artifactId>runtime</artifactId>
+      <version>${chicory.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.dylibso.chicory</groupId>
+      <artifactId>wasi</artifactId>
+      <version>${chicory.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>src/main/kotlin</sourceDirectory>
+    <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+    <resources>
+      <!-- the .wasm sources stay in the repository and the sources jar; the jar carries the generated classes and MANIFEST.txt instead -->
+      <resource><directory>src/main/resources</directory><excludes><exclude>lethe/wasm/*.wasm</exclude></excludes></resource>
+    </resources>
+    <plugins>
+      <!-- Chicory is embedded and relocated: the published jar carries a private copy under another package name, so no other Chicory on a consumer's class path
+           can replace or conflict with it, and the published POM names no Chicory dependency (docs/adr/0021). Inside the reactor Chicory stays a normal dependency. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <artifactSet><includes><include>com.dylibso.chicory:*</include></includes></artifactSet>
+              <relocations>
+                <relocation><pattern>com.dylibso.chicory</pattern><shadedPattern>com.sunbeamforce.lethe.sql.internal.chicory</shadedPattern></relocation>
+              </relocations>
+              <filters>
+                <filter>
+                  <artifact>com.dylibso.chicory:*</artifact>
+                  <excludes><exclude>module-info.class</exclude><exclude>META-INF/MANIFEST.MF</exclude><exclude>META-INF/maven/**</exclude></excludes>
+                </filter>
+              </filters>
+              <createDependencyReducedPom>true</createDependencyReducedPom>
+              <minimizeJar>false</minimizeJar>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries><Automatic-Module-Name>com.sunbeamforce.lethe.sql</Automatic-Module-Name></manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+      <!-- WebAssembly parser modules to classes. FAIL: if any function were too big for the JVM and fell back to the interpreter the parser would be 20x slower (see tools/wasm/build-wasm.sh). -->
+      <plugin>
+        <groupId>com.dylibso.chicory</groupId>
+        <artifactId>chicory-compiler-maven-plugin</artifactId>
+        <version>${chicory.version}</version>
+        <executions>
+          <execution>
+            <id>pg16</id>
+            <goals><goal>compile</goal></goals>
+            <configuration>
+              <name>com.sunbeamforce.lethe.sql.wasm.Pg16Parser</name>
+              <wasmFile>src/main/resources/lethe/wasm/pg16.wasm</wasmFile>
+              <interpreterFallback>FAIL</interpreterFallback>
+            </configuration>
+          </execution>
+          <execution>
+            <id>pg17</id>
+            <goals><goal>compile</goal></goals>
+            <configuration>
+              <name>com.sunbeamforce.lethe.sql.wasm.Pg17Parser</name>
+              <wasmFile>src/main/resources/lethe/wasm/pg17.wasm</wasmFile>
+              <interpreterFallback>FAIL</interpreterFallback>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <configuration>
+          <jvmTarget>17</jvmTarget>
+          <args>
+            <arg>-Xjdk-release=17</arg>
+          </args>
+        </configuration>
+        <executions>
+          <execution>
+            <id>compile</id>
+            <configuration>
+              <args>
+                <arg>-Xjdk-release=17</arg>
+                <arg>-Xexplicit-api=strict</arg>
+              </args>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

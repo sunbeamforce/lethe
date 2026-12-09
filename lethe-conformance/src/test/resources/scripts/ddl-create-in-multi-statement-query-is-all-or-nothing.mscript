@@ -1,0 +1,2 @@
+a: create table x (id int); insert into x values (1); create table y (id int); insert into y values (1), (1), (1) returning 1/0
+a: select count(*) from x

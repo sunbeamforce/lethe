@@ -1,0 +1,10 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 0), (2, 0)
+a: begin
+a: set transaction isolation level repeatable read
+a: show transaction_isolation
+a: select v from t where id = 1
+b: update t set v = 1 where id = 1
+a: select v from t where id = 1
+a: commit
+a: show transaction_isolation

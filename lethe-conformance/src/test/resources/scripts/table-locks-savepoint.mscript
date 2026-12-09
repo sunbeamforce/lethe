@@ -1,0 +1,12 @@
+setup: create table t (id int primary key, v int)
+a: begin
+a: savepoint s1
+a: lock table t in access exclusive mode
+a: rollback to savepoint s1
+b: select count(*) from t
+a: savepoint s2
+a: lock table t in access exclusive mode
+a: release savepoint s2
+c: select count(*) from t
+a: commit
+c: select count(*) from t

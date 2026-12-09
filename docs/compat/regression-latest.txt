@@ -1,0 +1,12 @@
+Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real PostgreSQL 16.16 and 17.12 (zonky binaries):
+
+| Suite | PostgreSQL 16 | PostgreSQL 17 |
+|---|---|---|
+| Synthetic statement cases | 127 of 127 match | 127 of 127 match |
+| Multi-session scripts | 217 scripts, 0 differ | 217 scripts, 0 differ |
+| Lock scenarios (all table lock modes) | 296, 0 differ | 296, 0 differ |
+| Public schema scripts (Spring Batch, Session, Quartz, PetClinic, ...) | 8 of 8 | 8 of 8 |
+| Driver metadata calls (`DatabaseMetaData`) | 0 differing | 0 differing |
+| Hibernate ORM subset | 3,211 pass, 256 skip, identical to PostgreSQL | 3,211 pass, 256 skip, identical |
+| Spring Data examples (17 modules) | identical outcomes | identical outcomes |
+| Spring PetClinic | identical outcomes | identical outcomes |

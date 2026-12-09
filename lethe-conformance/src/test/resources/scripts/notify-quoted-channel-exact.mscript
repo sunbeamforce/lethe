@@ -1,0 +1,4 @@
+a: listen "MyChan"
+b: notify mychan, 'folded'
+b: notify "MyChan", 'quoted'
+a: @notifications

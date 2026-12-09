@@ -1,0 +1,5 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 10)
+a: @prepared select id, v from t where id = 1
+b: create index ix on t (v)
+a: @prepared select id, v from t where id = 1

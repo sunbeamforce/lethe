@@ -1,0 +1,7 @@
+setup: create table t (id int primary key)
+a: listen ch
+b: begin
+b: notify ch, 'x'
+b: insert into t values (1), (1)
+b: commit
+a: @notifications

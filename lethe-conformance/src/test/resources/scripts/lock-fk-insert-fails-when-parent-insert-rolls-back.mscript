@@ -1,0 +1,7 @@
+setup: create table p (id int primary key)
+setup: create table c (id int primary key, pid int references p(id))
+a: begin
+a: insert into p values (7)
+b: insert into c values (1, 7)
+a: rollback
+b: select id, pid from c order by id

@@ -1,0 +1,6 @@
+b: begin
+b: create table x (id int primary key, v int)
+b: insert into x values (1, 1), (2, 2)
+b: commit
+a: select * from x order by id
+a: insert into x values (1, 9)

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.sunbeamforce</groupId>
+    <artifactId>lethe-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>lethe-parser-native</artifactId>
+  <name>lethe-parser-native</name>
+  <description>Optional native PostgreSQL parser (libpg_query through JNA) for Lethe, selected with -Dlethe.parser=native. The default parser is WebAssembly and needs no native code.</description>
+
+  <properties>
+    <java.version>17</java.version>
+    <maven.compiler.release>17</maven.compiler.release>
+    <jna.version>5.18.1</jna.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.sunbeamforce</groupId>
+      <artifactId>lethe-sql</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.java.dev.jna</groupId>
+      <artifactId>jna</artifactId>
+      <version>${jna.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <sourceDirectory>src/main/kotlin</sourceDirectory>
+    <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- native libraries built by tools/build-native.sh: bundled at pg<major>/{jna-platform}/libpg_query.* (git-ignored) -->
+      <resource><directory>native-libs</directory></resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries><Automatic-Module-Name>com.sunbeamforce.lethe.parser.nativelib</Automatic-Module-Name></manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.jetbrains.kotlin</groupId>
+        <artifactId>kotlin-maven-plugin</artifactId>
+        <configuration>
+          <jvmTarget>17</jvmTarget>
+          <args>
+            <arg>-Xjdk-release=17</arg>
+            <!-- the tests compare against the WebAssembly parser, which lethe-sql keeps internal -->
+            <arg>-Xfriend-paths=${project.basedir}/../lethe-sql/target/classes,${project.basedir}/../lethe-sql/target/lethe-sql-${project.version}.jar</arg>
+          </args>
+        </configuration>
+        <executions>
+          <execution>
+            <id>compile</id>
+            <configuration>
+              <args>
+                <arg>-Xjdk-release=17</arg>
+                <arg>-Xexplicit-api=strict</arg>
+              </args>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

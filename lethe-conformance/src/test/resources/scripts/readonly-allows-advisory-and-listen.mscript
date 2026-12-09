@@ -1,0 +1,8 @@
+setup: create table t (id int primary key, v int)
+a: begin read only
+a: select pg_advisory_xact_lock(1)
+a: listen ch
+a: select pg_notify('ch', 'x')
+a: select count(*) from t
+a: commit
+a: @notifications

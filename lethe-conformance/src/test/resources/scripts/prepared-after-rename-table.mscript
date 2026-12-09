@@ -1,0 +1,5 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 10)
+a: @prepared select id, v from t
+b: alter table t rename to t2
+a: @prepared select id, v from t

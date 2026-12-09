@@ -1,0 +1,6 @@
+setup: create table q (id int primary key, st text)
+setup: insert into q values (1,'new'),(2,'new'),(3,'new'),(4,'done')
+a: begin
+a: update q set st = 'done' where id = 1
+b: select id from q where st = 'new' order by id for update
+a: commit

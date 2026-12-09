@@ -1,0 +1,22 @@
+setup: create table t (id int primary key, g int, v int, pad text)
+setup: insert into t select i, i % 5, 0, repeat('x', 80) from generate_series(1, 400) i
+setup: create index t_g on t (g)
+setup: analyze t
+a: begin isolation level serializable
+b: begin isolation level serializable
+c: begin isolation level serializable
+c: update t set g = 0 where id = 321
+a: select count(*) from t
+a: commit
+c: update t set v = v + 1 where id = 44
+c: insert into t values (401, 3, 0, 'y')
+b: select v from t where id = 211
+c: select v from t where id = 279
+c: update t set v = v + 1 where id = 195
+b: select sum(v) from t where pad = 'x'
+c: update t set v = v + 1 where id between 28 and 28
+c: update t set v = v + 1 where id = 264
+c: insert into t values (402, 4, 0, 'y')
+c: commit
+b: insert into t values (403, 4, 0, 'y')
+b: commit

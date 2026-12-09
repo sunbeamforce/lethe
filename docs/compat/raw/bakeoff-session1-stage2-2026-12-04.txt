@@ -1,0 +1,107 @@
+# bake-off session  2026-12-04 20:05:37 +0600
+host: macOS-15.6-arm64-arm-64bit-Mach-O arm64  java: openjdk version "21.0.11" 2026-04-21 LTS
+load average before: 20:05  up 17 days,  2:14, 6 users, load averages: 6.77 8.59 8.09
+docker containers running before: 2
+candidates: ['h2-pg-mode', 'zonky-default', 'zonky-tuned', 'testcontainers-default', 'testcontainers-tuned', 'pglite4j']  cold runs: 20
+
+## h2-pg-mode
+RESULT mem h2-pg-mode | dbs=0 | heap_mb=2 jvm_rss_mb=53 engine_external_mb=n/a
+RESULT mem h2-pg-mode | dbs=1 | heap_mb=6 jvm_rss_mb=94 engine_external_mb=n/a
+RESULT mem h2-pg-mode | dbs=10 | heap_mb=8 jvm_rss_mb=112 engine_external_mb=n/a
+RESULT mem h2-pg-mode | dbs=50 | heap_mb=16 jvm_rss_mb=156 engine_external_mb=n/a
+RESULT conc h2-pg-mode | threads=1 | ops_per_s=11382 errors=0
+RESULT conc h2-pg-mode | threads=4 | ops_per_s=21559 errors=0
+RESULT conc h2-pg-mode | threads=16 | ops_per_s=32858 errors=0
+RESULT lock h2-pg-mode | second FOR UPDATE on the same row returned after 711 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock h2-pg-mode | session A: error 40001 after 10 ms: Deadlock detected. The current transaction was rolled back. Details: " | session B: ok in 10 ms
+FORK h2-pg-mode rep=0 parallel=4 group_wall_ms=230 per_fork_ms=[169, 167, 170, 167] all_ok=True
+FORK h2-pg-mode rep=1 parallel=4 group_wall_ms=216 per_fork_ms=[158, 156, 154, 152] all_ok=True
+FORK h2-pg-mode rep=2 parallel=4 group_wall_ms=216 per_fork_ms=[156, 158, 156, 156] all_ok=True
+FORK h2-pg-mode rep=3 parallel=4 group_wall_ms=223 per_fork_ms=[163, 159, 153, 159] all_ok=True
+FORK h2-pg-mode rep=4 parallel=4 group_wall_ms=235 per_fork_ms=[160, 162, 160, 161] all_ok=True
+FORK-SUMMARY h2-pg-mode parallel=4 n=5 group wall median=223ms max=235ms
+
+## zonky-default
+RESULT mem zonky-default | dbs=0 | heap_mb=6 jvm_rss_mb=130 engine_external_mb=49
+RESULT mem zonky-default | dbs=1 | heap_mb=7 jvm_rss_mb=94 engine_external_mb=59
+RESULT mem zonky-default | dbs=10 | heap_mb=7 jvm_rss_mb=95 engine_external_mb=147
+RESULT mem zonky-default | dbs=50 | heap_mb=9 jvm_rss_mb=74 engine_external_mb=485
+RESULT conc zonky-default | threads=1 | ops_per_s=8470 errors=0
+RESULT conc zonky-default | threads=4 | ops_per_s=15347 errors=0
+RESULT conc zonky-default | threads=16 | ops_per_s=22514 errors=0
+RESULT lock zonky-default | second FOR UPDATE on the same row returned after 712 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock zonky-default | session A: ok in 1002 ms | session B: error 40P01 after 1006 ms: ERROR: deadlock detected
+FORK zonky-default rep=0 parallel=4 group_wall_ms=1581 per_fork_ms=[1278, 1275, 1276, 1278] all_ok=True
+FORK zonky-default rep=1 parallel=4 group_wall_ms=1635 per_fork_ms=[1325, 1326, 1326, 1326] all_ok=True
+FORK zonky-default rep=2 parallel=4 group_wall_ms=1761 per_fork_ms=[1454, 1458, 1452, 1460] all_ok=True
+FORK zonky-default rep=3 parallel=4 group_wall_ms=1677 per_fork_ms=[1360, 1351, 1360, 1361] all_ok=True
+FORK zonky-default rep=4 parallel=4 group_wall_ms=1891 per_fork_ms=[1591, 1575, 1582, 1586] all_ok=True
+FORK-SUMMARY zonky-default parallel=4 n=5 group wall median=1677ms max=1891ms
+
+## zonky-tuned
+RESULT mem zonky-tuned | dbs=0 | heap_mb=6 jvm_rss_mb=130 engine_external_mb=50
+RESULT mem zonky-tuned | dbs=1 | heap_mb=7 jvm_rss_mb=94 engine_external_mb=59
+RESULT mem zonky-tuned | dbs=10 | heap_mb=7 jvm_rss_mb=95 engine_external_mb=147
+RESULT mem zonky-tuned | dbs=50 | heap_mb=9 jvm_rss_mb=64 engine_external_mb=433
+RESULT conc zonky-tuned | threads=1 | ops_per_s=8384 errors=0
+RESULT conc zonky-tuned | threads=4 | ops_per_s=16290 errors=0
+RESULT conc zonky-tuned | threads=16 | ops_per_s=19924 errors=0
+RESULT lock zonky-tuned | second FOR UPDATE on the same row returned after 712 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock zonky-tuned | session A: ok in 1003 ms | session B: error 40P01 after 1007 ms: ERROR: deadlock detected
+FORK zonky-tuned rep=0 parallel=4 group_wall_ms=1530 per_fork_ms=[1238, 1238, 1247, 1247] all_ok=True
+FORK zonky-tuned rep=1 parallel=4 group_wall_ms=1597 per_fork_ms=[1304, 1304, 1305, 1296] all_ok=True
+FORK zonky-tuned rep=2 parallel=4 group_wall_ms=1596 per_fork_ms=[1305, 1310, 1310, 1309] all_ok=True
+FORK zonky-tuned rep=3 parallel=4 group_wall_ms=1513 per_fork_ms=[1235, 1222, 1190, 1235] all_ok=True
+FORK zonky-tuned rep=4 parallel=4 group_wall_ms=1698 per_fork_ms=[1394, 1383, 1386, 1390] all_ok=True
+FORK-SUMMARY zonky-tuned parallel=4 n=5 group wall median=1596ms max=1698ms
+
+## testcontainers-default
+RESULT mem testcontainers-default | dbs=0 | heap_mb=13 jvm_rss_mb=131 engine_external_mb=36
+RESULT mem testcontainers-default | dbs=1 | heap_mb=13 jvm_rss_mb=132 engine_external_mb=48
+RESULT mem testcontainers-default | dbs=10 | heap_mb=13 jvm_rss_mb=114 engine_external_mb=143
+RESULT mem testcontainers-default | dbs=50 | heap_mb=15 jvm_rss_mb=105 engine_external_mb=288
+RESULT conc testcontainers-default | threads=1 | ops_per_s=5585 errors=0
+RESULT conc testcontainers-default | threads=4 | ops_per_s=11102 errors=0
+RESULT conc testcontainers-default | threads=16 | ops_per_s=18364 errors=0
+RESULT lock testcontainers-default | second FOR UPDATE on the same row returned after 705 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock testcontainers-default | session A: error 40P01 after 1009 ms: ERROR: deadlock detected | session B: ok in 1006 ms
+FORK testcontainers-default rep=0 parallel=4 group_wall_ms=3478 per_fork_ms=[2543, 2533, 2554, 2584] all_ok=True
+FORK testcontainers-default rep=1 parallel=4 group_wall_ms=3145 per_fork_ms=[2561, 2556, 2556, 2554] all_ok=True
+FORK testcontainers-default rep=2 parallel=4 group_wall_ms=2884 per_fork_ms=[2393, 2429, 2397, 2433] all_ok=True
+FORK testcontainers-default rep=3 parallel=4 group_wall_ms=3160 per_fork_ms=[2550, 2648, 2702, 2521] all_ok=True
+FORK testcontainers-default rep=4 parallel=4 group_wall_ms=4492 per_fork_ms=[3923, 3888, 3856, 3913] all_ok=True
+FORK-SUMMARY testcontainers-default parallel=4 n=5 group wall median=3160ms max=4492ms
+
+## testcontainers-tuned
+RESULT mem testcontainers-tuned | dbs=0 | heap_mb=13 jvm_rss_mb=145 engine_external_mb=75
+RESULT mem testcontainers-tuned | dbs=1 | heap_mb=13 jvm_rss_mb=137 engine_external_mb=89
+RESULT mem testcontainers-tuned | dbs=10 | heap_mb=13 jvm_rss_mb=112 engine_external_mb=251
+RESULT mem testcontainers-tuned | dbs=50 | heap_mb=15 jvm_rss_mb=139 engine_external_mb=853
+RESULT conc testcontainers-tuned | threads=1 | ops_per_s=4980 errors=0
+RESULT conc testcontainers-tuned | threads=4 | ops_per_s=6485 errors=0
+RESULT conc testcontainers-tuned | threads=16 | ops_per_s=10934 errors=0
+RESULT lock testcontainers-tuned | second FOR UPDATE on the same row returned after 712 ms (first holder committed at 700 ms; blocking expected)
+RESULT deadlock testcontainers-tuned | session A: error 40P01 after 1014 ms: ERROR: deadlock detected | session B: ok in 1009 ms
+FORK testcontainers-tuned rep=0 parallel=4 group_wall_ms=4035 per_fork_ms=[3452, 3685, 3518, 3607] all_ok=True
+FORK testcontainers-tuned rep=1 parallel=4 group_wall_ms=3741 per_fork_ms=[3221, 3132, 3312, 3219] all_ok=True
+FORK testcontainers-tuned rep=2 parallel=4 group_wall_ms=4198 per_fork_ms=[3617, 3696, 3620, 3589] all_ok=True
+FORK testcontainers-tuned rep=3 parallel=4 group_wall_ms=4760 per_fork_ms=[4067, 4085, 4145, 4078] all_ok=True
+FORK testcontainers-tuned rep=4 parallel=4 group_wall_ms=4153 per_fork_ms=[3501, 3657, 3630, 3404] all_ok=True
+FORK-SUMMARY testcontainers-tuned parallel=4 n=5 group wall median=4153ms max=4760ms
+
+## pglite4j
+RESULT mem pglite4j | dbs=1 (single instance, schema applied) | heap_mb=405 jvm_rss_mb=767 engine_external_mb=n/a
+RESULT conc pglite4j | threads=1 | ops_per_s=220 errors=0
+RESULT conc pglite4j | threads=4 | n/a (one connection per instance)
+RESULT conc pglite4j | threads=16 | n/a (one connection per instance)
+RESULT lock pglite4j | n/a (one connection per instance)
+RESULT deadlock pglite4j | n/a (one connection per instance)
+FORK pglite4j rep=0 parallel=4 group_wall_ms=5410 per_fork_ms=[5257, 5308, 5168, 5132] all_ok=True
+FORK pglite4j rep=1 parallel=4 group_wall_ms=4736 per_fork_ms=[4618, 4473, 4626, 4616] all_ok=True
+FORK pglite4j rep=2 parallel=4 group_wall_ms=4540 per_fork_ms=[4444, 4377, 4315, 4181] all_ok=True
+FORK pglite4j rep=3 parallel=4 group_wall_ms=3308 per_fork_ms=[3152, 3176, 3185, 3203] all_ok=True
+FORK pglite4j rep=4 parallel=4 group_wall_ms=3257 per_fork_ms=[3154, 3143, 2993, 3115] all_ok=True
+FORK-SUMMARY pglite4j parallel=4 n=5 group wall median=4540ms max=5410ms
+
+load average after: 20:08  up 17 days,  2:17, 6 users, load averages: 26.19 15.90 11.19
+docker containers running after: 2

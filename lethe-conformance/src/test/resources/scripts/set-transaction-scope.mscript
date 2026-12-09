@@ -1,0 +1,15 @@
+a: set application_name = 'base'
+a: begin
+a: set application_name = 'kept'
+a: set local application_name = 'local'
+a: show application_name
+a: commit
+a: show application_name
+a: begin
+a: set application_name = 'gone'
+a: rollback
+a: show application_name
+a: begin
+a: set local application_name = 'tmp'
+a: commit
+a: show application_name

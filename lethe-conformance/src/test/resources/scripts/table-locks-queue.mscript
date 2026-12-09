@@ -1,0 +1,10 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 1)
+a: begin
+a: select * from t
+b: begin
+b: lock table t in access exclusive mode
+c: select * from t
+a: commit
+b: commit
+c: select count(*) from t

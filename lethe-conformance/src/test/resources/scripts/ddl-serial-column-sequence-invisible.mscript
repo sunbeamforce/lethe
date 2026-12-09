@@ -1,0 +1,6 @@
+setup: create table t (id int)
+b: begin
+b: alter table t add column n serial
+a: select nextval('t_n_seq')
+b: commit
+a: select nextval('t_n_seq')

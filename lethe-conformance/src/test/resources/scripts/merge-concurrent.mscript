@@ -1,0 +1,22 @@
+setup: create table t (id int primary key, v int)
+setup: insert into t values (1, 10), (2, 20)
+a: begin
+a: update t set v = 11 where id = 1
+b: merge into t using (values (1, 100), (3, 300)) as s(id, v) on t.id = s.id when matched then update set v = t.v + s.v when not matched then insert values (s.id, s.v)
+a: commit
+b: select * from t order by id
+a: begin
+a: delete from t where id = 1
+b: merge into t using (values (1, 5)) as s(id, v) on t.id = s.id when matched then update set v = s.v when not matched then insert values (s.id, s.v)
+a: commit
+b: select * from t order by id
+a: begin
+a: insert into t values (4, 40)
+b: merge into t using (values (4, 5)) as s(id, v) on t.id = s.id when not matched then insert values (s.id, s.v)
+a: rollback
+b: select * from t order by id
+a: begin
+a: merge into t using (values (2, 1)) as s(id, v) on t.id = s.id when matched then update set v = s.v
+b: merge into t using (values (2, 7)) as s(id, v) on t.id = s.id when matched and t.v = 1 then delete when matched then update set v = 0
+a: commit
+b: select * from t order by id

@@ -1,0 +1,4 @@
+a: select pg_notify(repeat('c', 63), 'ok')
+a: select pg_notify(repeat('c', 64), 'too long')
+a: select pg_listening_channels()
+a: listen cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
