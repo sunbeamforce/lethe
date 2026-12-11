@@ -44,7 +44,7 @@ insert into rn4 values (1, 5);
 select z, b from rn4;
 select '"C"'::regcollation, '"default"'::regcollation, 'pg_catalog."C"'::regcollation, '"POSIX"'::regcollation, 'ucs_basic'::regcollation, 'pg_catalog.ucs_basic'::regcollation;
 select '"C"'::regcollation::oid::int, '"default"'::regcollation::oid::int, '"POSIX"'::regcollation::oid::int, 'ucs_basic'::regcollation::oid::int;
-select 'simple'::regdictionary, 'pg_catalog.simple'::regdictionary, 'english_stem'::regdictionary, 'simple'::regdictionary::oid::int, 'english_stem'::regdictionary::oid::int, 'german_stem'::regdictionary::oid::int;
+select 'simple'::regdictionary, 'pg_catalog.simple'::regdictionary, 'english_stem'::regdictionary, 'simple'::regdictionary::oid::int;  -- only the OID of 'simple' is stable across builds: the snowball dictionaries get theirs at initdb, which varies
 select 'nosuch'::regdictionary;
 select '"nosuch"'::regcollation;
 select 'C'::regcollation;

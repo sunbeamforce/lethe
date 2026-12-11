@@ -24,14 +24,14 @@ for t in "${targets[@]}"; do
   case "$t" in
     macos)
       src; arch="$(uname -m)"; plat="darwin-aarch64"; [ "$arch" = "x86_64" ] && plat="darwin-x86-64"
-      ( cd "$SRC" && make -j8 libpg_query.a >/dev/null 2>&1 && cc -dynamiclib -o libpg_query.dylib -Wl,-all_load libpg_query.a )
+      ( cd "$SRC" && { make -j8 libpg_query.a > build.log 2>&1 || { echo "make failed; last lines of build.log:"; tail -40 build.log; exit 1; }; } && cc -dynamiclib -o libpg_query.dylib -Wl,-all_load libpg_query.a )
       mkdir -p "$OUT/$plat" && cp "$SRC/libpg_query.dylib" "$OUT/$plat/libpg_query.dylib"; echo "built $OUT/$plat/libpg_query.dylib" ;;
     linux-aarch64|linux-x86-64)
       src; dplat="linux/arm64"; [ "$t" = "linux-x86-64" ] && dplat="linux/amd64"
       docker run --rm --platform "$dplat" -v "$SRC:/src" -w /tmp "$BUILD_IMAGE" bash -c '
         set -e; apt-get update -qq >/dev/null && apt-get install -y -qq build-essential git >/dev/null
         rm -rf /tmp/b && cp -r /src /tmp/b && cd /tmp/b && make clean >/dev/null 2>&1 || true
-        make -j4 libpg_query.a >/dev/null 2>&1
+        make -j4 libpg_query.a > build.log 2>&1 || { echo "make failed; last lines of build.log:"; tail -40 build.log; exit 1; }
         printf "{ global: pg_query_*; local: *; };\n" > exports.map
         gcc -shared -o libpg_query.so -Wl,--version-script=exports.map -Wl,-Bsymbolic -Wl,--whole-archive libpg_query.a -Wl,--no-whole-archive
         cp libpg_query.so /src/libpg_query.'"$t"'.so'

@@ -11,12 +11,18 @@
 # about 60 macOS-equivalent minutes. Public repositories are free.
 name: ci
 on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Which jobs to run (a full run costs about 400 billed minutes on a private repository)'
+        type: choice
+        default: all
+        options: [all, linux, differential, native, macos-windows, checks]
   push:
     branches: [main]
   pull_request:
   schedule:
     - cron: '17 3 * * *'
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -26,7 +32,7 @@ concurrency:
 jobs:
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'linux')
     strategy:
       fail-fast: false
       matrix:
@@ -42,13 +48,14 @@ jobs:
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '${{ matrix.java }}' }
       # Maven and the compiler run on JDK 21 (release 17); the tests run on the matrix JDK through surefire's jvm property
-      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
+      # lethe-testkit is a project-internal Java 21 module (never published): on the JDK 17 row only the published modules are tested
+      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl "!lethe-bench,!lethe-capture,!lethe-conformance${{ matrix.java == '17' && ',!lethe-testkit' || '' }}"
         env:
           JAVA_HOME: ${{ steps.build-jdk.outputs.path }}
 
   # Newest JDK, nightly only (the JDK does not exist on every runner image the day it is released).
   jdk-next:
-    if: (github.event_name == 'schedule' && !github.event.repository.private) || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'linux'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +71,7 @@ jobs:
 
   # The differential tests: the same suites as the local regression, against a real PostgreSQL started from the zonky binaries (Linux x64 only).
   differential:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'differential')
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +92,7 @@ jobs:
 
   # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
   differential-newest-minor:
-    if: (github.event_name == 'schedule' && !github.event.repository.private) || github.event_name == 'workflow_dispatch'
+    if: vars.PG16_LATEST != '' && vars.PG17_LATEST != '' && ((github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && inputs.only == 'differential'))
     strategy:
       fail-fast: false
       matrix:
@@ -104,7 +111,7 @@ jobs:
 
   # macOS arm64 and Windows: smoke rows. The WebAssembly parser is claimed to work on every JDK 17+ platform; these rows keep that claim honest.
   smoke:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'macos-windows')
     strategy:
       fail-fast: false
       matrix:
@@ -119,7 +126,7 @@ jobs:
 
   # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
   native:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'native')
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +153,7 @@ jobs:
 
   # Checks that do not depend on the platform: licence headers, licence report, the reproducible WebAssembly modules, the staged bundle and the consumer projects.
   release-checks:
-    if: github.event_name != 'schedule' || !github.event.repository.private
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'checks')
     needs: [native]
     runs-on: ubuntu-24.04
     steps:

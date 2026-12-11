@@ -14,3 +14,4 @@ lethe-bench/spikes/parser/target/
 lethe-parser-native/native-libs/
 lethe-parser-native/native-build/
 .flattened-pom.xml
+dependency-reduced-pom.xml

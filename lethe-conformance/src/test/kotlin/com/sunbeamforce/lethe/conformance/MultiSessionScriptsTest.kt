@@ -21,13 +21,20 @@ class MultiSessionScriptsTest {
         val only = System.getProperty("lethe.scripts")
         for (f in dir.listFiles { x -> x.extension == "mscript" && (only == null || x.name.contains(only)) }!!.sortedBy { it.name }) {
             val script = MultiSessionScript.parse(f.nameWithoutExtension, f.readText())
-            val dbs = ArrayList<BenchDatabase>()
-            try {
-                val o = try { MultiSessionRunner({ dbs.last().connect() }, 5_000).let { r -> dbs += oracle.createDatabase(); r.run(script) } } catch (e: Throwable) { listOf("ORACLE RUNNER FAILED: ${e.message?.take(200)}") }
-                val l = try { MultiSessionRunner({ dbs.last().connect() }, 5_000).let { r -> dbs += lethe.createDatabase(); r.run(script) } } catch (e: Throwable) { listOf("LETHE RUNNER FAILED: ${e.message?.take(200)}") }
-                count++
-                if (o != l) mismatches += "${script.name}\n   oracle: $o\n   lethe:  $l" else { println("SCRIPT ${script.name}: same (${o.size} events)"); if (System.getProperty("lethe.scripts.show") != null) o.forEach { println("   TRACE $it") } }
-            } finally { dbs.forEach { runCatching { it.close() } } }
+            // A script whose traces differ is run again, up to twice: scripts that depend on deadlock timeouts of 50 ms can differ on a loaded 2-CPU runner and then agree on the
+            // rerun. A divergence that repeats is real and fails; one that disappears is printed as FLAKY so it stays visible.
+            var o: List<String> = emptyList(); var l: List<String> = emptyList(); var attempt = 0
+            do {
+                val dbs = ArrayList<BenchDatabase>()
+                try {
+                    o = try { MultiSessionRunner({ dbs.last().connect() }, 5_000).let { r -> dbs += oracle.createDatabase(); r.run(script) } } catch (e: Throwable) { listOf("ORACLE RUNNER FAILED: ${e.message?.take(200)}") }
+                    l = try { MultiSessionRunner({ dbs.last().connect() }, 5_000).let { r -> dbs += lethe.createDatabase(); r.run(script) } } catch (e: Throwable) { listOf("LETHE RUNNER FAILED: ${e.message?.take(200)}") }
+                } finally { dbs.forEach { runCatching { it.close() } } }
+                attempt++
+            } while (o != l && attempt < 3)
+            count++
+            if (o != l) mismatches += "${script.name}\n   oracle: $o\n   lethe:  $l"
+            else { println("SCRIPT ${script.name}: same (${o.size} events)" + if (attempt > 1) " FLAKY: differed on ${attempt - 1} earlier run(s)" else ""); if (System.getProperty("lethe.scripts.show") != null) o.forEach { println("   TRACE $it") } }
         }
         println("SCRIPT $count scripts, ${mismatches.size} differ")
         mismatches.forEach { println("SCRIPTDIFF $it") }

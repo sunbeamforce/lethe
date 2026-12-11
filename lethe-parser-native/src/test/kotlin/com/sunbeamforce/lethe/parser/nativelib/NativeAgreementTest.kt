@@ -25,11 +25,12 @@ class NativeAgreementTest {
         return NativeParser()
     }
 
+    // `line` is the line inside PostgreSQL's own C source (scan.l, pl_gram.y) where the error was raised: it differs between builds of the same libpg_query and nothing uses it, so it is not compared
     private fun same(a: ParserResult, b: ParserResult, what: String) {
         assertEquals(b.json, a.json, "tree for $what")
         val x = a.error; val y = b.error
         assertEquals(y == null, x == null, "error presence for $what")
-        if (x != null && y != null) assertEquals(listOf(y.message, y.cursorPosition, y.line, y.context, y.function, y.file), listOf(x.message, x.cursorPosition, x.line, x.context, x.function, x.file), "error for $what")
+        if (x != null && y != null) assertEquals(listOf(y.message, y.cursorPosition, y.context, y.function, y.file), listOf(x.message, x.cursorPosition, x.context, x.function, x.file), "error for $what")
     }
 
     private val statements = listOf(
