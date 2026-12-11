@@ -3,6 +3,8 @@
 #
 # Not executed until a remote exists (none yet; approval needed). Reviewed with the code.
 #
+# The nightly schedule runs only when the repository is public (every job is guarded): on a private repository it would burn the monthly minutes.
+#
 # Cost (private repositories count minutes; macOS counts about 10x and Windows about 2x): per pull request the expensive rows are the Linux x64 differential
 # job (two PostgreSQL majors, about 25 minutes each) and four native build jobs (about 6 minutes each); macOS arm64 and Windows run only a short smoke
 # test (about 8 minutes). The newest-PostgreSQL-minor run and the JDK 26 row are nightly only. Estimate per pull request: about 90 Linux minutes plus
@@ -24,6 +26,7 @@ concurrency:
 jobs:
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +48,7 @@ jobs:
 
   # Newest JDK, nightly only (the JDK does not exist on every runner image the day it is released).
   jdk-next:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !github.event.repository.private) || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +64,7 @@ jobs:
 
   # The differential tests: the same suites as the local regression, against a real PostgreSQL started from the zonky binaries (Linux x64 only).
   differential:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:
@@ -81,7 +85,7 @@ jobs:
 
   # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
   differential-newest-minor:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !github.event.repository.private) || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +104,7 @@ jobs:
 
   # macOS arm64 and Windows: smoke rows. The WebAssembly parser is claimed to work on every JDK 17+ platform; these rows keep that claim honest.
   smoke:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +119,7 @@ jobs:
 
   # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
   native:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:
@@ -140,6 +146,7 @@ jobs:
 
   # Checks that do not depend on the platform: licence headers, licence report, the reproducible WebAssembly modules, the staged bundle and the consumer projects.
   release-checks:
+    if: github.event_name != 'schedule' || !github.event.repository.private
     needs: [native]
     runs-on: ubuntu-24.04
     steps:
