@@ -18,6 +18,7 @@ on:
         type: choice
         default: all
         options: [all, linux, differential, native, native-macos, macos-windows, checks]
+        # 'native' also runs release-checks (it needs the native libraries of the same run); 'checks' alone is skipped for that reason
   push:
     branches: [main]
   pull_request:
@@ -149,7 +150,7 @@ jobs:
 
   # Checks that do not depend on the platform: licence headers, licence report, the reproducible WebAssembly modules, the staged bundle and the consumer projects.
   release-checks:
-    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'checks')
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'checks' || inputs.only == 'native')
     needs: [native]
     runs-on: ubuntu-24.04
     steps:
