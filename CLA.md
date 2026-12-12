@@ -20,7 +20,7 @@ You keep the copyright in Your Contributions and may use them for any other purp
 Except where You have promised otherwise above, Contributions are provided "as is", without warranty. Sunbeamforce is not obliged to use or keep any Contribution.
 
 ## 6. Law
-This agreement is governed by the law named by Sunbeamforce Limited at the time You sign (to be fixed by the owner's lawyer; the draft leaves it open on purpose).
+[Governing law and courts or arbitration: to be fixed by the company's counsel before this agreement is first used. Until then no contributions from others are accepted.]
 
 ---
 
