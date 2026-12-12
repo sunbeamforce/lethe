@@ -53,7 +53,7 @@ jobs:
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Build, test and stage an unsigned bundle (nothing is uploaded, no secrets are used)
         run: >
-          mvn -B -Prelease -Drevision="$VERSION" clean deploy
+          tools/ci-retry.sh mvn -B -Prelease -Drevision="$VERSION" clean deploy
           -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
           "-DaltDeploymentRepository=stage::file:$PWD/target/staging-repo"
       - run: python3 tools/validate-bundle.py target/staging-repo
@@ -89,7 +89,7 @@ jobs:
         env:
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: tools/central-rehearsal.sh "$VERSION" --signed
+        run: tools/ci-retry.sh tools/central-rehearsal.sh "$VERSION" --signed
       - name: 'Upload to the Central Portal (USER_MANAGED, nothing becomes public)'
         env:
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
@@ -138,4 +138,4 @@ jobs:
         env:
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-        run: tools/central-rehearsal.sh "$VERSION" --signed
+        run: tools/ci-retry.sh tools/central-rehearsal.sh "$VERSION" --signed

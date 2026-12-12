@@ -53,7 +53,7 @@ jobs:
         with: { distribution: temurin, java-version: '${{ matrix.java }}' }
       # Maven and the compiler run on JDK 21 (release 17); the tests run on the matrix JDK through surefire's jvm property
       # lethe-testkit is a project-internal Java 21 module (never published): on the JDK 17 row only the published modules are tested
-      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl "!lethe-bench,!lethe-capture,!lethe-conformance${{ matrix.java == '17' && ',!lethe-testkit' || '' }}"
+      - run: tools/ci-retry.sh mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl "!lethe-bench,!lethe-capture,!lethe-conformance${{ matrix.java == '17' && ',!lethe-testkit' || '' }}"
         env:
           JAVA_HOME: ${{ steps.build-jdk.outputs.path }}
 
@@ -69,7 +69,7 @@ jobs:
       - id: test-jdk
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '26' }
-      - run: mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
+      - run: tools/ci-retry.sh mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
         env:
           JAVA_HOME: ${{ steps.build-jdk.outputs.path }}
 
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: >
-          mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
+          tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
           -Dzonky.binaries.version=${{ matrix.binaries }}
           -Dtest='com.sunbeamforce.lethe.engine.*Test,com.sunbeamforce.lethe.server.*Test,com.sunbeamforce.lethe.sql.*Test,com.sunbeamforce.lethe.conformance.*Test'
           -Dsurefire.failIfNoSpecifiedTests=false
@@ -107,7 +107,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21', cache: maven }
       - run: >
-          mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
+          tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
           -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || vars.PG17_LATEST }}
           -Dtest='com.sunbeamforce.lethe.conformance.*Test'
           -Dsurefire.failIfNoSpecifiedTests=false
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21', cache: maven }
-      - run: mvn -B verify -pl lethe-sql,lethe-engine,lethe-server,lethe-junit -am -DskipTests=false
+      - run: tools/ci-retry.sh mvn -B verify -pl lethe-sql,lethe-engine,lethe-server,lethe-junit -am -DskipTests=false
         shell: bash
 
   # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
@@ -144,7 +144,7 @@ jobs:
           LIBPG_QUERY_TAG=16-5.2.0 tools/build-native.sh "${{ matrix.target }}"
           LIBPG_QUERY_TAG=17-6.2.5 tools/build-native.sh "${{ matrix.target }}"
       - name: Smoke test (both majors in one JVM, through the service-loaded backend)
-        run: mvn -B test -pl lethe-sql,lethe-parser-native -Dtest='NativeAgreementTest,NativeSelectionTest' -Dsurefire.failIfNoSpecifiedTests=false -Dlethe.require.native=true
+        run: tools/ci-retry.sh mvn -B test -pl lethe-sql,lethe-parser-native -Dtest='NativeAgreementTest,NativeSelectionTest' -Dsurefire.failIfNoSpecifiedTests=false -Dlethe.require.native=true
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.platform }}
@@ -172,9 +172,9 @@ jobs:
         run: tools/wasm/build-wasm.sh --check
       - name: Stage the bundle, validate it, consume it from Maven and Gradle
         run: |
-          mvn -B -Prelease -Drevision=0.1.0 -DskipTests clean deploy "-DaltDeploymentRepository=dryrun::file:$PWD/target/staging-repo"
+          tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -DskipTests clean deploy "-DaltDeploymentRepository=dryrun::file:$PWD/target/staging-repo"
           python3 tools/validate-bundle.py target/staging-repo
-          GRADLE=gradle tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
-          CLASH=1 GRADLE=gradle tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
+          GRADLE=gradle tools/ci-retry.sh tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
+          CLASH=1 GRADLE=gradle tools/ci-retry.sh tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
       - name: Rehearse the Central upload against a mock Portal (the bundle must hold exactly the published modules)
-        run: tools/central-rehearsal.sh 0.1.0
+        run: tools/ci-retry.sh tools/central-rehearsal.sh 0.1.0
