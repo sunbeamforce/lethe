@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/sunbeamforce/lethe/security/advisories/new
+    about: Do not open a public issue for vulnerabilities; this form is visible only to the maintainers.

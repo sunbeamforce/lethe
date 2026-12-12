@@ -56,12 +56,12 @@ Behaviour is derived from the PostgreSQL documentation and checked statement by 
 
 ## Getting help
 
-* **Questions and bugs:** [open an issue](https://github.com/sunbeamforce/lethe/issues) (there are templates for "different from PostgreSQL" reports and other bugs). A minimal SQL statement and the PostgreSQL version you compare with make a difference report easy to act on.
-* **Security problems:** report privately, see [SECURITY.md](SECURITY.md).
+* **Questions and bugs:** [issues](https://github.com/sunbeamforce/lethe/issues) are where bug reports and "different from PostgreSQL" reports belong (templates are provided). **While the project is new, creating issues and pull requests is temporarily limited to the maintainers** (a GitHub setting, until the contributor agreement has been reviewed); the limit will be lifted as soon as that is done, and this page will say so.
+* **Security problems:** report privately, see [SECURITY.md](SECURITY.md); that route is open to everyone.
 
 ## Contributing
 
-Contributions are welcome in principle; see [CONTRIBUTING.md](CONTRIBUTING.md) for the rules (behaviour from the PostgreSQL documentation and differential tests, never from server source; a differential case with every change). Until the contributor agreement has been reviewed, outside pull requests are not accepted yet; issues and bug reports are.
+Contributions are welcome in principle; see [CONTRIBUTING.md](CONTRIBUTING.md) for the rules (behaviour from the PostgreSQL documentation and differential tests, never from server source; a differential case with every change). Outside pull requests are not accepted until the contributor agreement has been reviewed.
 
 ## Project documents
 

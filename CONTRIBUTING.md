@@ -1,5 +1,7 @@
 # Contributing to Lethe
 
+> **Status:** the project is new and outside contributions are not accepted yet: the contributor agreement (`CLA.md`) is still a draft awaiting legal review, and creating issues and pull requests is temporarily limited to the maintainers. These rules are what contributors will be asked to follow when that opens.
+
 Thank you for helping. Lethe is a PostgreSQL-compatible in-memory database for application tests; its value is that it behaves like PostgreSQL where tests can tell the difference, and says so loudly where it does not.
 
 ## Before you start
