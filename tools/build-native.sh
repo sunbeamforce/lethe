@@ -7,7 +7,8 @@
 # The PostgreSQL major version is the part of the tag before the first dash; libraries go to lethe-parser-native/native-libs/pg<major>/<platform>/.
 # Linux: a version script exports only pg_query_*, so two majors can be loaded in one JVM (ELF symbol interposition would otherwise bind the second
 # library's internal calls to the first one's).
-# macOS: newer SDKs (15.4 and later) declare strchrnul in libc, which clashes with libpg_query's own static copy; -Dstrchrnul=pg_query_strchrnul renames both and works on every SDK.
+# macOS: newer SDKs (15.4 and later) declare strchrnul in libc, which clashes with libpg_query's own static copy in src_port_snprintf.c. A -D rename would also rename the SDK's
+# declaration, so the build renames the name inside that one file instead (the rename is applied to a fresh copy each time, so it never doubles).
 # macOS builds natively (arm64 or x86-64 host). Linux builds run inside a Debian container through Docker: the arm64 one
 # natively on Apple Silicon, the x86-64 one under emulation (slow). Linux libraries are glibc builds; a musl (Alpine) build is a later task (M8).
 set -euo pipefail
@@ -24,8 +25,9 @@ targets=("$@"); [ ${#targets[@]} -eq 0 ] && targets=(macos)
 for t in "${targets[@]}"; do
   case "$t" in
     macos)
-      src; arch="$(uname -m)"; plat="darwin-aarch64"; [ "$arch" = "x86_64" ] && plat="darwin-x86-64"
-      ( cd "$SRC" && { make -j8 libpg_query.a CFLAGS_OPT_LEVEL="-O3 -Dstrchrnul=pg_query_strchrnul" > build.log 2>&1 || { echo "make failed; last lines of build.log:"; tail -40 build.log; exit 1; }; } && cc -dynamiclib -o libpg_query.dylib -Wl,-all_load libpg_query.a )
+      src; git -C "$SRC" checkout -q -- src/postgres/src_port_snprintf.c && sed -i '' 's/strchrnul/pg_query_strchrnul/g' "$SRC/src/postgres/src_port_snprintf.c"
+      arch="$(uname -m)"; plat="darwin-aarch64"; [ "$arch" = "x86_64" ] && plat="darwin-x86-64"
+      ( cd "$SRC" && { make -j8 libpg_query.a > build.log 2>&1 || { echo "make failed; last lines of build.log:"; tail -40 build.log; exit 1; }; } && cc -dynamiclib -o libpg_query.dylib -Wl,-all_load libpg_query.a )
       mkdir -p "$OUT/$plat" && cp "$SRC/libpg_query.dylib" "$OUT/$plat/libpg_query.dylib"; echo "built $OUT/$plat/libpg_query.dylib" ;;
     linux-aarch64|linux-x86-64)
       src; dplat="linux/arm64"; [ "$t" = "linux-x86-64" ] && dplat="linux/amd64"

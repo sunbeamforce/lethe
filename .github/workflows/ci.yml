@@ -17,7 +17,7 @@ on:
         description: 'Which jobs to run (a full run costs about 400 billed minutes on a private repository)'
         type: choice
         default: all
-        options: [all, linux, differential, native, macos-windows, checks]
+        options: [all, linux, differential, native, native-macos, macos-windows, checks]
   push:
     branches: [main]
   pull_request:
@@ -126,15 +126,11 @@ jobs:
 
   # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
   native:
-    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'native')
+    if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'native' || inputs.only == 'native-macos')
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-15, target: macos, platform: darwin-aarch64 }
-          - { os: macos-15-intel, target: macos, platform: darwin-x86-64 }
-          - { os: ubuntu-24.04, target: linux-x86-64, platform: linux-x86-64 }
-          - { os: ubuntu-24.04-arm, target: linux-aarch64, platform: linux-aarch64 }
+        include: ${{ fromJSON(inputs.only == 'native-macos' && '[{"os":"macos-15","target":"macos","platform":"darwin-aarch64"},{"os":"macos-15-intel","target":"macos","platform":"darwin-x86-64"}]' || '[{"os":"macos-15","target":"macos","platform":"darwin-aarch64"},{"os":"macos-15-intel","target":"macos","platform":"darwin-x86-64"},{"os":"ubuntu-24.04","target":"linux-x86-64","platform":"linux-x86-64"},{"os":"ubuntu-24.04-arm","target":"linux-aarch64","platform":"linux-aarch64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
