@@ -6,7 +6,8 @@
 # tags v* may deploy to it) and, after approval: (1) rehearses the signed upload against a mock Portal on localhost and validates the signed bundle, (2) uploads the bundle
 # to the Central Portal with publishing type USER_MANAGED (nothing becomes public), (3) compares the jars it uploaded with the staged ones. A person then inspects the
 # deployment in the Portal and presses Publish (irreversible). Secrets live only in the environment `central-release`: MAVEN_GPG_KEY (armored secret key, TSK),
-# MAVEN_GPG_PASSPHRASE, CENTRAL_USERNAME, CENTRAL_PASSWORD (the Portal user token). Release candidates (-rcN) are never uploaded.
+# MAVEN_GPG_PASSPHRASE, CENTRAL_USERNAME, CENTRAL_PASSWORD (the Portal user token). Release candidates (-rcN) are never uploaded; for them the `rehearse` job (same
+# environment approval) proves the real signing key and the signed bundle against a mock Portal, so that the first use of the key is not on the final tag.
 name: release
 on:
   push:
@@ -114,3 +115,24 @@ jobs:
             echo "A jar differs from the staged one. Drop the deployment in the Portal and investigate." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+  # Release candidates only: the signed bundle with the real key, validated against a mock Portal on localhost. Nothing is uploaded anywhere.
+  rehearse:
+    needs: [native, stage]
+    if: ${{ contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    environment: central-release
+    concurrency: central-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - uses: actions/download-artifact@v4
+        with: { pattern: native-*, path: lethe-parser-native/native-libs, merge-multiple: true }
+      - name: Version from the tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: 'Rehearsal: the signed bundle against a mock Portal on localhost (nothing leaves the runner)'
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: tools/central-rehearsal.sh "$VERSION" --signed
