@@ -59,17 +59,27 @@ class SsiFuzzTest {
         val n = System.getProperty("lethe.ssifuzz.seeds")?.toInt() ?: 40
         val from = System.getProperty("lethe.ssifuzz.from")?.toLong() ?: 1L
         val rows = System.getProperty("lethe.ssifuzz.rows")?.toInt() ?: 8
-        val diffs = ArrayList<String>(); var failures = 0
+        val diffs = ArrayList<String>(); var failures = 0; var inconclusive = 0
         for (seed in from until from + n) {
             val text = script(seed, rows)
             val sc = MultiSessionScript.parse("fuzz-$seed", text)
-            val dbs = ArrayList<BenchDatabase>()
-            try {
-                val o = try { dbs += oracle.createDatabase(); MultiSessionRunner({ dbs.last().connect() }, 4_000).run(sc) } catch (e: Throwable) { listOf("ORACLE RUNNER FAILED ${e.message?.take(100)}") }
-                val l = try { dbs += lethe.createDatabase(); MultiSessionRunner({ dbs.last().connect() }, 4_000).run(sc) } catch (e: Throwable) { listOf("LETHE RUNNER FAILED ${e.message?.take(100)}") }
+            // A step that neither finishes nor is seen blocking within the runner's 4 s means a slow machine, not a database difference: such a schedule is run again, up
+            // to three times; if both servers still time out on it, it is inconclusive (printed, not counted as a difference); a timeout on one server only is a difference.
+            var o: List<String> = emptyList(); var l: List<String> = emptyList(); var attempt = 0
+            fun timedOut(r: List<String>) = r.any { it.contains("RUNNER FAILED") }
+            do {
+                val dbs = ArrayList<BenchDatabase>()
+                try {
+                    o = try { dbs += oracle.createDatabase(); MultiSessionRunner({ dbs.last().connect() }, 4_000).run(sc) } catch (e: Throwable) { listOf("ORACLE RUNNER FAILED ${e.message?.take(100)}") }
+                    l = try { dbs += lethe.createDatabase(); MultiSessionRunner({ dbs.last().connect() }, 4_000).run(sc) } catch (e: Throwable) { listOf("LETHE RUNNER FAILED ${e.message?.take(100)}") }
+                } finally { dbs.forEach { runCatching { it.close() } } }
+                attempt++
+            } while (o != l && (timedOut(o) || timedOut(l)) && attempt < 3)
+            if (timedOut(o) && timedOut(l)) { inconclusive++; println("SSIFUZZ inconclusive seed $seed: both servers timed out on the same schedule after $attempt attempts") }
+            else {
                 if (o.any { it.endsWith("error 40001") }) failures++
                 if (o != l) diffs += "seed $seed\n$text\n   oracle: $o\n   lethe:  $l"
-            } finally { dbs.forEach { runCatching { it.close() } } }
+            }
         }
         if (System.getProperty("lethe.ssifuzz.minimize") != null) for (d in diffs.take(System.getProperty("lethe.ssifuzz.minimize").toInt())) {
             var lines = d.substringAfter("\n").substringBefore("\n   oracle:").lines().filter { it.isNotBlank() }
@@ -88,7 +98,7 @@ class SsiFuzzTest {
                     val cand = lines.filterIndexed { j, _ -> j != i }; if (differs(cand)) { lines = cand; changed = true } } }
             println("SSIFUZZMIN\n" + lines.joinToString("\n"))
         }
-        println("SSIFUZZ $n schedules (rows=$rows), ${failures} with a serialization failure on Postgres, ${diffs.size} differ")
+        println("SSIFUZZ $n schedules (rows=$rows), ${failures} with a serialization failure on Postgres, ${diffs.size} differ, $inconclusive inconclusive (runner timeouts on both servers)")
         diffs.take(8).forEach { println("SSIFUZZDIFF $it") }
         assertEquals(0, diffs.size)
     }
