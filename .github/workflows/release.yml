@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Sunbeamforce Limited
 #
-# Not executed until a remote exists and the owner approves P5. Pushing a tag vX.Y.Z builds the native libraries, builds and signs the artifacts and stages the bundle
-# as a workflow artifact. There is deliberately NO publish step: uploading to the Central Portal (`-Pcentral`, USER_MANAGED, then a person presses Publish) is added
-# in P5 with its own approval. Secrets (repository secrets, never in files): MAVEN_GPG_KEY (armored private key), MAVEN_GPG_PASSPHRASE.
+# Pushing a tag vX.Y.Z (or vX.Y.Z-rcN) builds the native libraries, builds the artifacts and stages an UNSIGNED bundle as a workflow artifact: no secrets are used and nothing
+# is uploaded. For a final tag (no suffix) the `publish` job then waits for the owner's approval of the protected environment `central-release` (required reviewer; only
+# tags v* may deploy to it) and, after approval: (1) rehearses the signed upload against a mock Portal on localhost and validates the signed bundle, (2) uploads the bundle
+# to the Central Portal with publishing type USER_MANAGED (nothing becomes public), (3) compares the jars it uploaded with the staged ones. A person then inspects the
+# deployment in the Portal and presses Publish (irreversible). Secrets live only in the environment `central-release`: MAVEN_GPG_KEY (armored secret key, TSK),
+# MAVEN_GPG_PASSPHRASE, CENTRAL_USERNAME, CENTRAL_PASSWORD (the Portal user token). Release candidates (-rcN) are never uploaded.
 name: release
 on:
   push:
@@ -44,16 +47,70 @@ jobs:
         with: { pattern: native-*, path: lethe-parser-native/native-libs, merge-multiple: true }
       - name: Version from the tag
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-      - name: Build, test, sign and stage (nothing is uploaded)
-        env:
-          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
-          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+      - name: Build, test and stage an unsigned bundle (nothing is uploaded, no secrets are used)
         run: >
-          mvn -B -Prelease -Drevision="$VERSION" -Dgpg.skip=false clean deploy
+          mvn -B -Prelease -Drevision="$VERSION" clean deploy
           -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
           "-DaltDeploymentRepository=stage::file:$PWD/target/staging-repo"
-      - run: python3 tools/validate-bundle.py target/staging-repo --signed
+      - run: python3 tools/validate-bundle.py target/staging-repo
       - uses: actions/attest-build-provenance@v2
         with: { subject-path: 'target/staging-repo/**/*.jar' }
       - uses: actions/upload-artifact@v4
         with: { name: staged-bundle, path: target/staging-repo/ }
+
+  # Final tags only. Needs the owner's approval of the environment before it starts.
+  publish:
+    needs: [native, stage]
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    environment: central-release
+    concurrency: central-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - uses: actions/download-artifact@v4
+        with: { pattern: native-*, path: lethe-parser-native/native-libs, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { name: staged-bundle, path: staged }
+      - name: Version from the tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: 'Rehearsal: the signed bundle against a mock Portal on localhost (nothing leaves the runner)'
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: tools/central-rehearsal.sh "$VERSION" --signed
+      - name: 'Upload to the Central Portal (USER_MANAGED, nothing becomes public)'
+        env:
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: >
+          mvn -B -Prelease,central -Drevision="$VERSION" -Dgpg.skip=false -DskipTests clean deploy
+          -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
+      - name: Compare what was uploaded with what was staged and tested
+        run: |
+          status=0
+          for dir in lethe-sql lethe-parser-native lethe-engine lethe-server lethe-junit lethe-spring-test lethe-spring-boot-starter lethe-spring-boot4-starter; do
+            for kind in "" "-sources"; do
+              f="$dir-$VERSION$kind.jar"
+              a=$(sha256sum "$dir/target/$f" | cut -d' ' -f1)
+              b=$(sha256sum "staged/com/sunbeamforce/$dir/$VERSION/$f" | cut -d' ' -f1)
+              if [ "$a" = "$b" ]; then echo "same      $f"; else echo "DIFFERENT $f"; status=1; fi
+            done
+          done
+          if [ $status -eq 0 ]; then
+            echo "### Release $VERSION uploaded to the Central Portal (not yet public)" >> "$GITHUB_STEP_SUMMARY"
+            echo "The uploaded jars are byte-identical to the staged ones that were tested. Inspect the deployment in the Portal (files, signatures, POM metadata) and press **Publish** only if it looks right. Publishing cannot be undone." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### DO NOT PUBLISH release $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            echo "A jar differs from the staged one. Drop the deployment in the Portal and investigate." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
