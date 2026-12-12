@@ -16,6 +16,10 @@ Nothing here is done until the owner has approved P5 (private repository, public
 4. For a final tag the `publish` job waits for the owner to approve the environment `central-release`. After approval it (a) rehearses the **signed** bundle against a mock Portal on localhost and validates every signature, (b) uploads to the Central Portal with publishing type `USER_MANAGED` (the Portal validates the bundle and shows a deployment; **nothing is public**), (c) compares the uploaded jars with the staged ones byte for byte and writes the verdict into the job summary. If any jar differs, do not publish: drop the deployment and investigate.
 5. After the Portal shows the release as published: create the GitHub release from the tag with the CHANGELOG entry; bump `<revision>` to the next `-SNAPSHOT`.
 
+## Pitfalls
+* **`[skip ci]` in the tagged commit.** GitHub does not run push-triggered workflows, tag pushes included, when the commit the tag points to has `[skip ci]` (or `[ci skip]`, `[no ci]`, `[skip actions]`) in its message. A release tag must point to a commit whose message has no such marker, otherwise the `release` workflow silently does not start (this happened with `v0.1.0-rc1`).
+* **Tag filter.** The workflow starts on tags matching `v[0-9]*.[0-9]*.[0-9]*`, which covers `v0.1.0` and `v0.1.0-rc1`; only tags without a suffix reach the `publish` job.
+
 ## What can be undone
 * Before pressing Publish in the Portal: drop the deployment, fix, upload again.
 * After Publish: nothing. A Central version is immutable and cannot be withdrawn. Ship a corrected version and mark the broken one in the CHANGELOG and the GitHub release (and, for a serious defect, in `SECURITY.md`).
