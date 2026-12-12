@@ -8,10 +8,21 @@ Lethe is a **database for automated tests**. It is not a security boundary and m
 * Lethe makes no network connections of its own and sends no telemetry.
 
 ## Supported versions
+
+| Version | Supported |
+|---|---|
+| 0.1.x | :white_check_mark: |
+| older | :x: |
+
 Until 1.0 only the latest release receives fixes (0.x means experimental).
 
 ## Reporting a vulnerability
-Please report privately to **opensource@sunbeamforce.com** (do not open a public issue): what you found, the version, and a minimal way to reproduce it. You will get an acknowledgement within five working days and a fix or a reasoned answer within 30 days. We credit reporters who wish it.
+To report a vulnerability, use either of these (do not open a public issue):
+
+* [Privately report a vulnerability on GitHub](https://github.com/sunbeamforce/lethe/security/advisories/new) (GitHub's private reporting feature; the report stays visible only to the maintainers until a fix is published);
+* send an email to **opensource@sunbeamforce.com**.
+
+Please include what you found, the version, and a minimal way to reproduce it. You will get an acknowledgement within five working days and a fix or a reasoned answer within 30 days. We credit reporters who wish it. We practise coordinated disclosure: we ask you not to publish details before a fix is released or 90 days have passed, whichever comes first; fixes are announced as GitHub security advisories with a CVE where one applies.
 
 Issues of interest include: code execution or file access beyond what the documented options allow (for example through `COPY`, large objects or extension loading), the native library loading path, and a crafted statement that crashes the JVM or makes the parser consume unbounded memory (the WebAssembly parser limits an instance to 256 MB).
 

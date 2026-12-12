@@ -1,5 +1,7 @@
 # Lethe
 
+[![CI](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml/badge.svg)](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) ![Status](https://img.shields.io/badge/status-experimental-orange.svg)
+
 A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase, Hibernate or jOOQ, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
 > **Status: pre-release (not yet published).** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but there is no release on Maven Central yet and the first one will be `0.1.0` and marked experimental. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
@@ -51,6 +53,15 @@ Behaviour is derived from the PostgreSQL documentation and checked statement by 
 * Kotlin users need Kotlin 2.2 or later to compile against the Lethe classes (Java users are not affected).
 * Spring Boot 3.2 and later 3.x, and Boot 4.x, are tested (see [docs/compat/g2-report.md](docs/compat/g2-report.md)).
 * Not a security boundary: side channels and resource limits are not modelled.
+
+## Getting help
+
+* **Questions and bugs:** [open an issue](https://github.com/sunbeamforce/lethe/issues) (there are templates for "different from PostgreSQL" reports and other bugs). A minimal SQL statement and the PostgreSQL version you compare with make a difference report easy to act on.
+* **Security problems:** report privately, see [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Contributions are welcome in principle; see [CONTRIBUTING.md](CONTRIBUTING.md) for the rules (behaviour from the PostgreSQL documentation and differential tests, never from server source; a differential case with every change). Until the contributor agreement has been reviewed, outside pull requests are not accepted yet; issues and bug reports are.
 
 ## Project documents
 
