@@ -16,6 +16,16 @@ Lethe is a **database for automated tests**. It is not a security boundary and m
 
 Until 1.0 only the latest release receives fixes (0.x means experimental).
 
+## Verifying releases
+Artifacts published to Maven Central are signed with this OpenPGP key (RSA 4096, created 2026-12-12, expires 2028-12-11):
+
+```
+61AE E2DB 8A1A 3DBB BA15  7938 6250 F0F6 B8E4 4C09
+Sunbeamforce Limited (Lethe release signing) <opensource@sunbeamforce.com>
+```
+
+The public key is in [KEYS](KEYS) and on `keyserver.ubuntu.com` and `keys.openpgp.org`. To verify a downloaded artifact: `gpg --import KEYS`, then `gpg --verify <artifact>.asc <artifact>`, and check that the fingerprint printed matches the one above. If the key is ever revoked or replaced, this page and `KEYS` are updated first.
+
 ## Reporting a vulnerability
 To report a vulnerability, use either of these (do not open a public issue):
 
