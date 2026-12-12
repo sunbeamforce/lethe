@@ -45,8 +45,8 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - name: Download everything the other jobs need (all modules, the release profile, the test providers)
-        run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dtest=JsonReaderTest -Dsurefire.failIfNoSpecifiedTests=false verify dependency:resolve dependency:resolve-plugins
+      - name: Download everything the other jobs need (all modules, the release profile, every module's own test provider)
+        run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dgroups=warm-up-selects-no-tests verify dependency:resolve dependency:resolve-plugins
 
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
