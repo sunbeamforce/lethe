@@ -30,7 +30,9 @@ def classify(ls):
     if all(any(d in l for d in DENY) for l in low): return "DENIED"
     return "REVIEW"
 rows = {}
-subprocess.run(["mvn", "-B", "-q", "compile", "dependency:list", "-DincludeScope=runtime", "-DoutputFile=target/licence-deps.txt"], check=True, capture_output=True)
+r = subprocess.run(["mvn", "-B", "-q", "compile", "dependency:list", "-DincludeScope=runtime", "-DoutputFile=target/licence-deps.txt"], capture_output=True, text=True)
+if r.returncode != 0:
+    print(r.stdout + r.stderr); sys.exit(r.returncode)
 for m in SHIPPED:
     for line in open(os.path.join(m, "target", "licence-deps.txt")):
         mm = re.match(r"\s+([^:\s]+):([^:\s]+):jar:([^:\s]+):(compile|runtime)", line)

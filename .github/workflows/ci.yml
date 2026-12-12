@@ -34,20 +34,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One job downloads every Maven dependency and plugin once and saves them as a cache; every other job waits for it and restores the cache. Without this, about 15
+  # jobs start together on shared runner addresses, each downloads the whole tree, and Maven Central answers HTTP 429 (seen 2026-12-12, retries did not help).
+  deps:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
+      - name: Download everything the other jobs need (all modules, the release profile, the test providers)
+        run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dtest=JsonReaderTest -Dsurefire.failIfNoSpecifiedTests=false verify dependency:resolve dependency:resolve-plugins
+
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
+    needs: [deps]
     if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'linux')
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
         java: ['17', '21', '25']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - id: build-jdk
         uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - id: test-jdk
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '${{ matrix.java }}' }
@@ -59,13 +77,16 @@ jobs:
 
   # Newest JDK, nightly only (the JDK does not exist on every runner image the day it is released).
   jdk-next:
+    needs: [deps]
     if: (github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'linux'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - id: build-jdk
         uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - id: test-jdk
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '26' }
@@ -75,6 +96,7 @@ jobs:
 
   # The differential tests: the same suites as the local regression, against a real PostgreSQL started from the zonky binaries (Linux x64 only).
   differential:
+    needs: [deps]
     if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'differential')
     strategy:
       fail-fast: false
@@ -85,8 +107,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - run: >
           tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
           -Dzonky.binaries.version=${{ matrix.binaries }}
@@ -96,6 +120,7 @@ jobs:
 
   # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
   differential-newest-minor:
+    needs: [deps]
     if: vars.PG16_LATEST != '' && vars.PG17_LATEST != '' && ((github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && inputs.only == 'differential'))
     strategy:
       fail-fast: false
@@ -104,8 +129,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - run: >
           tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
           -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || vars.PG17_LATEST }}
@@ -115,6 +142,7 @@ jobs:
 
   # macOS arm64 and Windows: smoke rows. The WebAssembly parser is claimed to work on every JDK 17+ platform; these rows keep that claim honest.
   smoke:
+    needs: [deps]
     if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'macos-windows')
     strategy:
       fail-fast: false
@@ -123,13 +151,16 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - run: tools/ci-retry.sh mvn -B verify -pl lethe-sql,lethe-engine,lethe-server,lethe-junit -am -DskipTests=false
         shell: bash
 
   # One native library build per supported native platform; both PostgreSQL majors; the library is smoke tested and uploaded.
   native:
+    needs: [deps]
     if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'native' || inputs.only == 'native-macos')
     strategy:
       fail-fast: false
@@ -138,8 +169,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - run: |
           LIBPG_QUERY_TAG=16-5.2.0 tools/build-native.sh "${{ matrix.target }}"
           LIBPG_QUERY_TAG=17-6.2.5 tools/build-native.sh "${{ matrix.target }}"
@@ -154,12 +187,14 @@ jobs:
   # Checks that do not depend on the platform: licence headers, licence report, the reproducible WebAssembly modules, the staged bundle and the consumer projects.
   release-checks:
     if: (github.event_name != 'schedule' || !github.event.repository.private) && (inputs.only == '' || inputs.only == 'all' || inputs.only == 'checks' || inputs.only == 'native')
-    needs: [native]
+    needs: [deps, native]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '21', cache: maven }
+        with: { distribution: temurin, java-version: '21', }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '9.9.3' }
       - uses: actions/download-artifact@v4
