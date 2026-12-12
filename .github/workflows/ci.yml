@@ -47,6 +47,8 @@ jobs:
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - name: Download everything the other jobs need (all modules, the release profile, every module's own test provider)
         run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dgroups=warm-up-selects-no-tests verify dependency:resolve dependency:resolve-plugins
+      - name: Download the PostgreSQL binaries of both differential rows (the default version came with the step above)
+        run: tools/ci-retry.sh mvn -B -Dzonky.binaries.version=17.12.0 -Dgroups=warm-up-selects-no-tests test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
 
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
