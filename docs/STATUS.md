@@ -1,21 +1,19 @@
 # Status
 
-**Date:** 2026-12-09. **Phase:** feature work through M7 is done and verified; the project is being prepared for a first public release (plan: the working plan M8-release-and-after (kept by the maintainers, not in this repository), approved 2026-12-08). Nothing has been pushed or published; all commits are local.
+**Date:** 2026-12-12. **Phase:** preparing the first public release, `0.1.0` (experimental). Feature work through the planned scope is done and verified; nothing is published to Maven Central yet.
 
-## What works (verified against a real PostgreSQL 16.16)
-* In-memory Postgres-compatible engine over the PostgreSQL wire protocol, used with the unchanged `pgjdbc` driver, Flyway, Liquibase and Hibernate; JUnit extension and Spring Boot 3 and 4 starters.
-* Differential evidence: 127 synthetic SQL corpora identical, 296 generated lock scenarios and 217 multi-session scripts identical, 8 public scripts, migration evidence sets at zero gaps, a SERIALIZABLE schedule fuzzer (0 of 300 schedules differ at 400 rows; 3 of 100 at 1,500 rows).
-* `EXPLAIN` prints exact plans for the shapes it models (single-table queries, two-table inner, left and right joins) and refuses the rest with SQLSTATE 0A000: about 1% silently different on untouched query sets (`docs/compat/explain.md`).
-* Details by area: `docs/compat/` (table locks, merge, layout, serializable, explain, privileges, row level security, relation sizes, checkpoints).
+## What works
+* An in-memory PostgreSQL-compatible engine behind the PostgreSQL wire protocol, used with the unchanged `pgjdbc` driver, Flyway, Liquibase and Hibernate; a JUnit 5 extension and Spring Boot 3.2+ and 4.x starters.
+* Differential evidence against real PostgreSQL 16.16 and 17.12: 127 synthetic statement corpora, 296 lock scenarios, 217 multi-session scripts and 8 public schema scripts identical; the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes on Lethe as on PostgreSQL. Details: [compat/matrix.md](compat/matrix.md), [compat/g2-report.md](compat/g2-report.md).
+* CI (`.github/workflows/ci.yml`) is green on Linux x86-64 and arm64 (JDK 17, 21, 25), macOS arm64, Windows, and builds the optional native parser on four platforms; see [compat/ci-claims.md](compat/ci-claims.md) for exactly what is claimed.
+* `EXPLAIN` prints exact plans for the shapes it models (single-table queries, two-table inner, left and right joins) and refuses the rest with SQLSTATE `0A000`.
 
-## What is next
-1. **M8 phases** (see the plan): P0 truthful documentation and the name search (done), P1 package rename to `com.sunbeamforce.lethe` (done 2026-12-08, Maven groupId `com.sunbeamforce`), P1c public API surface (done: `docs/api.md`), P1b PostgreSQL 16 and 17 profiles (done 2026-12-08: 17.12 differential run identical to 16, gaps in `docs/compat/pg17-known-gaps.md`), P2 Gate G2 (done 2026-12-08, `docs/compat/g2-report.md`: PetClinic, Spring Data examples and 3,467 Hibernate tests identical to PostgreSQL after fixes; shadow replay of 138,000 statements explained), P3 release engineering (plan the working plan M8-P3-release-engineering (kept by the maintainers, not in this repository), approved 2026-12-09: P3.1 WebAssembly parser by default with the native parser as the optional module `lethe-parser-native`, P3.2 licences, P3.3 publishable modules and the Central dry run, P3.4 CI and release workflows (written, not run: no remote), P3.5 community files (CLA, trademark texts are drafts for a lawyer), P3.6 PostgreSQL 17 and Boot version-matrix evidence, P3.7 documentation done; P3.8 the local gate is next), P4 history and identity audit (done 2026-12-09, Gate G3 passed on the squashed export; backup bundle in `lethe-archive`; the private repository gets only the squashed history), P5 step-by-step publish (plan approved 2026-12-09, the working plan M8-P5-publish (kept by the maintainers, not in this repository): six owner actions and eight approval points; rehearsed locally: workflows linted, the Central upload captured through a mock Portal, signing with a throwaway key verified; P3b embedded and relocated Chicory in `lethe-sql`, ADR 0021).
-2. After the first release: the remaining EXPLAIN shapes (FULL joins, semi and anti joins, three tables), SERIALIZABLE remainder, other PostgreSQL majors, other frameworks (M9).
+## Release state
+* The code, packaging (sources and javadoc jars, SBOMs, reproducible builds, licence files in every jar), notices and CI are finished; a staged release bundle validates and a rehearsal against a stand-in for the Central Portal passes ([RELEASING.md](RELEASING.md)).
+* Not done yet: the first publication to Maven Central, and the legal review of the contributor agreement and the trademark text (until then outside contributions are not accepted).
+
+## Known limits
+See [guides/what-lethe-is-not.md](guides/what-lethe-is-not.md), [compat/gap-catalogue.md](compat/gap-catalogue.md) and [compat/pg17-known-gaps.md](compat/pg17-known-gaps.md). Windows and macOS are covered by smoke jobs (build and unit tests), not by differential tests against a real PostgreSQL.
 
 ## Decisions in force
-Owner and copyright: Sunbeamforce Limited (ADR 0018); Maven group `com.sunbeamforce`; licence Apache-2.0 with outside contributions under a CLA (ADR 0019); the name search is recorded in `docs/compat/name-search-2026-12-08.md`.
-
-## Open
-Mailbox `opensource@sunbeamforce.com`, DNS record for Maven Central, lawyer for the CLA, trademark and export notice, the GitHub organisation name (the POMs say `github.com/sunbeamforce/lethe`), the signing key, and the P5 approvals. Windows and macOS Intel are not claimed until their CI jobs have run.
-
-History of earlier status lines: the maintainers' status log (not in this repository).
+Owner and copyright: Sunbeamforce Limited ([ADR 0018](adr/0018-ownership-and-maven-namespace.md)); Maven group `com.sunbeamforce`; licence Apache-2.0 with outside contributions under a contributor agreement ([ADR 0019](adr/0019-licence-and-contribution-terms.md)); the default parser is PostgreSQL's own compiled to WebAssembly ([ADR 0020](adr/0020-webassembly-parser-default.md), [ADR 0021](adr/0021-chicory-relocated-inside-lethe-sql.md)). Roadmap: [ROADMAP.md](ROADMAP.md).

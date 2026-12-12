@@ -54,7 +54,7 @@ Behaviour is derived from the PostgreSQL documentation and checked statement by 
 
 ## Project documents
 
-[docs/STATUS.md](docs/STATUS.md) (where things are) · [docs/ROADMAP.md](docs/ROADMAP.md) (the plan) · [docs/adr/](docs/adr/) (decisions) · working plans (not in this repository) · [docs/compat/](docs/compat/) (evidence and known differences) · [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[docs/STATUS.md](docs/STATUS.md) (where things are) · [docs/ROADMAP.md](docs/ROADMAP.md) (the plan) · [docs/adr/](docs/adr/) (decisions) · [docs/compat/](docs/compat/) (evidence and known differences) · [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Licence
 
