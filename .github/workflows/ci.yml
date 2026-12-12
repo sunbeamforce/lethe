@@ -24,6 +24,9 @@ on:
   pull_request:
   schedule:
     - cron: '17 3 * * *'
+# Maven Central answers shared runner addresses with HTTP 429 when many jobs download at once (seen on 2026-12-12): retry those, with the resolver's growing wait.
+env:
+  MAVEN_ARGS: -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.serviceUnavailable=429,503 -Daether.connector.http.retryHandler.interval=5000
 permissions:
   contents: read
 concurrency:
