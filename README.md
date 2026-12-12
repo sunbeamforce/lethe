@@ -4,7 +4,7 @@
 
 A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase, Hibernate or jOOQ, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
-> **Status: pre-release (not yet published).** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but there is no release on Maven Central yet and the first one will be `0.1.0` and marked experimental. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
+> **Status: experimental, version 0.1.0.** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
 
 Not affiliated with or endorsed by the PostgreSQL project. PostgreSQL is a trademark of the PostgreSQL Community Association of Canada.
 
@@ -12,7 +12,20 @@ Not affiliated with or endorsed by the PostgreSQL project. PostgreSQL is a trade
 
 Tests that run on H2 or HSQLDB in PostgreSQL mode and production on PostgreSQL diverge silently: partial indexes, locking, `DO` blocks, `information_schema`, `jsonb`, migrations that never ran against the test database. Testcontainers and embedded-server tools fix that by running a real server, at the price of Docker or a downloaded binary. Lethe is the third way: an engine written for the JVM that speaks the PostgreSQL wire protocol, starts quickly (about 0.25 s from JVM start to the first answered query, measured in [docs/compat/benchmark-refresh-2026-12-09.md](docs/compat/benchmark-refresh-2026-12-09.md)), gives every test class (or test) a fresh migrated database, and says so loudly when it does not support something.
 
-## How you use it (planned coordinates, not yet on Maven Central)
+## How you use it
+
+Add the test dependency (Maven; replace nothing else, the parser is included):
+
+```xml
+<dependency>
+  <groupId>com.sunbeamforce</groupId>
+  <artifactId>lethe-junit</artifactId>
+  <version>0.1.0</version>
+  <scope>test</scope>
+</dependency>
+```
+
+Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.1.0")`. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
 
 JUnit 5:
 
@@ -28,7 +41,9 @@ class OrderRepositoryTest {
 }
 ```
 
-Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) as a test dependency. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
+Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) version `0.1.0` as a test dependency. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
+
+Choosing the parser: the default is the WebAssembly parser inside `lethe-sql`, nothing to configure. The optional native parser is the extra module `lethe-parser-native` plus `-Dlethe.parser=native` (details in [the guide](docs/guides/using-lethe-in-tests.md#the-parser-and-the-jvm)).
 
 Standalone: `java -cp ... MainKt [port]` starts a loopback-only server (default port 5433).
 
