@@ -1,0 +1,24 @@
+{
+  "about": "The relevance filter of the regression baseline (plan M10, E0.1). Every exclusion has a reason; the headline numbers are the filtered ones and the raw numbers are always shown beside them. Scripts for which the oracle's own psql run did not finish cleanly (connection lost, timeout) are excluded automatically with that reason.",
+  "files": {
+    "psql": "tests psql's own output formatting, not the server",
+    "psql_crosstab": "tests psql's crosstab meta-command, not the server",
+    "collate.icu.utf8": "ICU and locale specific; the oracle runs in the C locale (ADR 0008)",
+    "collate.linux.utf8": "locale specific; the oracle runs in the C locale (ADR 0008)",
+    "collate.windows.win1252": "locale and platform specific",
+    "collate.utf8": "locale specific; the oracle runs in the C locale (ADR 0008)",
+    "create_function_c": "loads C functions from regress.so, which no oracle here ships",
+    "tablespace": "needs a tablespace directory on the server file system",
+    "largeobject": "server-side large object file import and export",
+    "publication": "logical replication objects (out of scope: replication)",
+    "subscription": "logical replication objects (out of scope: replication)"
+  },
+  "statement_patterns": [
+    {"pattern": "regresslib|regress\\.so|@libdir@", "reason": "C test functions from regress.so"},
+    {"pattern": "\\btablespace\\b", "reason": "needs a tablespace directory on the server file system"},
+    {"pattern": "^\\s*(explain)\\b", "reason": "plans (level L5): exact or refused by design"},
+    {"pattern": "\\b(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile)\\b", "reason": "server administration"}
+  ],
+  "cascade_codes": ["42P01", "42704", "42883", "42703", "25P02", "42P07", "42P16", "42809", "42501"],
+  "cascade_note": "A Lethe-only error with one of these codes counts as a cascade when it is 25P02 (the transaction was already aborted) or its statement names an object that an earlier statement created on the oracle but failed to create on Lethe (an object the failed CREATE or ALTER statement was meant to make)."
+}
