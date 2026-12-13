@@ -68,10 +68,20 @@ internal object Aggregates {
 
     fun isAggregate(name: String) = name in names
 
+    /**
+     * An ordered-set or hypothetical-set aggregate called without WITHIN GROUP: the server finds the aggregate by its signature and says so (42809); a call that fits no
+     * signature (`mode()`, `percentile_cont(0.5)`) is an undefined function.
+     */
+    internal fun requireWithinGroup(name: String, argCount: Int) {
+        val orderedSet = when (name) { "mode" -> argCount == 1; "percentile_cont", "percentile_disc" -> argCount == 2; "rank", "dense_rank", "percent_rank", "cume_dist" -> argCount >= 1; else -> false }
+        if (orderedSet) throw PgException("42809", "WITHIN GROUP is required for ordered-set aggregate $name")
+    }
+
     private fun noFunction(name: String, args: List<Bound>): Nothing =
         throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
 
     fun resolve(a: Analyzer, name: String, args: List<Bound>, star: Boolean, distinct: Boolean): AggSpec {
+        requireWithinGroup(name, args.size)          // only calls without WITHIN GROUP get here
         if (distinct) args.forEach { requireEquality(it.type) }
         if (name == "count") {
             if (star) return AggSpec(name, emptyList(), false, Int8) { Count(true) }

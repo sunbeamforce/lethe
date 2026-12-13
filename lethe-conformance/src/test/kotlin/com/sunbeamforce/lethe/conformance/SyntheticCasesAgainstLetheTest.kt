@@ -7,6 +7,7 @@ import com.sunbeamforce.lethe.bench.Candidates
 import com.sunbeamforce.lethe.testkit.CaseReport
 import com.sunbeamforce.lethe.testkit.Differential
 import com.sunbeamforce.lethe.testkit.SqlTarget
+import com.sunbeamforce.lethe.testkit.Strictness
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -29,7 +30,7 @@ class SyntheticCasesAgainstLetheTest {
                 override fun connect() = c.createDatabase().also { dbs += it; db = it }.connect()
                 override fun connectAs(role: String) = db!!.connectAs(role)
             }
-            try { Differential.diff(f.nameWithoutExtension, f.readText(), t(oracle), t(lethe)).let { r -> r.copy(differences = r.differences.filterNot { d -> KnownGaps.statement(r.name, d.index) }) } }
+            try { Differential.diff(f.nameWithoutExtension, f.readText(), t(oracle), t(lethe), Strictness.STRICT).let { r -> r.copy(differences = r.differences.filterNot { d -> KnownGaps.statement(r.name, d.index) }) } }
             catch (e: Exception) { CaseReport(f.nameWithoutExtension, 0, listOf(com.sunbeamforce.lethe.testkit.Difference(0, "(harness)", "harness error", "", e.toString().take(200)))) }
             finally { dbs.forEach { runCatching { it.close() } } }
         }

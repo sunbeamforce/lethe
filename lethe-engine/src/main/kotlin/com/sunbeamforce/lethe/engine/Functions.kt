@@ -23,6 +23,7 @@ internal object Functions {
     }
 
     fun call(a: Analyzer, name: String, args: List<Bound>, ast: Expr.Call): Bound {
+        if (!ast.withinGroup) Aggregates.requireWithinGroup(name, args.size)          // `mode(x)`, `rank(1)`: an ordered-set aggregate named without WITHIN GROUP is 42809, not an unknown function
         if (name in Enforcement.RESTRICTED_FUNCTIONS) PlScopes.session.get()?.enforce?.requireBuiltin(name)
         fun text(i: Int) = a.coerce(args[i], Text)
         /** A sequence argument: a name as text, or a regclass (what `'seq'::regclass` in a dumped column default produces). */

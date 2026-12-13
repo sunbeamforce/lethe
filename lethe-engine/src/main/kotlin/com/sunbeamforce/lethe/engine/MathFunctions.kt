@@ -117,7 +117,7 @@ internal object MathFunctions {
             "pi" -> { arity(0..0); BCall(Float8, emptyList(), false, name) { _, _ -> Math.PI } }
             "random" -> { arity(0..0); BCall(Float8, emptyList(), false, name) { _, _ -> nextRandom() } }
             "setseed" -> { arity(1..1); BCall(Void, listOf(flt(0)), true, name) { v, _ ->
-                val s = v[0] as Double; if (s < -1.0 || s > 1.0) err("22003", "setseed parameter $s is out of allowed range [-1,1]")
+                val s = v[0] as Double; if (s < -1.0 || s > 1.0) err("22023", "setseed parameter ${if (s == Math.rint(s)) s.toLong().toString() else s.toString()} is out of allowed range [-1,1]")
                 synchronized(random) { random.setSeed(java.lang.Double.doubleToLongBits(s)); seeded = true }; Unit } }
             in unaryFloat.keys -> { arity(1..1); val f = unaryFloat.getValue(name); BCall(Float8, listOf(flt(0)), true, name) { v, _ -> f(v[0] as Double) } }
             "atan2" -> { arity(2..2); BCall(Float8, listOf(flt(0), flt(1)), true, name) { v, _ -> Math.atan2(v[0] as Double, v[1] as Double) } }
@@ -217,7 +217,7 @@ internal object MathFunctions {
                 arity(1..1); if (kinds[0] != K.INT && kinds[0] != K.UNK) bad()
                 BCall(NumericType.UNCONSTRAINED, listOf(a.coerce(args[0], Int8)), true, name) { v, _ ->
                     val n = v[0] as Long
-                    if (n < 0) err("2201F", "factorial of a negative number is undefined")
+                    if (n < 0) err("22003", "factorial of a negative number is undefined")
                     if (n > 32177) err("22003", "value overflows numeric format")
                     var r = BigInteger.ONE; for (i in 2..n) r = r.multiply(BigInteger.valueOf(i))
                     PgNumeric.Finite(BigDecimal(r))

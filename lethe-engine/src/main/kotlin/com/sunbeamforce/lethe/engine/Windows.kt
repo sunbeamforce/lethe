@@ -116,7 +116,7 @@ internal object Windows {
             }
             com.sunbeamforce.lethe.sql.Expr.FrameMode.RANGE -> {
                 val needsKey = f.startKind == K.PRECEDING || f.startKind == K.FOLLOWING || f.endKind == K.PRECEDING || f.endKind == K.FOLLOWING
-                if (needsKey && call.order.size != 1) throw PgException("42P10", "RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column")
+                if (needsKey && call.order.size != 1) throw PgException("42P20", "RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column")
                 val desc = call.order.firstOrNull()?.second ?: false
                 val cur = if (needsKey) number(keys[p][0]) else null
                 fun target(kind: K, o: Any?, what: String): BigDecimal? {

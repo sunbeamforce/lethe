@@ -638,7 +638,7 @@ internal object AstBuilder {
         val stepItems = step.items.map { (it as SelectItem.Item).expr }
         val baseItems = base.items.map { (it as SelectItem.Item).expr }
         if (stepItems.size != cols.size || baseItems.size != cols.size) unsupported("SEARCH or CYCLE with a column count mismatch", d)
-        fun pick(names: List<String>, from: List<Expr>) = names.map { n -> from[cols.indexOf(n).also { if (it < 0) throw SemanticError("42703", "column \"$n\" in WITH clause SEARCH or CYCLE clause does not exist", location(d)) }] }
+        fun pick(names: List<String>, from: List<Expr>, what: String) = names.map { n -> from[cols.indexOf(n).also { if (it < 0) throw SemanticError("42601", "$what column \"$n\" not in WITH query column list", location(d)) }] }
         val prev = step.from.firstNotNullOfOrNull { f -> findRef(f, name) } ?: name
         fun prevCol(c: String): Expr = Expr.ColumnRef(prev, c)
         val tru = Expr.Const(Expr.Const.Kind.BOOLEAN, "true"); val fls = Expr.Const(Expr.Const.Kind.BOOLEAN, "false")
@@ -649,20 +649,20 @@ internal object AstBuilder {
             val sCols = strings(sc["search_col_list"]); val seq = sc["search_seq_column"]!!.str!!
             val breadth = (sc["search_breadth_first"] as? Json.Bool)?.value == true
             if (breadth) {
-                baseExtra += Expr.RowCtor(listOf(Expr.Cast(Expr.Const(Expr.Const.Kind.INTEGER, "0"), TypeRef("int8"))) + pick(sCols, baseItems), true) to seq
-                stepExtra += Expr.RowCtor(listOf(Expr.Binary("+", Expr.FieldSelect(prevCol(seq), "f1"), Expr.Const(Expr.Const.Kind.INTEGER, "1"))) + pick(sCols, stepItems), true) to seq
+                baseExtra += Expr.RowCtor(listOf(Expr.Cast(Expr.Const(Expr.Const.Kind.INTEGER, "0"), TypeRef("int8"))) + pick(sCols, baseItems, "search"), true) to seq
+                stepExtra += Expr.RowCtor(listOf(Expr.Binary("+", Expr.FieldSelect(prevCol(seq), "f1"), Expr.Const(Expr.Const.Kind.INTEGER, "1"))) + pick(sCols, stepItems, "search"), true) to seq
             } else {
-                baseExtra += Expr.ArrayLiteral(listOf(Expr.RowCtor(pick(sCols, baseItems), true))) to seq
-                stepExtra += Expr.Binary("||", prevCol(seq), Expr.RowCtor(pick(sCols, stepItems), true)) to seq
+                baseExtra += Expr.ArrayLiteral(listOf(Expr.RowCtor(pick(sCols, baseItems, "search"), true))) to seq
+                stepExtra += Expr.Binary("||", prevCol(seq), Expr.RowCtor(pick(sCols, stepItems, "search"), true)) to seq
             }
         }
         if (cc != null) {
             val cCols = strings(cc["cycle_col_list"]); val mark = cc["cycle_mark_column"]!!.str!!; val path = cc["cycle_path_column"]!!.str!!
             val markValue = cc["cycle_mark_value"]?.let(::expr) ?: tru; val markDefault = cc["cycle_mark_default"]?.let(::expr) ?: fls
             baseExtra += markDefault to mark
-            stepExtra += Expr.Case(null, listOf(Expr.AnyAll("=", Expr.RowCtor(pick(cCols, stepItems), true), prevCol(path), false) to markValue), markDefault) to mark
-            baseExtra += Expr.ArrayLiteral(listOf(Expr.RowCtor(pick(cCols, baseItems), true))) to path
-            stepExtra += Expr.Binary("||", prevCol(path), Expr.RowCtor(pick(cCols, stepItems), true)) to path
+            stepExtra += Expr.Case(null, listOf(Expr.AnyAll("=", Expr.RowCtor(pick(cCols, stepItems, "cycle"), true), prevCol(path), false) to markValue), markDefault) to mark
+            baseExtra += Expr.ArrayLiteral(listOf(Expr.RowCtor(pick(cCols, baseItems, "cycle"), true))) to path
+            stepExtra += Expr.Binary("||", prevCol(path), Expr.RowCtor(pick(cCols, stepItems, "cycle"), true)) to path
             filter = Expr.Binary("<>", Expr.ColumnRef(null, mark), markValue)
         }
         val newStepFrom = step.from.map { replaceRef(it, name, filter) }

@@ -54,7 +54,7 @@ internal class Dml(private val s: EngineSession) {
 
     private fun generatedColumns(t: Table, a: Analyzer): List<Pair<Int, Bound>> {
         val scope = Queries.scopeOf(t, null)
-        return t.columns.mapIndexedNotNull { i, c -> c.generated?.let { g -> i to a.coerce(a.bind(g, scope), c.type, assignment = true, what = "column \"${c.name}\"") } }
+        return t.columns.mapIndexedNotNull { i, c -> c.generated?.let { g -> i to a.coerce(a.bind(g, scope), c.type, assignment = true, deferDomainChecks = true, what = "column \"${c.name}\"") } }
     }
 
     private fun applyGenerated(vals: Array<Any?>, gens: List<Pair<Int, Bound>>, ctx: EvalContext) { for ((i, b) in gens) vals[i] = b.eval(vals, ctx) }
@@ -126,7 +126,7 @@ internal class Dml(private val s: EngineSession) {
         val sourceRows: List<List<Bound?>>
         var queryPlan: Queries.QueryPlan? = null
         when {
-            st.rows != null -> sourceRows = st.rows!!.map { r -> r.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, Scope.EMPTY), v.columns[targets[i]].type, assignment = true, what = "column \"${v.columns[targets[i]].name}\"") } }
+            st.rows != null -> sourceRows = st.rows!!.map { r -> r.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, Scope.EMPTY), v.columns[targets[i]].type, assignment = true, deferDomainChecks = true, what = "column \"${v.columns[targets[i]].name}\"") } }
             st.query != null -> { sourceRows = emptyList(); queryPlan = Queries(s, this).planSelect(st.query!!, a) }
             else -> sourceRows = listOf(emptyList())
         }
@@ -145,7 +145,7 @@ internal class Dml(private val s: EngineSession) {
         val scope = viewScope(v, st.table.alias)
         val filter = st.where?.let { a.boolean(a.bind(it, scope)) }
         val sets = st.set.map { asg -> val i = v.columns.indexOfFirst { it.name == asg.column }.also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${asg.column}\" of relation \"${v.name}\" does not exist") }
-            i to (if (asg.value === Expr.Default) null else a.coerce(a.bind(asg.value, scope), v.columns[i].type, assignment = true, what = "column \"${asg.column}\"")) }
+            i to (if (asg.value === Expr.Default) null else a.coerce(a.bind(asg.value, scope), v.columns[i].type, assignment = true, deferDomainChecks = true, what = "column \"${asg.column}\"")) }
         val (retCols, retExprs) = if (st.returning.isEmpty()) null to emptyList() else Queries.expandItems(st.returning, scope, a).let { t -> t.map { ColumnInfo(it.first, it.second.type) } to t.map { it.second } }
         return DmlPlan(retCols) { ctx ->
             val out = ArrayList<Array<Any?>>(); var n = 0L
@@ -190,7 +190,7 @@ internal class Dml(private val s: EngineSession) {
         val vtl = vt
         val checkBounds = vtl?.checks(a) ?: emptyList()
         val targets: List<Int> = if (st.columns == null && vtl != null) vtl.columns.map { c -> if (c.index < 0) throw PgException("0A000", "cannot insert into column \"${c.name}\" of view \"${vtl.viewName}\"").withDetail("View columns that are not columns of their base relation are not updatable.") else c.index } else st.columns?.map { n -> colIndex(t, n, "INSERT").also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"$n\" of relation \"${t.name}\" does not exist") } } ?: t.columns.indices.toList()
-        val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.default?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true) } }
+        val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.effectiveDefault?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true, deferDomainChecks = true) } }
         val checks = boundChecks(t, a)
         val gens = generatedColumns(t, a)
         val (retCols, retExprs) = returning(st.returning, t, null, a)
@@ -201,7 +201,7 @@ internal class Dml(private val s: EngineSession) {
             st.rows != null -> sourceRows = st.rows!!.map { r ->
                 if (r.size > targets.size) throw PgException(SqlState.SYNTAX_ERROR, "INSERT has more expressions than target columns")
                 if (r.size < targets.size && st.columns != null) throw PgException(SqlState.SYNTAX_ERROR, "INSERT has more target columns than expressions")
-                r.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, Scope.EMPTY), t.columns[targets[i]].type, assignment = true, what = "column \"${t.columns[targets[i]].name}\"") }
+                r.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, Scope.EMPTY), t.columns[targets[i]].type, assignment = true, deferDomainChecks = true, what = "column \"${t.columns[targets[i]].name}\"") }
             }
             st.query != null -> { sourceRows = emptyList(); queryPlan = Queries(s, this).planSelect(st.query!!, a) }
             else -> sourceRows = listOf(emptyList())
@@ -312,7 +312,7 @@ internal class Dml(private val s: EngineSession) {
         val sets = oc.set.map { asg ->
             val i = t.columnIndex(asg.column).also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${asg.column}\" of relation \"${t.name}\" does not exist") }
             if (t.columns[i].generated != null && asg.value !== Expr.Default) throw PgException(SqlState.GENERATED_ALWAYS, "column \"${asg.column}\" can only be updated to DEFAULT").withDetail("Column \"${asg.column}\" is a generated column.")
-            i to a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, what = "column \"${asg.column}\"")
+            i to a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, deferDomainChecks = true, what = "column \"${asg.column}\"")
         }
         return Conflict(t, arbiters, false, sets, oc.where?.let { a.boolean(a.bind(it, scope)) })
     }
@@ -337,9 +337,9 @@ internal class Dml(private val s: EngineSession) {
             val i = colIndex(t, asg.column, "UPDATE").also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${asg.column}\" of relation \"${t.name}\" does not exist") }
             if (t.columns[i].identity == S.IdentityKind.ALWAYS && asg.value !== Expr.Default) throw PgException(SqlState.GENERATED_ALWAYS, "column \"${asg.column}\" can only be updated to DEFAULT").withDetail("Column \"${asg.column}\" is an identity column defined as GENERATED ALWAYS.")
             if (t.columns[i].generated != null && asg.value !== Expr.Default) throw PgException(SqlState.GENERATED_ALWAYS, "column \"${asg.column}\" can only be updated to DEFAULT").withDetail("Column \"${asg.column}\" is a generated column.")
-            val b = if (asg.value === Expr.Default) (t.columns[i].default?.let { d -> a.coerce(a.bind(d, Scope.EMPTY), t.columns[i].type, assignment = true) } ?: BConst(null, t.columns[i].type))
+            val b = if (asg.value === Expr.Default) (t.columns[i].effectiveDefault?.let { d -> a.coerce(a.bind(d, Scope.EMPTY), t.columns[i].type, assignment = true, deferDomainChecks = true) } ?: BConst(null, t.columns[i].type))
                     else if (asg.path.isNotEmpty()) Rows.assignInto(a, scope, a.bind(Expr.ColumnRef(st.table.alias ?: t.name, asg.column), scope), asg.path, asg.value, asg.column)
-                    else a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, what = "column \"${asg.column}\"")
+                    else a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, deferDomainChecks = true, what = "column \"${asg.column}\"")
             i to b
         }
         val vtl = vt; val checkBounds = vtl?.checks(a) ?: emptyList()
@@ -456,7 +456,7 @@ internal class Dml(private val s: EngineSession) {
         val scope = joinedScope(t, st.table.alias, from)
         val srcOnly = Scope(from.scope.columns.map { ScopeColumn(it.qualifier, it.name, it.type, it.index + width, it.hidden) })          // WHEN NOT MATCHED cannot name the target
         val on = a.boolean(a.bind(st.on, scope))
-        val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.default?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true) } }
+        val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.effectiveDefault?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true, deferDomainChecks = true) } }
         val acts = st.clauses.map { c ->
             val cond = c.condition?.let { a.boolean(a.bind(it, if (c.matched) scope else srcOnly)) }
             when (c.kind) {
@@ -464,8 +464,8 @@ internal class Dml(private val s: EngineSession) {
                     val i = colIndex(t, asg.column, "UPDATE").also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${asg.column}\" of relation \"${t.name}\" does not exist") }
                     if (t.columns[i].identity == S.IdentityKind.ALWAYS && asg.value !== Expr.Default) throw PgException(SqlState.GENERATED_ALWAYS, "column \"${asg.column}\" can only be updated to DEFAULT")
                     if (t.columns[i].generated != null && asg.value !== Expr.Default) throw PgException(SqlState.GENERATED_ALWAYS, "column \"${asg.column}\" can only be updated to DEFAULT")
-                    i to (if (asg.value === Expr.Default) (t.columns[i].default?.let { d -> a.coerce(a.bind(d, Scope.EMPTY), t.columns[i].type, assignment = true) } ?: BConst(null, t.columns[i].type))
-                          else a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, what = "column \"${asg.column}\""))
+                    i to (if (asg.value === Expr.Default) (t.columns[i].effectiveDefault?.let { d -> a.coerce(a.bind(d, Scope.EMPTY), t.columns[i].type, assignment = true, deferDomainChecks = true) } ?: BConst(null, t.columns[i].type))
+                          else a.coerce(a.bind(asg.value, scope), t.columns[i].type, assignment = true, deferDomainChecks = true, what = "column \"${asg.column}\""))
                 })
                 "INSERT" -> {
                     if (c.overriding != null) throw PgException("0A000", "OVERRIDING in MERGE is not supported yet")
@@ -473,7 +473,7 @@ internal class Dml(private val s: EngineSession) {
                     val vals = c.values ?: emptyList()
                     if (c.values != null && vals.size > targets.size) throw PgException(SqlState.SYNTAX_ERROR, "INSERT has more expressions than target columns")
                     if (c.values != null && vals.size < targets.size && c.columns != null) throw PgException(SqlState.SYNTAX_ERROR, "INSERT has more target columns than expressions")
-                    val bound = vals.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, srcOnly), t.columns[targets[i]].type, assignment = true, what = "column \"${t.columns[targets[i]].name}\"") }
+                    val bound = vals.mapIndexed { i, e -> if (e === Expr.Default) null else a.coerce(a.bind(e, srcOnly), t.columns[targets[i]].type, assignment = true, deferDomainChecks = true, what = "column \"${t.columns[targets[i]].name}\"") }
                     for ((j, b) in bound.withIndex()) if (b != null) { if (t.columns[targets[j]].identity == S.IdentityKind.ALWAYS) identityAlways(t, targets[j]); if (t.columns[targets[j]].generated != null) generatedExplicit(t, targets[j]) }
                     MergeAct(c, cond, targets = targets.take(bound.size), values = bound)
                 }
@@ -825,7 +825,7 @@ internal class Dml(private val s: EngineSession) {
     private fun setChildColumns(fk: ForeignKey, kid: RowVersion, ctx: EvalContext, nullOut: Boolean) {
         val old = claim(fk.table, kid) { true } ?: return
         val nv = old.values.copyOf()
-        for (c in fk.columns) nv[c] = if (nullOut) null else fk.table.columns[c].default?.let { d -> Analyzer(s.session).let { an -> an.coerce(an.bind(d, Scope.EMPTY), fk.table.columns[c].type, true).eval(emptyArray(), ctx) } }
+        for (c in fk.columns) nv[c] = if (nullOut) null else fk.table.columns[c].effectiveDefault?.let { d -> Analyzer(s.session).let { an -> an.coerce(an.bind(d, Scope.EMPTY), fk.table.columns[c].type, true).eval(emptyArray(), ctx) } }
         old.next = insertRow(fk.table, nv, ctx, emptyList(), replacing = old)
     }
 

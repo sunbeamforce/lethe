@@ -7,6 +7,7 @@ import com.sunbeamforce.lethe.bench.Candidates
 import com.sunbeamforce.lethe.testkit.CaseReport
 import com.sunbeamforce.lethe.testkit.Differential
 import com.sunbeamforce.lethe.testkit.SqlTarget
+import com.sunbeamforce.lethe.testkit.Strictness
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -23,7 +24,7 @@ class PublicScriptsAgainstLetheTest {
         for ((dir, f) in files) {
             val dbs = mutableListOf<BenchDatabase>()
             fun t(c: com.sunbeamforce.lethe.bench.Candidate) = SqlTarget { c.createDatabase().also { dbs += it }.connect() }
-            val r: CaseReport = try { Differential.diff("$dir/${f.name}", f.readText(), t(oracle), t(lethe)) }
+            val r: CaseReport = try { Differential.diff("$dir/${f.name}", f.readText(), t(oracle), t(lethe), Strictness.STRICT) }
             catch (e: Exception) { CaseReport("$dir/${f.name}", 0, listOf(com.sunbeamforce.lethe.testkit.Difference(0, "(harness)", "harness error", "", e.toString().take(200)))) }
             finally { dbs.forEach { runCatching { it.close() } } }
             if (r.diverges) diverging++

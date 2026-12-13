@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed (toward 0.2.0)
+* The differential harness has a strict mode (`Strictness.STRICT`) that the conformance tests against real PostgreSQL now use: the whole SQLSTATE is compared, not only its class, and decimals keep their scale (doubles are compared to 15 significant digits, because the last digits of `exp`, `sin` and the like come from the platform's maths library). Strict comparison found 19 differing statements in 10 of the 127 synthetic corpora, all fixed below.
+* Error codes now match PostgreSQL: `factorial` of a negative number (`22003`), `setseed` out of range (`22023`), `macaddr8` to `macaddr` out of range (`22003`), hash partition `modulus 0` and an out-of-range remainder (`42P16`), attaching a table to itself (`42P07`), window frame errors from the parser (`42P20`, which libpg_query does not report) and a `RANGE` offset with several `ORDER BY` columns (`42P20`), `SEARCH` and `CYCLE` columns missing from the WITH query (`42601`), duplicate unique or primary key constraint names in `CREATE TABLE` (`42P07`), an undefined column in a grouped query's `ORDER BY` expression (`42703` before the grouping error `42803`), and an ordered-set or hypothetical-set aggregate called without `WITHIN GROUP` (`42809`).
+* **Behaviour fix:** a column declared with a domain now takes the domain's default when a row is made, as the server does, so `ALTER DOMAIN ... DROP DEFAULT` and `SET DEFAULT` reach existing tables (the default used to be copied into the column when the table was created), and `information_schema.columns.column_default` no longer shows a domain's default for the column. The constraints of a domain are evaluated in column order, like the server, instead of supplied columns first.
+
 ## [0.1.0] - 2026-12-13
 
 First public release. Experimental.

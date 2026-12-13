@@ -73,12 +73,13 @@ internal class Ddl(private val s: EngineSession) {
         }
         for ((src, l, base) in likeSources) likeConstraints(table, src, l, base)
         table.reservedNames = emptySet()
+        // two unique or primary key constraints of one name collide as indexes (42P07, as the server says) before the general rule below applies
+        val keyNames = HashSet<String>()
+        for (c in table.constraints) if (!keyNames.add(c.name) || relationNameTaken(schema, c.name) || c.name == table.name) throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${c.name}\" already exists")
         run {   // a constraint name is used once per table, whatever the kind of constraint
             val seen = HashSet<String>()
             for (n in constraintNames(table)) if (!seen.add(n)) throw PgException("42710", if (table.checks.count { it.name == n } > 1) "check constraint \"$n\" already exists" else "constraint \"$n\" for relation \"${table.name}\" already exists")
         }
-        val keyNames = HashSet<String>()
-        for (c in table.constraints) if (!keyNames.add(c.name) || relationNameTaken(schema, c.name) || c.name == table.name) throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${c.name}\" already exists")
         st.partitionBy?.let { pb ->
             table.partitionKey = PartitionKey(pb.strategy, pb.columns.map { colIdx(table, it) })
             for (c in table.constraints) requireKey(table, c)
@@ -148,7 +149,7 @@ internal class Ddl(private val s: EngineSession) {
         val resolved = TypeSupport.resolve(c.type)
         val domain = resolved as? com.sunbeamforce.lethe.engine.types.DomainType
         val type = TypeSupport.unwrap(resolved)
-        var default = (c.default ?: domain?.default)?.takeIf { !(it is Expr.Const && it.kind == Expr.Const.Kind.NULL) }     // DEFAULT NULL is no default; a domain's default fills in when the column has none
+        var default = c.default?.takeIf { !(it is Expr.Const && it.kind == Expr.Const.Kind.NULL) }     // DEFAULT NULL is no default; a domain's default is not copied here: Column.effectiveDefault looks it up when a row is made
         var notNull = c.notNull
         var identity: S.IdentityKind? = null
         if (TypeSupport.isSerial(c.type) || c.identity != null) {
@@ -978,10 +979,10 @@ internal class Ddl(private val s: EngineSession) {
             }
             "LIST" -> PartitionBound.Values(spec.values.map { boundValue(parent, key.columns[0], it, false) })
             else -> {
-                val m = spec.modulus ?: throw PgException("42601", "invalid hash partition bound")
+                val m = spec.modulus ?: 0          // the parser leaves out a zero, so a missing modulus is `modulus 0`
                 val r = spec.remainder ?: 0
-                if (m <= 0) throw PgException("22023", "modulus for hash partition must be an integer value greater than zero")
-                if (r < 0 || r >= m) throw PgException("22023", "remainder for hash partition must be an integer value greater than or equal to zero and less than modulus")
+                if (m <= 0) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "modulus for hash partition must be an integer value greater than zero")
+                if (r < 0 || r >= m) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "remainder for hash partition must be less than modulus")
                 PartitionBound.Hash(m, r)
             }
         }
@@ -1042,7 +1043,7 @@ internal class Ddl(private val s: EngineSession) {
         if (parent.partitionKey == null) throw PgException("42809", "table \"${parent.name}\" is not partitioned")
         val child = s.tableOf(cmd.table)
         if (child.partitionParent != null) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "\"${child.name}\" is already a partition")
-        if (child === parent) throw PgException("42P17", "cannot attach a table as a partition of itself")
+        if (child === parent) throw PgException("42P07", "circular inheritance not allowed").withDetail("\"${child.name}\" is already a child of \"${parent.name}\".")
         for (c in parent.columns) {
             val cc = child.columns.firstOrNull { it.name == c.name } ?: throw PgException(SqlState.DATATYPE_MISMATCH, "table \"${child.name}\" is missing column \"${c.name}\"")
             if (cc.type.oid != c.type.oid) throw PgException(SqlState.DATATYPE_MISMATCH, "child table \"${child.name}\" has different type for column \"${c.name}\"")
@@ -1087,7 +1088,7 @@ internal class Ddl(private val s: EngineSession) {
         val seqs = ArrayList<Sequence>()
         val analyzer = Analyzer(s.session)
         val column = makeColumn(cmd.column, t.name, t.schema, analyzer, seqs)
-        val default = column.default?.let { analyzer.coerce(analyzer.bind(it, Scope.EMPTY), column.type, assignment = true) }
+        val default = column.effectiveDefault?.let { analyzer.coerce(analyzer.bind(it, Scope.EMPTY), column.type, assignment = true) }
         val ctx = EvalContext(emptyArray(), s)
         if (column.notNull && default == null && t.data.scan().any { s.dml.alive(it) }) throw PgException(SqlState.NOT_NULL_VIOLATION, "column \"${column.name}\" of relation \"${t.name}\" contains null values")
         seqs.forEach { it.createdBy = s.topXid; s.db.addSequence(t.schema, it); t.ownedSequences += it; s.undo += { s.db.dropSequence(t.schema, it.name); t.ownedSequences.remove(it) } }

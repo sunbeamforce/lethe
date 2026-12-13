@@ -75,7 +75,10 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         val g = grouping
         if (g != null) {
             g.slotOf(e)?.let { return BColumn(it, g.groupTypes[it], (e as? Expr.ColumnRef)?.name ?: "?column?") }
-            if (e is Expr.ColumnRef) throw PgException(SqlState.GROUPING_ERROR, "column \"${if (e.qualifier != null) e.qualifier + "." else ""}${e.name}\" must appear in the GROUP BY clause or be used in an aggregate function")
+            if (e is Expr.ColumnRef) {
+                scope.resolve(e.qualifier, e.name)          // a name that does not exist is an undefined column (42703) before it is a grouping error (42803), as in the server
+                throw PgException(SqlState.GROUPING_ERROR, "column \"${if (e.qualifier != null) e.qualifier + "." else ""}${e.name}\" must appear in the GROUP BY clause or be used in an aggregate function")
+            }
             if (e is Expr.Call && e.over == null && (Aggregates.isAggregate(e.name.name) || e.star || e.withinGroup)) return bindAggregate(e, g)
         } else if (e is Expr.Call && e.over == null && (Aggregates.isAggregate(e.name.name) || e.star || e.withinGroup)) throw PgException(SqlState.GROUPING_ERROR, "aggregate functions are not allowed here")
         return bindPlain(e, scope)
@@ -282,7 +285,12 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     }
 
     /** Wraps [b] so it has [target] type: folds literals, fixes parameter types, inserts a cast when one is allowed, otherwise raises 42804. */
-    fun coerce(b: Bound, target: PgType, assignment: Boolean = false, what: String? = null): Bound {
+    /**
+     * [deferDomainChecks]: the value is assigned to a table column of a domain type and the row is validated afterwards, in column order, by `insertRow` (PostgreSQL
+     * evaluates the domain constraints of a row in column order, not "supplied columns first"), so the cast must not run the checks on its own.
+     */
+    fun coerce(b: Bound, target: PgType, assignment: Boolean = false, what: String? = null, deferDomainChecks: Boolean = false): Bound {
+        if (deferDomainChecks && target is DomainType) return coerce(b, target.base, assignment, what)
         val from = b.type
         if (from is RecordType && target is RecordType && from !== target) return coerceRecord(b, from, target, assignment)
         if (from === target || (from::class == target::class && target !is LimitedText && target !is NumericType && target !is RangeType && target !is MultiRangeType && target !is BitType && target !is VarbitType && !(from is ArrayType && target is ArrayType && !sameElementType(from, target)))) return b

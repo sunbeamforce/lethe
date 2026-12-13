@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicLong
 internal class Column(val name: String, val type: PgType, val notNull: Boolean, val default: Expr?, val identity: com.sunbeamforce.lethe.sql.Statement.IdentityKind? = null, val generated: Expr? = null,
              /** The domain this column was declared with ([type] is its base type). */ val domain: com.sunbeamforce.lethe.engine.types.DomainType? = null,
              /** The collation written for the column (`default` when none); text is ordered bytewise whatever it is. */ val collation: String? = null) {
+    /** The default a new row gets: the column's own, else the domain's *as it is now* (the server looks it up when the row is made, so ALTER DOMAIN ... DROP DEFAULT reaches existing tables). */
+    val effectiveDefault: Expr? get() = default ?: domain?.default
     fun copy(name: String = this.name, notNull: Boolean = this.notNull, default: Expr? = this.default, identity: com.sunbeamforce.lethe.sql.Statement.IdentityKind? = this.identity, generated: Expr? = this.generated, collation: String? = this.collation) = Column(name, type, notNull, default, identity, generated, domain, collation)
 }
 
