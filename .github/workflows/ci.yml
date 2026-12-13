@@ -40,10 +40,10 @@ jobs:
     if: github.event_name != 'schedule' || !github.event.repository.private
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21' }
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - name: Download everything the other jobs need (all modules, the release profile, every module's own test provider)
         run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dgroups=warm-up-selects-no-tests verify dependency:resolve dependency:resolve-plugins
@@ -62,14 +62,14 @@ jobs:
         java: ['17', '21', '25']
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - id: build-jdk
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - id: test-jdk
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '${{ matrix.java }}' }
       # Maven and the compiler run on JDK 21 (release 17); the tests run on the matrix JDK through surefire's jvm property
       # lethe-testkit is a project-internal Java 21 module (never published): on the JDK 17 row only the published modules are tested
@@ -83,14 +83,14 @@ jobs:
     if: (github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && (inputs.only == 'all' || inputs.only == 'linux'))
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
       - id: build-jdk
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - id: test-jdk
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '26' }
       - run: tools/ci-retry.sh mvn -B verify -Djvm="${{ steps.test-jdk.outputs.path }}/bin/java" -pl '!lethe-bench,!lethe-capture,!lethe-conformance'
         env:
@@ -108,10 +108,10 @@ jobs:
           - { pg: '17', binaries: '17.12.0' }
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - run: >
           tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
@@ -130,10 +130,10 @@ jobs:
         pg: ['16', '17']
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - run: >
           tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
@@ -152,10 +152,10 @@ jobs:
         os: [macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - run: tools/ci-retry.sh mvn -B verify -pl lethe-sql,lethe-engine,lethe-server,lethe-junit -am -DskipTests=false
         shell: bash
@@ -170,17 +170,17 @@ jobs:
         include: ${{ fromJSON(inputs.only == 'native-macos' && '[{"os":"macos-15","target":"macos","platform":"darwin-aarch64"},{"os":"macos-15-intel","target":"macos","platform":"darwin-x86-64"}]' || '[{"os":"macos-15","target":"macos","platform":"darwin-aarch64"},{"os":"macos-15-intel","target":"macos","platform":"darwin-x86-64"},{"os":"ubuntu-24.04","target":"linux-x86-64","platform":"linux-x86-64"},{"os":"ubuntu-24.04-arm","target":"linux-aarch64","platform":"linux-aarch64"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
       - run: |
           LIBPG_QUERY_TAG=16-5.2.0 tools/build-native.sh "${{ matrix.target }}"
           LIBPG_QUERY_TAG=17-6.2.5 tools/build-native.sh "${{ matrix.target }}"
       - name: Smoke test (both majors in one JVM, through the service-loaded backend)
         run: tools/ci-retry.sh mvn -B test -pl lethe-sql,lethe-parser-native -Dtest='NativeAgreementTest,NativeSelectionTest' -Dsurefire.failIfNoSpecifiedTests=false -Dlethe.require.native=true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.platform }}
           path: lethe-parser-native/native-libs/
@@ -192,14 +192,14 @@ jobs:
     needs: [deps, native]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
         with: { path: ~/.m2/repository, key: "m2-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}", restore-keys: "m2-", enableCrossOsArchive: true }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: '21', }
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: '9.9.3' }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: native-*, path: lethe-parser-native/native-libs, merge-multiple: true }
       - name: Lint the workflows
         run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color=false
