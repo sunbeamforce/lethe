@@ -14,7 +14,7 @@ Tests that run on H2 or HSQLDB in PostgreSQL mode and production on PostgreSQL d
 
 ## How you use it
 
-Add the test dependency (Maven; replace nothing else, the parser is included):
+Add Lethe and the PostgreSQL JDBC driver as test dependencies (Maven; JUnit 5 itself is assumed to be there already):
 
 ```xml
 <dependency>
@@ -23,9 +23,15 @@ Add the test dependency (Maven; replace nothing else, the parser is included):
   <version>0.1.0</version>
   <scope>test</scope>
 </dependency>
+<dependency>
+  <groupId>org.postgresql</groupId>
+  <artifactId>postgresql</artifactId>
+  <version>42.7.7</version>
+  <scope>test</scope>
+</dependency>
 ```
 
-Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.1.0")`. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
+Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.1.0")` and `testImplementation("org.postgresql:postgresql:42.7.7")`. The driver is not pulled in for you: Lethe is reached through the normal driver, so use the one your application uses. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
 
 JUnit 5:
 
