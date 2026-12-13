@@ -131,6 +131,7 @@ internal object Library {
                     val sub = ((if (instr) v.getOrNull(6) else v.getOrNull(5)) as Int?) ?: 0
                     if (start < 1) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "invalid value for parameter \"start\": $start")
                     if (nth < 1) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "invalid value for parameter \"n\": $nth")
+                    if (sub < 0) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "invalid value for parameter \"subexpr\": $sub")
                     val m = Regex.pattern(v[1] as String, 'i' in flags).matcher(s)
                     m.region(minOf(start - 1, s.length), s.length)
                     var k = 0; var found = false

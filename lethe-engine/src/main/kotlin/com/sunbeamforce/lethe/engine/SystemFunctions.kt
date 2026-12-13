@@ -33,7 +33,7 @@ internal object SystemFunctions {
             "", "b", "bytes" -> 1L; "kb" -> 1L shl 10; "mb" -> 1L shl 20; "gb" -> 1L shl 30; "tb" -> 1L shl 40; "pb" -> 1L shl 50
             else -> throw PgException("22023", "invalid size: \"$text\"").withDetail("Invalid size unit: \"${m.groupValues[2]}\".").also { it.hint = "Valid units are \"bytes\", \"B\", \"kB\", \"MB\", \"GB\", \"TB\", and \"PB\"." }
         }
-        return BigDecimal(m.groupValues[1]).multiply(BigDecimal(mult)).setScale(0, RoundingMode.HALF_UP).let { if (it.abs() > BigDecimal(Long.MAX_VALUE)) throw PgException("22003", "bigint out of range") else it.toLong() }
+        return (try { BigDecimal(m.groupValues[1]) } catch (e: NumberFormatException) { throw PgException("22003", "value overflows numeric format") }).multiply(BigDecimal(mult)).setScale(0, RoundingMode.HALF_UP).let { if (it.abs() > BigDecimal(Long.MAX_VALUE)) throw PgException("22003", "bigint out of range") else it.toLong() }
     }
 
     private fun valueWidth(v: Any?, t: PgType): Int = when {

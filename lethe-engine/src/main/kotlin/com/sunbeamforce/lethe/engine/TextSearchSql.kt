@@ -149,7 +149,7 @@ internal object TextSearchSql {
                 if (args.size !in 2..3) noFn(name, args)
                 BCall(TsVectorType, listOf(vec(0), a.coerce(args[1], CharType(1))) + (if (args.size == 3) listOf(a.coerce(args[2], TextArrayLike)) else emptyList()), true, name) { v, _ ->
                     val w = "DCBA".indexOf((v[1] as String).trim().uppercase().firstOrNull() ?: ' ').also { if (it < 0) throw PgException("22023", "unrecognized weight: \"${(v[1] as String).trim()}\"") }
-                    val only = (v.getOrNull(2) as List<*>?)?.map { it as String }
+                    val only = (v.getOrNull(2) as List<*>?)?.filterNotNull()?.map { it as String }          // NULL elements are ignored
                     TsVectorValue((v[0] as TsVectorValue).lexemes.map { l -> if (only != null && l.text !in only) l else TsLexeme(l.text, l.positions.map { TsPos(it.pos, w) }) })
                 }
             }

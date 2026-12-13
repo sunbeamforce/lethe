@@ -33,7 +33,8 @@ internal object JsonReader {
 
     fun parse(s: String): Json {
         val p = Parser(s)
-        val v = p.value()
+        // running off the end of the text is an invalid-input error, never an index error (PostgreSQL: "The input string ended unexpectedly.")
+        val v = try { p.value() } catch (e: IndexOutOfBoundsException) { throw JsonException("The input string ended unexpectedly.") }
         p.skipWs()
         if (p.i != s.length) throw JsonException("trailing content at ${p.i}")
         return v
@@ -84,7 +85,10 @@ internal object JsonReader {
                     when (val e = s[i]) {
                         '"', '\\', '/' -> b.append(e)
                         'b' -> b.append('\b'); 'f' -> b.append('\u000c'); 'n' -> b.append('\n'); 'r' -> b.append('\r'); 't' -> b.append('\t')
-                        'u' -> { b.append(s.substring(i + 1, i + 5).toInt(16).toChar()); i += 4 }
+                        'u' -> {
+                            val hex = if (i + 5 <= s.length) s.substring(i + 1, i + 5) else ""
+                            b.append((hex.takeIf { h -> h.length == 4 && h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } } ?: throw JsonException("\"\\u\" must be followed by four hexadecimal digits.")).toInt(16).toChar()); i += 4
+                        }
                         else -> throw JsonException("bad escape \\$e at $i")
                     }
                     i++; start = i

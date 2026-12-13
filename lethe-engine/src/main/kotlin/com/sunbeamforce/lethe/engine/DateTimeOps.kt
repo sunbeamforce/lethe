@@ -32,13 +32,15 @@ internal object DateTimeOps {
     fun addToInstant(utcMicros: Long, iv: PgInterval, zone: ZoneId, sign: Int = 1): Long {
         val local = Timestamptz.toLocal(utcMicros, zone)
         val shifted = addToLocal(local, PgInterval(iv.months, iv.days, 0), sign)
-        return Math.addExact(Timestamptz.toUtc(shifted, zone, "timestamp"), sign * iv.micros)
+        return try { Math.addExact(Timestamptz.toUtc(shifted, zone, "timestamp"), Math.multiplyExact(sign.toLong(), iv.micros)) } catch (e: ArithmeticException) { throw PgException(SqlState.DATETIME_FIELD_OVERFLOW, "timestamp out of range") }
     }
 
     /** `a - b` for timestamps: whole days plus the time remainder (no month part). */
-    fun difference(a: Long, b: Long): PgInterval { val d = Math.subtractExact(a, b); return PgInterval(0, (d / DAY).toInt(), d % DAY) }
+    fun difference(a: Long, b: Long): PgInterval { val d = try { Math.subtractExact(a, b) } catch (e: ArithmeticException) { throw PgException(SqlState.DATETIME_FIELD_OVERFLOW, "interval out of range") }; return PgInterval(0, (d / DAY).toInt(), d % DAY) }
 
-    fun multiply(iv: PgInterval, factor: Double): PgInterval {
+    fun multiply(iv: PgInterval, factor: Double): PgInterval = try { multiply0(iv, factor) } catch (e: ArithmeticException) { throw PgException(SqlState.DATETIME_FIELD_OVERFLOW, "interval out of range") }
+
+    private fun multiply0(iv: PgInterval, factor: Double): PgInterval {
         fun check(v: Double): Int { if (v.isNaN() || v < Int.MIN_VALUE || v > Int.MAX_VALUE) throw PgException(SqlState.DATETIME_FIELD_OVERFLOW, "interval out of range"); return v.toInt() }
         val monthD = iv.months * factor; val months = check(monthD)
         val dayD = iv.days * factor; var days = check(dayD)

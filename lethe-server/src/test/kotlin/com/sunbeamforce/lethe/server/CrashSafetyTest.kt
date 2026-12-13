@@ -100,3 +100,31 @@ class SetOfTableFunctionTest {
         assertEquals(listOf("2:y"), rows(c, "select * from viaLoop() where a = 2"))
     } }
 }
+
+/** Statements from PostgreSQL's regression suite that used to end in an internal error (XX000); each now answers what PostgreSQL 16 answers. */
+class FormerInternalErrorsTest {
+    private fun scalar(c: Connection, sql: String): String? = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getString(1) } }
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+
+    @Test fun answersLikePostgres() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        assertEquals("22P02", state(c, "select '\"\\u\"'::json"))
+        assertEquals("22P02", state(c, "select '[1,2'::jsonb"))
+        assertEquals("22P02", state(c, "select '[1,2'::json"))
+        assertEquals("22023", state(c, "select regexp_instr('abcabcabc', 'a.c', 1, 1, 0, '', -1)"))
+        assertEquals("22008", state(c, "select timestamp '294276-12-31 23:59:59' - timestamp '1999-12-23 19:59:04.224192'"))
+        assertEquals("22008", state(c, "select '1 month 2146410 days'::interval * 1000.5002"))
+        assertEquals("22008", state(c, "select timestamptz '294276-12-31 23:59:59 UTC' + interval '9223372036854775807 microseconds'"))
+        assertEquals("22003", state(c, "select pg_size_bytes('1e1000000000000000000')"))
+        assertEquals("Infinity", scalar(c, "select extract(epoch from date 'infinity')"))
+        assertEquals(null, scalar(c, "select extract(month from timestamp 'infinity')"))
+        assertEquals("'a' 'asd' 'w':5,6,12B,13A 'zxc'", scalar(c, "select setweight('a asd w:5,6,12B,13A zxc'::tsvector, 'c', array['a', 'zxc', '', null])"))
+    } }
+
+    @Test fun numericTypemods() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { it.execute("create table n (a numeric(6,0), b numeric(3,0), c numeric(3,3), d numeric(3,-6), e numeric(3,6))") }
+        assertEquals(null, state(c, "insert into n values (123456, 123, 0.123, 0.000123, 0.000000123)"))
+        assertEquals("0.000000", scalar(c, "select e from n"))
+        assertEquals("0", scalar(c, "select d from n"))
+        assertEquals("22003", state(c, "insert into n values (1, 1, 0.1234, 1, 1)"))
+    } }
+}

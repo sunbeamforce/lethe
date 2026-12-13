@@ -112,10 +112,9 @@ internal class NumericType(val precision: Int? = null, val scale: Int? = null) :
             is PgNumeric.NaN -> v
             is PgNumeric.PositiveInfinity, is PgNumeric.NegativeInfinity -> throw PgException(SqlState.NUMERIC_VALUE_OUT_OF_RANGE, "numeric field overflow")
             is PgNumeric.Finite -> {
-                val r = v.value.setScale(s, RoundingMode.HALF_UP)
-                // digits before the decimal point must fit in precision - scale
-                val intDigits = if (r.signum() == 0) 0 else r.precision() - r.scale()
-                if (intDigits > precision - s) throw PgException(SqlState.NUMERIC_VALUE_OUT_OF_RANGE, "numeric field overflow")
+                val r = v.value.setScale(s, RoundingMode.HALF_UP).let { if (it.scale() < 0) it.setScale(0) else it }     // a negative scale rounds to tens, hundreds...; the value is kept with scale 0
+                // the rounded value must be below 10^(precision - scale): this also covers a scale larger than the precision (numeric(3,6) holds less than 0.001)
+                if (r.abs() >= java.math.BigDecimal.ONE.scaleByPowerOfTen(precision - s)) throw PgException(SqlState.NUMERIC_VALUE_OUT_OF_RANGE, "numeric field overflow")
                 PgNumeric.Finite(r)
             }
         }

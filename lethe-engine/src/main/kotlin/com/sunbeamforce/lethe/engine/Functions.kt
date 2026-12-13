@@ -108,6 +108,10 @@ internal object Functions {
                 val fromDate = args[1].type === Date
                 BCall(if (name == "extract") NumericType.UNCONSTRAINED else Float8, listOf(text(0), x), true, name) { v, c ->
                     val m = (v[1] as PgTimestamp).micros; val z = c.env.session.timeZone
+                    if (m == Long.MAX_VALUE || m == Long.MIN_VALUE) {          // an infinite timestamp: the monotonic fields are +-Infinity, the others NULL
+                        val mono = (v[0] as String).lowercase() in setOf("epoch", "year", "years", "decade", "decades", "century", "centuries", "millennium", "millennia", "julian", "isoyear")
+                        return@BCall if (!mono) null else if (name == "extract") (if (m > 0) PgNumeric.PositiveInfinity else PgNumeric.NegativeInfinity) else (if (m > 0) Double.POSITIVE_INFINITY else Double.NEGATIVE_INFINITY)
+                    }
                     val r = if (fromDate && (v[0] as String).lowercase() == "epoch" && name == "extract") DateTimeOps.extract("epoch", m, null).let { PgNumeric.Finite((it as PgNumeric.Finite).value.setScale(0)) } else if (tz) DateTimeOps.extract(v[0] as String, Timestamptz.toLocal(m, z), m) else DateTimeOps.extract(v[0] as String, m, null)
                     if (name == "extract") r else ((r as PgNumeric.Finite).value.toDouble())
                 }
