@@ -1,6 +1,6 @@
 # Lethe
 
-[![CI](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml/badge.svg)](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) ![Status](https://img.shields.io/badge/status-experimental-orange.svg)
+[![CI](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml/badge.svg)](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Maven Central](https://img.shields.io/maven-central/v/com.sunbeamforce/lethe-junit)](https://central.sonatype.com/namespace/com.sunbeamforce) ![Status](https://img.shields.io/badge/status-experimental-orange.svg)
 
 A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase or Hibernate, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
@@ -75,6 +75,8 @@ Behaviour is derived from the PostgreSQL documentation and checked statement by 
 * Not a security boundary: side channels and resource limits are not modelled.
 
 ## Documentation
+
+The documentation is also a website: **https://sunbeamforce.github.io/lethe/** (built from the files below, so it never differs from them).
 
 * [Getting started](docs/guides/getting-started.md): from nothing to a passing test.
 * [Recipes](docs/guides/recipes.md): Flyway, Liquibase, JPA and Hibernate, JdbcTemplate.
