@@ -618,6 +618,15 @@ internal class PlInterpreter(private val s: EngineSession) {
         if (into && r is Result.Rows) intoTarget(f, v, r.columns, r.rows) else setFound(f, f.rowCount > 0)
     }
 
+    private val returnNextName = Regex("""(?i)\breturn\s+next\s+([A-Za-z_][A-Za-z0-9_]*)\s*;""")
+
+    /** The datum a valueless `RETURN NEXT name;` on [line] of the function body names, or null when the line does not say. */
+    private fun returnNextVariable(f: PlFrame, line: Int): Int? {
+        val text = f.fn?.body?.lines()?.getOrNull(line - 1) ?: return null
+        val name = returnNextName.find(text)?.groupValues?.get(1)?.lowercase() ?: return null
+        return f.program.datums.indexOfLast { it.name?.lowercase() == name && (it.kind == PlDatum.Kind.REC || it.kind == PlDatum.Kind.ROW) }.takeIf { it >= 0 }
+    }
+
     private fun returnNext(f: PlFrame, v: Json, line: Int) {
         val fn = f.fn ?: unsupported("RETURN NEXT here")
         val e = v["expr"]
@@ -626,7 +635,14 @@ internal class PlInterpreter(private val s: EngineSession) {
             if (fn.returnType is RecordType) { f.resultRows += ((recordResult(fn, x) as List<*>?) ?: throw PgException("42804", "RETURN NEXT needs a record here")).toTypedArray(); return }
             f.resultRows += arrayOf(coerce(x, t, fn.returnType!!)); return
         }
-        if (e == null) {
+        // `RETURN NEXT rec` of a record or row variable: libpg_query leaves the variable out of its JSON (its `retvarno` dump is commented out), so the name is
+        // read from the statement's own line of the function body; only valid where the function has no OUT/TABLE columns to return instead
+        val recVar = if (e == null && fn.returnKind != ReturnKind.SET_SCALAR && fn.params.none { it.mode == "TABLE" || it.mode == "OUT" || it.mode == "INOUT" })
+            returnNextVariable(f, line) else null
+        if (recVar != null) {
+            val x = f.values[recVar]
+            f.resultRows += (x as? PlRecord)?.values?.copyOf() ?: (x as? List<*>)?.toTypedArray() ?: throw PgException("42804", "RETURN NEXT needs a record here")
+        } else if (e == null) {
             // the OUT/TABLE columns, by name
             f.resultRows += fn.params.withIndex().filter { it.value.mode == "TABLE" || it.value.mode == "OUT" || it.value.mode == "INOUT" }.map { f.values[it.index] }.toTypedArray()
         } else {
@@ -645,7 +661,7 @@ internal class PlInterpreter(private val s: EngineSession) {
             val r = s.plRun(s.prepare(sql, params.map { if (it.second === UnknownType) null else it.second }), params.map { it.first }) as? Result.Rows ?: unsupported("RETURN QUERY EXECUTE of a statement without rows")
             r.columns to r.rows
         }
-        val targetTypes = if (fn.returnKind == ReturnKind.SET_SCALAR) ((fn.returnType as? RecordType)?.fields?.map { it.second } ?: listOf(fn.returnType!!)) else fn.params.filter { it.mode == "TABLE" || it.mode == "OUT" }.map { it.type }
+        val targetTypes = if (fn.returnKind == ReturnKind.SET_SCALAR) ((fn.returnType as? RecordType)?.fields?.map { it.second } ?: listOf(fn.returnType!!)) else fn.params.filter { it.mode == "TABLE" || it.mode == "OUT" }.map { it.type }.ifEmpty { fn.columns.map { it.second } }   // `returns setof some_table` has its columns on the function, not as parameters
         for (r in rows) f.resultRows += Array(targetTypes.size) { i -> coerce(r.getOrNull(i), cols.getOrNull(i)?.type ?: Text, targetTypes[i]) }
     }
 

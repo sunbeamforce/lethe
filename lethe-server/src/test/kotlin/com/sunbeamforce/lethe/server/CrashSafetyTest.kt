@@ -81,3 +81,22 @@ class DropColumnPartitionKeyTest {
         }
     }
 }
+
+class SetOfTableFunctionTest {
+    private fun rows(c: Connection, sql: String): List<String> =
+        c.createStatement().use { st -> st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add("${rs.getInt(1)}:${rs.getString(2)}") } } }
+
+    @Test fun returnsSetofTableAnswersSelectStar() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create table t1 (a int, b text)")
+            st.execute("insert into t1 values (1,'x'),(2,'y')")
+            st.execute("create function viaLoop() returns setof t1 as 'DECLARE rec RECORD; BEGIN FOR rec IN select * from t1 order by a LOOP RETURN NEXT rec; END LOOP; RETURN; END;' language plpgsql")
+            st.execute("create function viaQuery() returns setof t1 as 'BEGIN RETURN QUERY select * from t1 order by a; END;' language plpgsql")
+            st.execute("create function viaRow() returns setof t1 as \$\$\ndeclare r t1;\nbegin\n  r.a := 7; r.b := 'z';\n  return next r;\nend \$\$ language plpgsql")
+        }
+        assertEquals(listOf("1:x", "2:y"), rows(c, "select * from viaLoop()"))
+        assertEquals(listOf("1:x", "2:y"), rows(c, "select * from viaQuery()"))
+        assertEquals(listOf("7:z"), rows(c, "select * from viaRow()"))
+        assertEquals(listOf("2:y"), rows(c, "select * from viaLoop() where a = 2"))
+    } }
+}
