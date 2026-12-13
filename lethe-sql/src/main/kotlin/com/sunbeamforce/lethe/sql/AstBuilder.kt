@@ -259,7 +259,7 @@ internal object AstBuilder {
             }
         }
         val collation = c["collClause"]?.let { strings(it["collname"]).lastOrNull() }
-        return ColumnDef(colName, typeRef(c["typeName"]!!), notNull || pk || identity != null, default, pk, unique, identity, fk?.copy(deferrable = fkDeferrable, initiallyDeferred = fkDeferred), check, generated, keyDeferrable, keyDeferred, pkName, uniqueName, checkName, collation)
+        return ColumnDef(colName, c["typeName"]?.let { typeRef(it) } ?: TypeRef(""), notNull || pk || identity != null, default, pk, unique, identity, fk?.copy(deferrable = fkDeferrable, initiallyDeferred = fkDeferred), check, generated, keyDeferrable, keyDeferred, pkName, uniqueName, checkName, collation)
     }
 
     private fun tableConstraint(k: Json): TableConstraint = when (k["contype"]!!.str) {

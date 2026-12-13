@@ -128,3 +128,24 @@ class FormerInternalErrorsTest {
         assertEquals("22003", state(c, "insert into n values (1, 1, 0.1234, 1, 1)"))
     } }
 }
+
+/** `CREATE TABLE child PARTITION OF parent (column options) FOR VALUES ...`, checked against PostgreSQL 16. */
+class PartitionOfColumnOptionsTest {
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+    private fun scalar(c: Connection, sql: String): String? = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getString(1) } }
+
+    @Test fun columnOptionsRefineThePartition() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { it.execute("create table pc (a int, b int) partition by list (a)") }
+        assertEquals("42701", state(c, "create table x1 partition of pc (b not null, b default 1) for values in (9)"))
+        assertEquals("42703", state(c, "create table x2 partition of pc (zz not null) for values in (9)"))
+        assertEquals(null, state(c, "create table pc1 partition of pc (b not null default 5, a primary key) for values in (1)"))
+        assertEquals("5", scalar(c, "insert into pc1 (a) values (1) returning b"))          // the partition's own default applies only to a direct insert
+        assertEquals("23502", state(c, "insert into pc values (1, null)"))
+        assertEquals("23502", state(c, "insert into pc (a) values (1)"))          // through the parent the parent's default (none) is used
+        assertEquals("23505", state(c, "insert into pc1 values (1, 6)"))
+        assertEquals(null, state(c, "create table pc2 partition of pc (b check (b > 0), constraint pc2_a check (a > 1)) for values in (2, 3)"))
+        assertEquals("23514", state(c, "insert into pc values (2, 0)"))
+        assertEquals("0A000", state(c, "create table id_parent (f1 date, f3 bigint generated always as identity) partition by range (f1)"
+            .let { c.createStatement().use { st -> st.execute(it) }; "create table id_child partition of id_parent (f3 with options generated always as identity) for values from ('2016-07-01') to ('2016-08-01')" }))
+    } }
+}

@@ -1010,10 +1010,19 @@ internal class Ddl(private val s: EngineSession) {
             if (st.ifNotExists) return Result.Command("CREATE TABLE")
             throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${st.name.name}\" already exists")
         }
-        if (st.columns.isNotEmpty()) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "column definitions in CREATE TABLE ... PARTITION OF are not supported yet")
         val bound = toBound(parent, st.name.name, st.bound!!)
         checkSiblings(parent, st.name.name, bound)
-        val child = Table(schema, st.name.name, parent.columns, ArrayList())
+        // column options (`b NOT NULL`, `b DEFAULT 1`, `b PRIMARY KEY`, `b CHECK (...)`) refine the columns the partition inherits
+        val childColumns = parent.columns.toMutableList()
+        for ((k, d) in st.columns.withIndex()) {
+            if (st.columns.subList(0, k).any { it.name == d.name }) throw PgException(SqlState.DUPLICATE_COLUMN, "column \"${d.name}\" specified more than once")
+            val i = childColumns.indexOfFirst { it.name == d.name }
+            if (i < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${d.name}\" does not exist")
+            if (d.identity != null) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "identity columns are not supported on partitions")
+            if (d.generated != null && childColumns[i].generated == null) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "child column \"${d.name}\" specifies generation expression").also { it.hint = "A child table column cannot be generated unless its parent column is." }
+            childColumns[i] = childColumns[i].copy(notNull = childColumns[i].notNull || d.notNull || d.primaryKey, default = d.default ?: childColumns[i].default)
+        }
+        val child = Table(schema, st.name.name, childColumns, ArrayList())
         if (isTempSchema(schema)) child.onCommit = st.onCommit ?: "PRESERVE"
         child.unlogged = st.persistence == 'u'
         for (c in parent.constraints) {
@@ -1026,6 +1035,16 @@ internal class Ddl(private val s: EngineSession) {
             child.constraints += UniqueConstraint(name, cols, c.primary, c.isIndex, c.keyExprs, c.where, c.deferrable, c.initiallyDeferred)
         }
         child.checks += parent.checks.map { CheckConstraint(it.name, it.expr) }
+        for (d in st.columns) {
+            val idx = child.columnIndex(d.name)
+            if (d.primaryKey || d.unique) {
+                if (d.primaryKey && child.constraints.any { it.primary }) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "multiple primary keys for table \"${child.name}\" are not allowed")
+                child.constraints += UniqueConstraint(
+                    if (d.primaryKey) d.pkName ?: freeKeyName(schema, makeObjectName(child.name, null, "pkey"), child) else d.uniqueName ?: freeKeyName(schema, makeObjectName(child.name, d.name, "key"), child),
+                    listOf(idx), d.primaryKey, false, null, null, d.keyDeferrable, d.keyInitiallyDeferred)
+            }
+            d.check?.let { child.checks += CheckConstraint(d.checkName ?: makeObjectName(child.name, d.name, "check"), it) }
+        }
         for ((n, cols) in parent.plainIndexes) { val nn = "${child.name}_${cols.joinToString("_") { child.columns[it].name }}_idx"; child.plainIndexes[if (indexExists(schema, nn)) makeObjectName(child.name, n, "idx") else nn] = cols }
         for (fk in parent.foreignKeys) child.foreignKeys += ForeignKey(fk.name, child, fk.columns, fk.refTable, fk.refColumns, fk.onDelete, fk.onUpdate, fk.deferrable, fk.initiallyDeferred)
         for (c in st.constraints) when (c) {
