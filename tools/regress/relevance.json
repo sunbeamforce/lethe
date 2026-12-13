@@ -20,5 +20,5 @@
     {"pattern": "\\b(pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile)\\b", "reason": "server administration"}
   ],
   "cascade_codes": ["42P01", "42704", "42883", "42703", "25P02", "42P07", "42P16", "42809", "42501"],
-  "cascade_note": "A Lethe-only error with one of these codes counts as a cascade when it is 25P02 (the transaction was already aborted) or its statement names an object that an earlier statement created on the oracle but failed to create on Lethe (an object the failed CREATE or ALTER statement was meant to make)."
+  "cascade_note": "Names shorter than 4 characters are ignored. Functions explain only missing-function errors, other objects explain the other codes. A Lethe-only error with one of these codes counts as a cascade when it is 25P02 (the transaction was already aborted) or its statement names an object that an earlier statement created on the oracle but failed to create on Lethe (an object the failed CREATE or ALTER statement was meant to make)."
 }

@@ -83,14 +83,21 @@ def load(side, n):
     return stdout, {int(m.group(1)): m.group(2) for m in ERR.finditer(stderr)}
 
 CREATE = re.compile(r"^\s*(?:create|alter)\s+(?:or\s+replace\s+)?(?:temp(?:orary)?\s+|unlogged\s+|global\s+|materialized\s+|recursive\s+|trusted\s+)*"
-                    r"(?:table|type|function|procedure|view|domain|sequence|index|schema|role|user|operator|aggregate|extension|trigger|collation|cast|language|foreign\s+table|statistics|rule)\s+"
+                    r"(table|type|function|procedure|view|domain|sequence|index|schema|role|user|operator|aggregate|extension|trigger|collation|cast|language|foreign\s+table|statistics|rule)\s+"
                     r"(?:if\s+not\s+exists\s+)?([\w.\"]+)", re.I)
+FUNCTION_KINDS = {"function", "procedure", "aggregate", "operator"}
 def object_name(sql):
+    """(kind, name) of the object a CREATE or ALTER statement is meant to make or change; names shorter than 4 characters are ignored (they match everything)."""
     m = CREATE.match(sql)
-    return m.group(1).split(".")[-1].strip('"').lower() if m else None
+    if not m: return None
+    name = m.group(2).split(".")[-1].strip('"').lower()
+    return ("function" if m.group(1).lower() in FUNCTION_KINDS else "object", name) if len(name) >= 4 else None
+def names_in(sql, names):
+    low = sql.lower()
+    return any(re.search(r"(?<![\w])" + re.escape(p) + r"(?![\w])", low) for p in names)
+CATALOG = re.compile(r"\b(pg_[a-z_]+|information_schema\.[a-z_]+)\b", re.I)
 
-CATS = ["agree", "wrong_code", "false_accept", "refused", "missing_function", "missing_type", "cascade", "other_lethe_only"]
-raw = collections.Counter(); filt = collections.Counter(); per_file = {}; poisoned = set(); lethe_codes = collections.Counter(); false_codes = collections.Counter()
+sites = []; raw = collections.Counter(); filt = collections.Counter(); per_file = {}; poisoned = {"function": set(), "object": set()}; lethe_codes = collections.Counter(); false_codes = collections.Counter()
 excluded_files = {}
 for n in order:
     f = meta["files"][n]
@@ -111,14 +118,18 @@ for n in order:
         else:
             name = object_name(sql)
             if lc == "0A000": cat = "refused"
-            elif lc in cascade_codes and (lc == "25P02" or any(re.search(r"(?<![\w])" + re.escape(p) + r"(?![\w])", sql.lower()) for p in poisoned)): cat = "cascade"
+            elif lc == "XX000": cat = "internal_error"
+            elif lc == "25P02": cat = "cascade"                                   # the transaction was already aborted by an earlier error
+            elif lc in cascade_codes and names_in(sql, poisoned["function"] if lc == "42883" else poisoned["object"]): cat = "cascade"
+            elif lc in ("42P01", "42703", "42883") and CATALOG.search(sql): cat = "missing_catalog"     # a pg_catalog or information_schema relation or function Lethe does not have
             elif lc == "42883": cat = "missing_function"
             elif lc == "42704": cat = "missing_type"
             else: cat = "other_lethe_only"
-            if name: poisoned.add(name)     # the object this statement was meant to make or change is now missing or different on Lethe
+            if name: poisoned[name[0]].add(name[1])     # the object this statement was meant to make or change is now missing or different on Lethe
             lethe_codes[lc] += 1
         if cat == "false_accept": false_codes[oc] += 1
         cnt[cat] += 1; raw[cat] += 1
+        sites.append({"script": n, "line": line, "oracle": oc, "lethe": lc, "category": cat, "excluded": bool(n in excluded_files or reason), "statement": sql[:240]})
         if n not in excluded_files and reason is None: filt[cat] += 1
     per_file[n] = {"hunks": hunks, "errors": dict(cnt), "identical": hunks == 0 and not any(v for k, v in cnt.items() if k != "agree"),
                    "excluded": excluded_files.get(n), "oracle_rc": f.get("oracle", {}).get("rc"), "lethe_rc": f.get("lethe", {}).get("rc")}
@@ -126,12 +137,13 @@ total_files = len(order); evaluated = [n for n in order if n not in excluded_fil
 conn_lost = [n for n in order if meta["files"][n].get("lethe", {}).get("rc") not in (0, None) and n not in excluded_files]
 def block(c):
     oracle_sites = c["agree"] + c["wrong_code"] + c["false_accept"]
-    return {"oracle_error_sites": oracle_sites, "same_code": c["agree"], "wrong_code": c["wrong_code"], "false_accept": c["false_accept"], "lethe_only": {k: c[k] for k in ("refused", "missing_function", "missing_type", "cascade", "other_lethe_only")},
+    return {"oracle_error_sites": oracle_sites, "same_code": c["agree"], "wrong_code": c["wrong_code"], "false_accept": c["false_accept"], "lethe_only": {k: c[k] for k in ("refused", "internal_error", "missing_catalog", "missing_function", "missing_type", "cascade", "other_lethe_only")},
             "agreement_percent": round(100 * c["agree"] / oracle_sites, 1) if oracle_sites else None}
 summary = {"run": meta["run"], "tag": meta["tag"], "versions": meta["versions"], "lethe_commit": meta["lethe_commit"], "scripts": total_files, "scripts_excluded": len(excluded_files),
            "scripts_evaluated": len(evaluated), "scripts_identical_evaluated": sum(1 for n in evaluated if per_file[n]["identical"]),
            "scripts_with_zero_output_hunks_evaluated": sum(1 for n in evaluated if per_file[n]["hunks"] == 0), "scripts_where_lethe_lost_the_connection": conn_lost,
            "filtered": block(filt), "raw": block(raw), "false_accept_codes": false_codes.most_common(12), "lethe_only_codes": lethe_codes.most_common(12)}
+(run / "sites.jsonl").write_text("\n".join(json.dumps(x) for x in sites) + "\n")
 (run / "report.json").write_text(json.dumps({"summary": summary, "excluded_files": excluded_files, "files": per_file}, indent=1))
 f_, r_ = summary["filtered"], summary["raw"]
 md = [f"# Regression baseline: {meta['tag']}, run {meta['run']}", "",
