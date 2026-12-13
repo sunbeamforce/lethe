@@ -64,3 +64,20 @@ class CopyOfDmlTest {
         }
     }
 }
+
+class DropColumnPartitionKeyTest {
+    @Test fun droppingAnEarlierColumnKeepsThePartitionKeyRight() = LetheServer().use { s ->
+        DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+            c.createStatement().use { st ->
+                st.execute("create table p (b int, junk int, a int) partition by range (a, b)")
+                st.execute("alter table p drop column junk")
+                st.execute("create table p1 (b int, a int)")
+                st.execute("alter table p attach partition p1 for values from (0,0) to (10,10)")
+                st.execute("insert into p values (1, 2)")
+                st.executeQuery("select count(*) from p1").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+                val e = try { st.execute("alter table p drop column a"); null } catch (e: SQLException) { e }
+                assertEquals("42P16", e?.sqlState)
+            }
+        }
+    }
+}

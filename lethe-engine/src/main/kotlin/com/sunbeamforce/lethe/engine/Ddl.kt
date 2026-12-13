@@ -1115,6 +1115,7 @@ internal class Ddl(private val s: EngineSession) {
     internal fun dropColumn(t: Table, cmd: S.AlterCommand.DropColumn) {
         val i = t.columnIndex(cmd.name)
         if (i < 0) { if (cmd.ifExists) return; throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${cmd.name}\" of relation \"${t.name}\" does not exist") }
+        if (t.partitionKey?.columns?.contains(i) == true) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "cannot drop column \"${cmd.name}\" because it is part of the partition key of relation \"${t.name}\"")
         t.policies.firstOrNull { cmd.name in it.columns }?.let { p ->
             if (!cmd.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop column ${cmd.name} of table ${t.name} because other objects depend on it").withDetail("policy ${p.name} on table ${t.name} depends on column ${cmd.name} of table ${t.name}").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             val gone = t.policies.filter { cmd.name in it.columns }; t.policies.removeAll(gone); s.undo += { t.policies.addAll(gone) }
@@ -1135,6 +1136,7 @@ internal class Ddl(private val s: EngineSession) {
         oldCons.forEach { (c, cols) -> c.columns = cols.map(shift) }
         oldFks.forEach { (fk, cols, refs) -> if (fk.table === t) fk.columns = cols.map(shift); if (fk.refTable === t) fk.refColumns = refs.map(shift) }
         t.plainIndexes.replaceAll { _, cols -> cols.map(shift) }
+        t.partitionKey?.let { k -> val old = t.partitionKey; t.partitionKey = PartitionKey(k.strategy, k.columns.map(shift)); s.undo += { t.partitionKey = old } }
         val goneChecks = t.checks.filter { ck -> try { Analyzer(s.session).bind(ck.expr, Queries.scopeOf(t, null)); false } catch (e: PgException) { true } }
         t.checks.removeAll(goneChecks.toSet()); s.undo += { t.checks.addAll(goneChecks) }
         ensureViewsStillWork(t, "drop column ${cmd.name}", cmd.cascade)
