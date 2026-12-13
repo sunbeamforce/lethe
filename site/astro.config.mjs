@@ -34,6 +34,7 @@ export default defineConfig({
         {
           label: 'Evidence',
           items: [
+            { slug: 'evidence/equivalence-dashboard', label: 'Equivalence dashboard' },
             { slug: 'evidence/known-gaps', label: 'Known gaps' },
             { slug: 'evidence/catalog-coverage', label: 'Catalog coverage' },
             { slug: 'evidence/function-coverage', label: 'Function coverage' },

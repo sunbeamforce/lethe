@@ -1,0 +1,68 @@
+{
+ "catalog": {
+  "different": 10,
+  "missing": 139,
+  "relations": 209,
+  "same": 60
+ },
+ "functions": {
+  "all": 3287,
+  "differ": 48,
+  "documented_user_facing": 1631,
+  "missing": 325,
+  "probed": 812,
+  "same": 439
+ },
+ "lethe": {
+  "collected": "2026-12-14",
+  "commit": "f8cc431",
+  "version": "0.2.0-SNAPSHOT"
+ },
+ "probes": {
+  "agree": 150,
+  "probes": 176
+ },
+ "regress": {
+  "connection_lost": [
+   "timestamp",
+   "infinite_recurse",
+   "arrays",
+   "json",
+   "jsonb"
+  ],
+  "evaluated": 192,
+  "excluded": 32,
+  "filtered": {
+   "agreement_percent": 43.4,
+   "false_accept": 925,
+   "lethe_only": {
+    "cascade": 1684,
+    "internal_error": 133,
+    "missing_catalog": 780,
+    "missing_function": 1000,
+    "missing_type": 424,
+    "other_lethe_only": 1399,
+    "refused": 2787
+   },
+   "oracle_error_sites": 4548,
+   "same_code": 1972,
+   "wrong_code": 1651
+  },
+  "identical": 10,
+  "lethe_commit": "f5cea40",
+  "oracle": "PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1)",
+  "run": "20261213-155749",
+  "scripts": 224,
+  "tag": "REL_16_STABLE"
+ },
+ "synthetic": {
+  "corpora": 127,
+  "match": 127
+ },
+ "versions": {
+  "corpora": 127,
+  "pg16_17": 127,
+  "pg18": 109,
+  "pg19": 102
+ }
+}

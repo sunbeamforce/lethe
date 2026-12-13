@@ -15,6 +15,11 @@ internal = [f for f in fns if f["internal"]]
 other = [f for f in fns if not f["internal"] and not f["documented"]]
 c = collections.Counter(f["status"] for f in user)
 probed = [f for f in user if not f["status"].startswith("not-probed")]
+def mask(s):
+    """Volatile parts of an outcome (timestamps, timings, ports, generated names) are replaced, so that regenerating the page gives the same text."""
+    s = re.sub(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}(:?\d{2})?)?", "<timestamp>", s)
+    s = re.sub(r"\d+(\.\d+)? ms", "N ms", s)
+    return re.sub(r"\d{4,}", "N", s)
 def pct(a, b): return f"{100 * a / b:.0f}%" if b else "-"
 NOT = {"not-probed-argument-types": "argument types the sampler cannot build (arrays of unusual types, `internal`, polymorphic and composite arguments)", "not-probed-sample-rejected": "the sample arguments are rejected by PostgreSQL itself",
        "not-probed-volatile": "volatile (the result differs on every call, or the call changes state)", "not-probed-ordered-set": "ordered-set aggregates (covered by the feature probes)"}
@@ -31,7 +36,7 @@ for f in user:
 out += [f"## Missing documented functions ({len(miss)} names, {c['missing']} signatures)", "", ", ".join(f"`{n}`" + (f" ({len(s)})" if len(s) > 1 else "") for n, s in sorted(miss.items())), ""]
 diff = [f for f in user if f["status"] in ("different-value", "other-error")]
 out += [f"## Documented functions that answer differently ({len(diff)})", "", "| Function | Result | What differs |", "|---|---|---|"]
-for f in diff: out.append(f"| `{f['signature']}` | {f['status'].replace('-', ' ')} | {f['detail'].replace('|', '/')} |")
+for f in diff: out.append(f"| `{f['signature']}` | {f['status'].replace('-', ' ')} | {mask(f['detail']).replace('|', '/')} |")
 out += ["", f"Some entries are differences by nature (`now()` style values, `version()`, the client address); they are listed anyway, because the page is generated and not edited."]
 text = "\n".join(out) + "\n"
 target = ROOT / "docs" / "compat" / "function-coverage.md"

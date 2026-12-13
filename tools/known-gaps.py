@@ -20,7 +20,13 @@ differ = [p for p in probes if p["differences"]]
 areas = collections.OrderedDict((a, [p for p in probes if p["area"] == a]) for a in sorted({p["area"] for p in probes}))
 AREA = {"aggregate": "Aggregates", "window": "Window functions", "query": "Queries and syntax", "dml": "Data changes", "ddl": "Definitions (DDL)", "program": "Functions, procedures and triggers",
         "tx": "Transactions and locks", "admin": "Administration, extensions and catalogs", "types": "Types"}
+def mask(s):
+    """Volatile parts of an outcome (timestamps, timings, ports, generated names) are replaced, so that regenerating the page gives the same text."""
+    s = re.sub(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?([+-]\d{2}(:?\d{2})?)?", "<timestamp>", s)
+    s = re.sub(r"\d+(\.\d+)? ms", "N ms", s)
+    return re.sub(r"\d{4,}", "N", s)
 def outcome(s):
+    s = mask(s)
     m = re.match(r"error (\w{5}): (?:ERROR: )?(.*)", s)
     if m:
         kind = {"0A000": "refused (named)", "42883": "no such function", "42704": "no such type"}.get(m.group(1))

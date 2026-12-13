@@ -27,50 +27,50 @@ PostgreSQL's catalog holds 3287 of them. 1651 are **internal** (PostgreSQL itsel
 
 | Function | Result | What differs |
 |---|---|---|
-| `convert(bytea,name,name)` | other error | PostgreSQL OK:\x61; Lethe ERR:22023 |
-| `convert_from(bytea,name)` | other error | PostgreSQL OK:a; Lethe ERR:22023 |
-| `convert_to(text,name)` | other error | PostgreSQL OK:\x616263; Lethe ERR:22023 |
-| `current_database()` | different value | PostgreSQL OK:bench_1_13375; Lethe OK:bench_1 |
+| `convert(bytea,name,name)` | other error | PostgreSQL OK:\x61; Lethe ERR:N |
+| `convert_from(bytea,name)` | other error | PostgreSQL OK:a; Lethe ERR:N |
+| `convert_to(text,name)` | other error | PostgreSQL OK:\xN; Lethe ERR:N |
+| `current_database()` | different value | PostgreSQL OK:bench_1_N; Lethe OK:bench_1 |
 | `format_type(oid,integer)` | different value | PostgreSQL OK:???; Lethe OK:unknown |
-| `get_bit(bytea,bigint)` | other error | PostgreSQL OK:0; Lethe ERR:42804 |
-| `inet_client_port()` | different value | PostgreSQL OK:50870; Lethe OK:<null> |
-| `inet_server_port()` | different value | PostgreSQL OK:50863; Lethe OK:5432 |
+| `get_bit(bytea,bigint)` | other error | PostgreSQL OK:0; Lethe ERR:N |
+| `inet_client_port()` | different value | PostgreSQL OK:N; Lethe OK:<null> |
+| `inet_server_port()` | different value | PostgreSQL OK:N; Lethe OK:N |
 | `json_strip_nulls(json)` | different value | PostgreSQL OK:{"a":1}; Lethe OK:{"a" : 1} |
-| `like_escape(bytea,bytea)` | other error | PostgreSQL OK:\x5c; Lethe ERR:42804 |
-| `now()` | different value | PostgreSQL OK:2026-12-14 01:28:51.340991+06; Lethe OK:2026-12-14 01:28:51.341202+06 |
-| `pg_backend_pid()` | different value | PostgreSQL OK:91329; Lethe OK:1002 |
+| `like_escape(bytea,bytea)` | other error | PostgreSQL OK:\x5c; Lethe ERR:N |
+| `now()` | different value | PostgreSQL OK:<timestamp>; Lethe OK:<timestamp> |
+| `pg_backend_pid()` | different value | PostgreSQL OK:N; Lethe OK:N |
 | `pg_char_to_encoding(name)` | different value | PostgreSQL OK:19; Lethe OK:-1 |
-| `pg_conf_load_time()` | different value | PostgreSQL OK:2026-12-14 01:28:50.472375+06; Lethe OK:2026-12-14 01:28:50.822+06 |
+| `pg_conf_load_time()` | different value | PostgreSQL OK:<timestamp>; Lethe OK:<timestamp> |
 | `pg_current_snapshot()` | different value | PostgreSQL OK:731:731:; Lethe OK:273:274: |
 | `pg_current_xact_id()` | different value | PostgreSQL OK:731; Lethe OK:274 |
 | `pg_current_xact_id_if_assigned()` | different value | PostgreSQL OK:<null>; Lethe OK:275 |
 | `pg_encoding_to_char(integer)` | different value | PostgreSQL OK:EUC_JP; Lethe OK:UTF8 |
 | `pg_function_is_visible(oid)` | different value | PostgreSQL OK:<null>; Lethe OK:t |
-| `pg_postmaster_start_time()` | different value | PostgreSQL OK:2026-12-14 01:28:50.476183+06; Lethe OK:2026-12-14 01:28:50.822+06 |
+| `pg_postmaster_start_time()` | different value | PostgreSQL OK:<timestamp>; Lethe OK:<timestamp> |
 | `pg_size_pretty(numeric)` | different value | PostgreSQL OK:1.5 bytes; Lethe OK:2 bytes |
 | `pg_table_is_visible(oid)` | different value | PostgreSQL OK:<null>; Lethe OK:t |
 | `pg_type_is_visible(oid)` | different value | PostgreSQL OK:<null>; Lethe OK:t |
-| `polygon(circle)` | different value | PostgreSQL OK:((-1,0),(-0.8660254037844387,0.49999999999999994),(-0.500; Lethe OK:((-1,0),(-0.8660254037844387,0.49999999999999994),(-0.500 |
-| `regexp_replace(text,text,text,integer)` | other error | PostgreSQL OK:abc; Lethe ERR:42804 |
-| `set_bit(bytea,bigint,integer)` | other error | PostgreSQL OK:\x63; Lethe ERR:42804 |
-| `sin(double precision)` | different value | PostgreSQL OK:0.9974949866040544; Lethe OK:0.9974949866040543 |
+| `polygon(circle)` | different value | PostgreSQL OK:((-1,0),(-0.N,0.N),(-0.500; Lethe OK:((-1,0),(-0.N,0.N),(-0.500 |
+| `regexp_replace(text,text,text,integer)` | other error | PostgreSQL OK:abc; Lethe ERR:N |
+| `set_bit(bytea,bigint,integer)` | other error | PostgreSQL OK:\x63; Lethe ERR:N |
+| `sin(double precision)` | different value | PostgreSQL OK:0.N; Lethe OK:0.N |
 | `slope(point,point)` | different value | PostgreSQL OK:Infinity; Lethe OK:NaN |
-| `statement_timestamp()` | different value | PostgreSQL OK:2026-12-14 01:28:51.570327+06; Lethe OK:2026-12-14 01:28:51.570498+06 |
-| `tan(double precision)` | different value | PostgreSQL OK:14.10141994717172; Lethe OK:14.101419947171719 |
+| `statement_timestamp()` | different value | PostgreSQL OK:<timestamp>; Lethe OK:<timestamp> |
+| `tan(double precision)` | different value | PostgreSQL OK:14.N; Lethe OK:14.N |
 | `to_char(bigint,text)` | other error | PostgreSQL OK:a; Lethe ERR:0A000 |
 | `to_char(double precision,text)` | other error | PostgreSQL OK:a; Lethe ERR:0A000 |
 | `to_char(integer,text)` | other error | PostgreSQL OK:a; Lethe ERR:0A000 |
 | `to_char(numeric,text)` | other error | PostgreSQL OK:a; Lethe ERR:0A000 |
 | `to_char(real,text)` | other error | PostgreSQL OK:a; Lethe ERR:0A000 |
-| `to_date(text,text)` | different value | PostgreSQL OK:0001-01-01 BC; Lethe OK:0001-01-01 |
-| `to_timestamp(text,text)` | different value | PostgreSQL OK:0001-01-01 00:00:00+06:01:40 BC; Lethe OK:0001-01-01 00:00:00+06:01:40 |
-| `transaction_timestamp()` | different value | PostgreSQL OK:2026-12-14 01:28:51.663748+06; Lethe OK:2026-12-14 01:28:51.663862+06 |
-| `ts_headline(json,tsquery)` | other error | PostgreSQL OK:{"a":1}; Lethe ERR:42804 |
-| `ts_headline(jsonb,tsquery)` | other error | PostgreSQL OK:{"a": 1}; Lethe ERR:42804 |
+| `to_date(text,text)` | different value | PostgreSQL OK:N-01-01 BC; Lethe OK:N-01-01 |
+| `to_timestamp(text,text)` | different value | PostgreSQL OK:<timestamp>:40 BC; Lethe OK:<timestamp>:40 |
+| `transaction_timestamp()` | different value | PostgreSQL OK:<timestamp>; Lethe OK:<timestamp> |
+| `ts_headline(json,tsquery)` | other error | PostgreSQL OK:{"a":1}; Lethe ERR:N |
+| `ts_headline(jsonb,tsquery)` | other error | PostgreSQL OK:{"a": 1}; Lethe ERR:N |
 | `ts_rank(tsvector,tsquery)` | different value | PostgreSQL OK:1e-16; Lethe OK:1e-20 |
-| `ts_rank(tsvector,tsquery,integer)` | different value | PostgreSQL OK:6.3092976e-17; Lethe OK:6.3092975e-21 |
+| `ts_rank(tsvector,tsquery,integer)` | different value | PostgreSQL OK:6.Ne-17; Lethe OK:6.Ne-21 |
 | `ts_rank_cd(tsvector,tsquery)` | different value | PostgreSQL OK:0; Lethe OK:0.1 |
-| `ts_rank_cd(tsvector,tsquery,integer)` | different value | PostgreSQL OK:0; Lethe OK:0.09102392 |
+| `ts_rank_cd(tsvector,tsquery,integer)` | different value | PostgreSQL OK:0; Lethe OK:0.N |
 | `txid_current()` | different value | PostgreSQL OK:732; Lethe OK:456 |
 | `txid_current_if_assigned()` | different value | PostgreSQL OK:<null>; Lethe OK:457 |
 | `txid_current_snapshot()` | different value | PostgreSQL OK:733:733:; Lethe OK:458:459: |
