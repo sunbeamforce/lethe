@@ -561,7 +561,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 if (own && !explicit) beginImplicit(true)           // a COMMIT inside ended the block; the next statement starts a new one
                 onResult(execute(bindStatement(stmt, Analyzer(session), sql), emptyList()))
             }
-        } catch (e: Throwable) { if (own) endImplicit(false); throw e }
+        } catch (e: Throwable) { if (own) endImplicit(false); throw crashSafe(e) }
         if (own) endImplicit(true)?.let { throw it }
     }
 
@@ -728,6 +728,16 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         else -> null
     }
 
+    /**
+     * A stack or heap overflow is an [Error], which no `catch (e: Exception)` of the server sees: it used to end the connection's thread and with it the client's
+     * connection. PostgreSQL turns both into errors of the statement (54001 stack depth limit exceeded, 53200 out of memory) and the session goes on; so does Lethe.
+     */
+    private fun crashSafe(e: Throwable): Throwable = when (e) {
+        is StackOverflowError -> PgException("54001", "stack depth limit exceeded").also { it.hint = "Increase the configuration parameter \"max_stack_depth\" (currently ${settings["max_stack_depth"] ?: "2MB"}), after ensuring the platform's stack depth limit is adequate." }
+        is OutOfMemoryError -> PgException("53200", "out of memory").also { it.detail = "Failed on a request that did not fit in the memory of this JVM." }
+        else -> e
+    }
+
     private fun <T> guarded(body: () -> T): T {
         RegClass.resolver.set { n -> relationOid(n) }
         RegObjects.resolver.set { kind, text -> regObject(kind, text) }
@@ -737,7 +747,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         if (auto) { xid = mgr.begin(); family.clear(); family += xid; txStart = engine.nowMicros(); xactStartMicros = txStart }
         val r = try { body() } catch (e: Throwable) {
             if (auto) finish(false) else abortCurrentLevel()
-            throw e
+            throw crashSafe(e)
         }
         if (auto) finish(true)          // a deferred check that fails here rolls the statement back and raises its error
         return r

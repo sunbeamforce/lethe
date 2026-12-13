@@ -146,6 +146,7 @@ internal object Rows {
         val old = arr ?: emptyList()
         val hi = if (old.isEmpty()) index else lo + old.size - 1
         val newLo = minOf(lo, index); val newHi = maxOf(hi, index)
+        if (newHi.toLong() - newLo.toLong() + 1 > 134_217_727L) throw PgException("54000", "array size exceeds the maximum allowed (134217727)")
         val out = ArrayList<Any?>(newHi - newLo + 1)
         for (k in newLo..newHi) out += if (old.isNotEmpty() && k in lo..hi) old[k - lo] else null
         out[index - newLo] = set(out[index - newLo], type.element, plan, at + 1, value)
