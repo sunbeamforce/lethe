@@ -3,6 +3,8 @@
 # Copyright 2026 Sunbeamforce Limited
 # Consumer smoke test: a Maven project and a Gradle project outside the reactor use the staged artifacts (tools/validate-bundle.py's input) with the JUnit extension;
 # a Spring Boot project (docs/guides/migrating.md) runs its tests that need no Docker. The exit code is 1 if any consumer fails.
+# LETHE_CONSUMER_M2=<directory>: one shared local Maven repository for all Maven consumers (default: a fresh one each). CI points it at its dependency cache, so the
+# third-party dependencies are not downloaded from Maven Central again and again (Central answers shared runner addresses with HTTP 429).
 # Usage: [CLASH=1] tools/consumer-smoke.sh <staging-repo-directory-or-https-URL> <version> [jdk-home ...]   (CLASH=1: the consumer also depends on Chicory 1.6.1, which must not matter)     (default JDKs: the current JAVA_HOME). Gradle: GRADLE=/path/to/gradle-or-gradlew.
 set -euo pipefail
 case "$1" in
@@ -12,6 +14,7 @@ esac
 VER="$2"; shift 2; HERE="$(cd "$(dirname "$0")" && pwd)"
 JDKS=("$@"); [ ${#JDKS[@]} -eq 0 ] && JDKS=("${JAVA_HOME:?set JAVA_HOME or pass JDK homes}")
 FAILED=0
+M2="${LETHE_CONSUMER_M2:-}"
 # run <title> <directory> <command...>: runs the command in the directory, prints the lines that matter and remembers a failure (the exit code of the build, not of the filter)
 run() {
   local title="$1" dir="$2"; shift 2
@@ -34,14 +37,14 @@ dep="".join("    <dependency><groupId>com.dylibso.chicory</groupId><artifactId>%
 open(p,"w").write(s.replace("  <dependencies>\n","  <dependencies>\n"+dep,1))
 PY
   fi
-  JAVA_HOME="$J" run "Maven consumer on $JV" "$W" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dmaven.repo.local="$W/.m2" test
+  JAVA_HOME="$J" run "Maven consumer on $JV" "$W" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dmaven.repo.local="${M2:-$W/.m2}" test
   if [ -n "${GRADLE:-}" ]; then
     G="$(mktemp -d)"; cp -R "$HERE/consumer-smoke/gradle/." "$G/"
     JAVA_HOME="$J" run "Gradle consumer on $JV" "$G" "$GRADLE" --no-daemon -Plethe.repo="$REPO_URL" -Plethe.version="$VER" ${CLASH:+-Plethe.clash=true} -Dorg.gradle.java.installations.paths="$J" test
   fi
   if [ -n "$FIRST" ] && [ -z "${CLASH:-}" ]; then   # the Spring Boot project once, on the first JDK
     SP="$(mktemp -d)"; cp -R "$HERE/consumer-smoke/spring-migration/." "$SP/"
-    JAVA_HOME="$J" run "Spring Boot migration consumer on $JV" "$SP" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dmaven.repo.local="$SP/.m2" \
+    JAVA_HOME="$J" run "Spring Boot migration consumer on $JV" "$SP" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dmaven.repo.local="${M2:-$SP/.m2}" \
       test -Dtest='SqlDifferencesTest,OrderRepositoryTest,LethePlainTest'
   fi
   FIRST=""

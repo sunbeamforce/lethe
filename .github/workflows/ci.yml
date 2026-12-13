@@ -49,6 +49,12 @@ jobs:
         run: tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -Dgroups=warm-up-selects-no-tests verify dependency:resolve dependency:resolve-plugins
       - name: Download the PostgreSQL binaries of both differential rows (the default version came with the step above)
         run: tools/ci-retry.sh mvn -B -Dzonky.binaries.version=17.12.0 -Dgroups=warm-up-selects-no-tests test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
+      # The consumer projects (tools/consumer-smoke) have their own third-party dependencies (Flyway, Spring Boot, Testcontainers, H2). Resolving them here, against the
+      # released 0.1.0 on Central, puts them in the cache; the Lethe artifacts are removed again so that the consumer checks of release-checks use the staged bundle.
+      - name: Download the third-party dependencies of the consumer projects
+        run: |
+          LETHE_CONSUMER_M2="$HOME/.m2/repository" tools/ci-retry.sh tools/consumer-smoke.sh https://repo1.maven.org/maven2 0.1.0 "$JAVA_HOME" || echo "warm-up incomplete (not fatal)"
+          rm -rf "$HOME/.m2/repository/com/sunbeamforce"
 
   # Unit tests of every module on Linux x64 and arm64 and three JDKs. The default build needs no native library and no Docker.
   build:
@@ -211,6 +217,9 @@ jobs:
         run: tools/wasm/build-wasm.sh --check
       - name: Stage the bundle, validate it, consume it from Maven and Gradle
         run: |
+          # the consumers share the restored dependency cache for third-party artifacts, but must take Lethe itself from the staged bundle only
+          rm -rf "$HOME/.m2/repository/com/sunbeamforce"
+          export LETHE_CONSUMER_M2="$HOME/.m2/repository"
           tools/ci-retry.sh mvn -B -Prelease -Drevision=0.1.0 -DskipTests clean deploy "-DaltDeploymentRepository=dryrun::file:$PWD/target/staging-repo"
           python3 tools/validate-bundle.py target/staging-repo
           GRADLE=gradle tools/ci-retry.sh tools/consumer-smoke.sh target/staging-repo 0.1.0 "$JAVA_HOME"
