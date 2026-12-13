@@ -16,6 +16,7 @@ Tests that run on H2 or HSQLDB in PostgreSQL mode and production on PostgreSQL d
 
 Add Lethe and the PostgreSQL JDBC driver as test dependencies (Maven; JUnit 5 itself is assumed to be there already):
 
+<!-- verified-by: tools/consumer-smoke/maven/pom.xml -->
 ```xml
 <dependency>
   <groupId>com.sunbeamforce</groupId>

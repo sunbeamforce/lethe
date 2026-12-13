@@ -17,6 +17,8 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/sunbeamforce/lethe' }],
       customCss: ['./src/styles/custom.css'],
       components: { Footer: './src/components/Footer.astro' },
+      // Long lines (SQL, error messages, XML) wrap instead of being cut off at the edge of the block; indentation is kept on the wrapped lines.
+      expressiveCode: { defaultProps: { wrap: true, preserveIndent: true } },
       lastUpdated: false,
       credits: false,
       sidebar: [

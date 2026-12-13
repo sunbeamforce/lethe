@@ -8,8 +8,18 @@ Lethe and the PostgreSQL JDBC driver, both as test dependencies. Lethe does not 
 
 <!-- verified-by: tools/consumer-smoke/maven/pom.xml -->
 ```xml
-<dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>0.1.0</version><scope>test</scope></dependency>
-<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.7</version><scope>test</scope></dependency>
+<dependency>
+  <groupId>com.sunbeamforce</groupId>
+  <artifactId>lethe-junit</artifactId>
+  <version>0.1.0</version>
+  <scope>test</scope>
+</dependency>
+<dependency>
+  <groupId>org.postgresql</groupId>
+  <artifactId>postgresql</artifactId>
+  <version>42.7.7</version>
+  <scope>test</scope>
+</dependency>
 ```
 
 Gradle:

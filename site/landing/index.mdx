@@ -47,8 +47,18 @@ Add Lethe and the PostgreSQL driver as test dependencies:
 
 {/* verified-by: tools/consumer-smoke/maven/pom.xml */}
 ```xml
-<dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>{{VERSION}}</version><scope>test</scope></dependency>
-<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.7</version><scope>test</scope></dependency>
+<dependency>
+  <groupId>com.sunbeamforce</groupId>
+  <artifactId>lethe-junit</artifactId>
+  <version>{{VERSION}}</version>
+  <scope>test</scope>
+</dependency>
+<dependency>
+  <groupId>org.postgresql</groupId>
+  <artifactId>postgresql</artifactId>
+  <version>42.7.7</version>
+  <scope>test</scope>
+</dependency>
 ```
 
 Then put `@LetheTest` on a test class and take a `Lethe` parameter: `lethe.connection()` is a plain JDBC connection to a PostgreSQL-compatible database, and `lethe.jdbcUrl()` goes to Flyway, Liquibase or Hibernate. The [getting started guide]({{BASE}}/guides/getting-started/) has the complete first test; Spring Boot projects use a starter instead.

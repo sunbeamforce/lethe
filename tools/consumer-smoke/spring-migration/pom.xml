@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright 2026 Sunbeamforce Limited -->
+<!-- The project of docs/guides/migrating.md: a Spring Boot application whose tests ran on H2 or on Testcontainers and now run on Lethe. tools/consumer-smoke.sh runs
+     the tests that need no Docker against the staged artifacts. The profile "real" (-Dspring.profiles.active=real) runs the same repository test on a real
+     PostgreSQL in Docker (not run in CI: Docker Hub rate limits on shared runners). -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.16</version></parent>
+  <groupId>demo</groupId><artifactId>spring-migration</artifactId><version>1</version>
+  <properties>
+    <java.version>17</java.version>
+    <lethe.version>0.1.0</lethe.version>
+    <lethe.repo>https://repo1.maven.org/maven2</lethe.repo>
+  </properties>
+  <repositories>
+    <repository><id>staging</id><url>${lethe.repo}</url></repository>
+  </repositories>
+  <dependencies>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency>
+      <groupId>com.sunbeamforce</groupId>
+      <artifactId>lethe-spring-boot-starter</artifactId>
+      <version>${lethe.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>${lethe.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-testcontainers</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
+  </dependencies>
+</project>

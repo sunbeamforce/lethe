@@ -35,6 +35,11 @@ def anchors(path):
         _anchor_cache[path] = out
     return _anchor_cache[path]
 
+def xml_norm(text):
+    """One line, no space between tags, and no version on a com.sunbeamforce artifact (the test projects take it from the BOM; versions are rule 2)."""
+    t = re.sub(r">\s+<", "><", re.sub(r"\s+", " ", text).strip())
+    return re.sub(r"(<artifactId>lethe-[a-z0-9-]+</artifactId>)<version>[^<]*</version>", r"\1", t)
+
 def norm(line):
     line = re.sub(r"\s+", " ", line.strip())
     if "com.sunbeamforce" in line:
@@ -50,6 +55,11 @@ for f in files:
         src = ROOT / path_s
         if not src.is_file():
             findings.append(f"{rel}: verified-by file {path_s} does not exist"); continue
+        if m.group(3).lstrip().startswith("<"):  # XML: every <dependency> element must occur in the tested file, whatever its line breaks
+            have_xml = xml_norm(src.read_text())
+            for el in re.findall(r"<dependency>.*?</dependency>", xml_norm(m.group(3))):
+                if el not in have_xml: findings.append(f"{rel}: dependency not found in {path_s}: {el[:100]}")
+            continue
         have = {norm(l) for l in src.read_text().splitlines()}
         for l in m.group(3).splitlines():
             if l.strip() and norm(l) not in have:

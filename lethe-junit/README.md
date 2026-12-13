@@ -4,8 +4,14 @@
 
 `@LetheTest` on the class and a `Lethe` parameter in tests; see [Getting started](../docs/guides/getting-started.md) and [Recipes](../docs/guides/recipes.md).
 
+<!-- verified-by: tools/consumer-smoke/maven/pom.xml -->
 ```xml
-<dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>0.1.0</version><scope>test</scope></dependency>
+<dependency>
+  <groupId>com.sunbeamforce</groupId>
+  <artifactId>lethe-junit</artifactId>
+  <version>0.1.0</version>
+  <scope>test</scope>
+</dependency>
 ```
 
 Also add the PostgreSQL JDBC driver (`org.postgresql:postgresql`) as a test dependency: it is not pulled in for you.
