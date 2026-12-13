@@ -22,7 +22,7 @@ if version is None:
     version = m.group(1) if m else sys.exit("no released version in CHANGELOG.md")
 version = version.lstrip("v")
 
-COMPAT = ["matrix", "ci-claims", "g2-report", "benchmark-refresh-2026-12-09", "gap-catalogue", "pg17-known-gaps", "explain", "serializable",
+COMPAT = ["matrix", "ci-claims", "g2-report", "benchmark-refresh-2026-12-09", "pg17-known-gaps", "explain", "serializable",
           "table-locks", "roles-privileges-and-row-security", "type-aliases", "licence-report"]
 PAGES = {}  # source path (relative to the repository) -> slug
 for p in sorted((ROOT / "docs" / "guides").glob("*.md")): PAGES[f"docs/guides/{p.name}"] = f"guides/{p.stem}"

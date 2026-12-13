@@ -34,7 +34,7 @@ Tests that run on H2 or HSQLDB in PostgreSQL mode, and production on PostgreSQL,
     About a quarter of a second from JVM start to the first answered query (about twice H2's cold start), about 2 ms for a migrated copy plus a first query, and a reset in well under a millisecond after a small test. [Measurements]({{BASE}}/evidence/benchmark-refresh-2026-12-09/).
   </Card>
   <Card title="Honest about its limits" icon="warning">
-    Where Lethe cannot match PostgreSQL it fails with a named error (SQLSTATE `0A000`) instead of answering differently. The list of what is missing is public: the [gap catalogue]({{BASE}}/evidence/gap-catalogue/) and the [matrix]({{BASE}}/evidence/matrix/).
+    Where Lethe cannot match PostgreSQL it fails with a named error (SQLSTATE `0A000`) instead of answering differently. What is refused is public: the [matrix]({{BASE}}/evidence/matrix/) lists every refusal, and [what Lethe is not]({{BASE}}/guides/what-lethe-is-not/) lists the limits.
   </Card>
   <Card title="Works with" icon="puzzle">
     JUnit 5, Spring Boot 3.2+ and 4.x, Flyway, Liquibase, Hibernate and JPA, plain JDBC. Not yet checked: jOOQ, Spring Batch, Spring Session and Quartz. [Recipes]({{BASE}}/guides/recipes/).

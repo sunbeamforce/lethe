@@ -63,7 +63,7 @@ Standalone: `java -cp ... com.sunbeamforce.lethe.server.MainKt [port]` starts a 
 
 ## How we know it matches
 
-Behaviour is derived from the PostgreSQL documentation and checked statement by statement against a real PostgreSQL 16.16 server (never from its source code): 127 SQL corpora compared on result sets, column types, update counts and SQLSTATE; hundreds of generated lock scenarios and multi-session scripts with observed blocking; a schedule fuzzer for `SERIALIZABLE`; migration scripts from public open-source projects. Results and the known differences are in [docs/compat/](docs/compat/). An unsupported construct fails with a named error; where Lethe knowingly differs, the compat pages say so.
+Behaviour is derived from the PostgreSQL documentation and checked statement by statement against a real PostgreSQL 16.16 server (never from its source code): 127 SQL corpora compared on result sets, column types, update counts and the exact SQLSTATE (decimals with their scale, doubles to 15 digits); hundreds of generated lock scenarios and multi-session scripts with observed blocking; a schedule fuzzer for `SERIALIZABLE`; migration scripts from public open-source projects. Results and the known differences are in [docs/compat/](docs/compat/). An unsupported construct fails with a named error; where Lethe knowingly differs, the compat pages say so.
 
 ## Limits to know about
 

@@ -100,7 +100,7 @@ The same statements, run on H2 2.3.232 in PostgreSQL mode (the version Spring Bo
 | `where flag = 1` on a boolean | error | error `42883` | `where flag` or `= true` |
 | table created as `Mixed`, found in `information_schema` as `mixed` | not found (names are stored upper case) | found | use lower case names |
 
-The statements in the table are the ones measured; it is not a complete list. What Lethe supports is in the [compatibility matrix](../compat/matrix.md), and what it refuses is in the [gap catalogue](../compat/gap-catalogue.md).
+The statements in the table are the ones measured; it is not a complete list. What Lethe supports is in the [compatibility matrix](../compat/matrix.md), and what it refuses is in the same matrix (section "Refused with a named error") and in [what Lethe is not](what-lethe-is-not.md).
 
 ## From H2 without Spring
 
@@ -213,5 +213,5 @@ After: the `LethePlainTest` above. `@Container` and the container fields go; `po
 
 * **Delete what is no longer used:** the H2 or Testcontainers dependencies, `schema-h2.sql`, dialect and datasource overrides, test-only migrations.
 * **Check test isolation.** If tests used `@Transactional` rollback or `@DirtiesContext` only to keep the database clean, they may not need to now. Beware the opposite: a test that changes the schema inside the test behaves in surprising ways ([Troubleshooting](troubleshooting.md)).
-* **Expect a first run with some red.** Failures that name a feature are Lethe refusing something it cannot do correctly (SQLSTATE `0A000`); look them up in the [matrix](../compat/matrix.md) and the [gap catalogue](../compat/gap-catalogue.md), and if your tests need it, tell us.
+* **Expect a first run with some red.** Failures that name a feature are Lethe refusing something it cannot do correctly (SQLSTATE `0A000`); look them up in the [matrix](../compat/matrix.md) (section "Refused with a named error"), and if your tests need it, tell us.
 * **Start-up.** No container and no download. The first statement in a JVM loads the SQL parser (about 0.1 s); after that statements are in-process.

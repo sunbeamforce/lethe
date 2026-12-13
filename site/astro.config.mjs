@@ -38,7 +38,6 @@ export default defineConfig({
             { slug: 'evidence/ci-claims', label: 'What CI proves' },
             { slug: 'evidence/g2-report', label: 'Gate G2 report' },
             { slug: 'evidence/benchmark-refresh-2026-12-09', label: 'Benchmarks' },
-            { slug: 'evidence/gap-catalogue', label: 'Gap catalogue' },
             { slug: 'evidence/pg17-known-gaps', label: 'PostgreSQL 17 gaps' },
             { slug: 'evidence/explain', label: 'EXPLAIN' },
             { slug: 'evidence/serializable', label: 'SERIALIZABLE' },
