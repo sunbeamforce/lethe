@@ -53,7 +53,9 @@ internal class CopyCommands(private val s: EngineSession) {
     // ---- COPY TO STDOUT ------------------------------------------------------------------------------------------------------------
 
     private fun copyTo(st: S.Copy, f: Format): Result {
-        val select: S.Select = st.query ?: run {
+        val q = st.query
+        if (q != null && q !is S.Select) return copyOutOfDml(q, st, f)
+        val select: S.Select = (q as S.Select?) ?: run {
             val name = st.table!!
             val rel = s.relationOf(name)
             if (rel is View) throw PgException("42809", "cannot copy from view \"${rel.name}\"").also { it.hint = "Try the COPY (SELECT ...) TO variant." }
@@ -65,15 +67,34 @@ internal class CopyCommands(private val s: EngineSession) {
         }
         val plan = s.queries.planSelect(select, Analyzer(s.session), null)
         val rows = plan.run(EvalContext(emptyArray(), s), s.snapshot())
+        return copyOut(plan.columns, rows, st, f)
+    }
+
+    /** `COPY (INSERT|UPDATE|DELETE|MERGE ... RETURNING ...) TO STDOUT`: the statement runs and its RETURNING rows are what is copied. */
+    private fun copyOutOfDml(q: S, st: S.Copy, f: Format): Result {
+        val a = Analyzer(s.session)
+        val p = when (q) {
+            is S.Insert -> s.dml.planInsert(q, a)
+            is S.Update -> s.dml.planUpdate(q, a)
+            is S.Delete -> s.dml.planDelete(q, a)
+            is S.Merge -> s.dml.planMerge(q, a)
+            else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "COPY query must be a SELECT, INSERT, UPDATE, DELETE or MERGE")
+        }
+        val cols = p.columns ?: throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "COPY query must have a RETURNING clause")
+        val r = p.run(EvalContext(emptyArray(), s)) as? Result.Rows ?: throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "COPY query must have a RETURNING clause")
+        return copyOut(cols, r.rows, st, f)
+    }
+
+    private fun copyOut(columns: List<ColumnInfo>, rows: List<Array<Any?>>, st: S.Copy, f: Format): Result {
         val out = ArrayList<ByteArray>()
-        if (f.header != null) out += line(plan.columns.map { it.name }, f, plan.columns.indices.map { false }, header = true).toByteArray()
+        if (f.header != null) out += line(columns.map { it.name }, f, columns.indices.map { false }, header = true).toByteArray()
         val forceQuote = st.options.forceQuote
         for (r in rows) {
-            val texts = r.mapIndexed { i, v -> v?.let { plan.columns[i].type.format(it, s.session) } }
-            val force = plan.columns.mapIndexed { i, c -> forceQuote != null && (forceQuote.isEmpty() || c.name in forceQuote) }
+            val texts = r.mapIndexed { i, v -> v?.let { columns[i].type.format(it, s.session) } }
+            val force = columns.mapIndexed { i, c -> forceQuote != null && (forceQuote.isEmpty() || c.name in forceQuote) }
             out += line(texts, f, force).toByteArray()
         }
-        return Result.CopyOut(plan.columns, out, rows.size.toLong())
+        return Result.CopyOut(columns, out, rows.size.toLong())
     }
 
     private fun line(values: List<String?>, f: Format, forceQuote: List<Boolean>, header: Boolean = false): String {

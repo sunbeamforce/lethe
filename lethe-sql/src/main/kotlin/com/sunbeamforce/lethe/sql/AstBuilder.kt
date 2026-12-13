@@ -130,7 +130,7 @@ internal object AstBuilder {
                     }
                 }
                 if (v["whereClause"] != null) unsupported("COPY ... WHERE", v)
-                val q = v["query"]?.get("SelectStmt")?.let { select(it) }
+                val q: Statement? = v["query"]?.let { qn -> qn["SelectStmt"]?.let { select(it) } ?: qn["InsertStmt"]?.let(::insert) ?: qn["UpdateStmt"]?.let(::update) ?: qn["DeleteStmt"]?.let(::delete) ?: qn["MergeStmt"]?.let(::merge) }
                 val target = when { v["is_program"]?.let { it is Json.Bool && it.value } == true -> "PROGRAM"; v["filename"] != null -> "FILE"; v["is_from"]?.let { it is Json.Bool && it.value } == true -> "STDIN"; else -> "STDOUT" }
                 Copy(v["relation"]?.let { qname(it) }, strings(v["attlist"]), q, v["is_from"]?.let { it is Json.Bool && it.value } ?: false, target, o)
             }

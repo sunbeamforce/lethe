@@ -49,3 +49,18 @@ class CrashSafetyTest {
         c.createStatement().use { st -> st.executeQuery("select 42").use { rs -> rs.next(); assertEquals(42, rs.getInt(1)) } }
     } }
 }
+
+class CopyOfDmlTest {
+    @Test fun copyOfInsertReturningWritesTheRows() = LetheServer().use { s ->
+        DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+            c.createStatement().use { it.execute("create table copydml_test (id serial, t text)") }
+            val out = java.io.StringWriter()
+            val mgr = org.postgresql.copy.CopyManager(c.unwrap(org.postgresql.core.BaseConnection::class.java))
+            assertEquals(1L, mgr.copyOut("copy (insert into copydml_test (t) values ('f') returning id, t) to stdout", out))
+            assertEquals("1\tf\n", out.toString())
+            val e = try { mgr.copyOut("copy (insert into copydml_test (t) values ('g')) to stdout", java.io.StringWriter()); null } catch (e: SQLException) { e }
+            assertEquals("0A000", e?.sqlState)
+            c.createStatement().use { st -> st.executeQuery("select count(*) from copydml_test").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) } }
+        }
+    }
+}

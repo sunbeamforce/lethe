@@ -312,7 +312,7 @@ internal sealed interface Statement {
     data class CopyOptions(val csv: Boolean = false, val binary: Boolean = false, val delimiter: String? = null, val nullString: String? = null, val header: String? = null, val quote: String? = null, val escape: String? = null,
         val forceNotNull: List<String> = emptyList(), val forceNull: List<String> = emptyList(), val forceQuote: List<String>? = null, val encoding: String? = null)
     /** `COPY table [(columns)] | (query) FROM|TO STDIN|STDOUT|'file'|PROGRAM 'cmd' [options]`; [target] is STDIN, STDOUT, FILE or PROGRAM. */
-    data class Copy(val table: QName?, val columns: List<String>, val query: Select?, val from: Boolean, val target: String, val options: CopyOptions) : Statement
+    data class Copy(val table: QName?, val columns: List<String>, val query: Statement?, val from: Boolean, val target: String, val options: CopyOptions) : Statement
     /** `DECLARE name [SCROLL|NO SCROLL] CURSOR [WITH HOLD] FOR query`; [scroll] is null when neither SCROLL nor NO SCROLL was written. */
     data class DeclareCursor(val name: String, val query: Select, val scroll: Boolean?, val hold: Boolean) : Statement
     /** `FETCH|MOVE direction FROM name`: [kind] is FORWARD, BACKWARD, ABSOLUTE or RELATIVE; [count] is null for ALL (NEXT is FORWARD 1, PRIOR BACKWARD 1, FIRST ABSOLUTE 1, LAST ABSOLUTE -1). */
