@@ -20,7 +20,7 @@ on:
         options: [all, linux, differential, native, native-macos, macos-windows, checks]
         # 'native' also runs release-checks (it needs the native libraries of the same run); 'checks' alone is skipped for that reason
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
   schedule:
     - cron: '17 3 * * *'

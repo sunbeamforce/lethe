@@ -34,6 +34,7 @@ export default defineConfig({
         {
           label: 'Evidence',
           items: [
+            { slug: 'evidence/known-gaps', label: 'Known gaps' },
             { slug: 'evidence/matrix', label: 'Compatibility matrix' },
             { slug: 'evidence/ci-claims', label: 'What CI proves' },
             { slug: 'evidence/g2-report', label: 'Gate G2 report' },

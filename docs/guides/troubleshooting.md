@@ -24,7 +24,7 @@ You chose the native parser without adding its module. Add `com.sunbeamforce:let
 
 ## `0A000` / "not supported" errors
 
-Lethe refuses what it cannot do correctly instead of guessing. Look the feature up in the [matrix](../compat/matrix.md) (section "Refused with a named error") and in [what Lethe is not](what-lethe-is-not.md). If it is missing and your tests need it, open an [issue](https://github.com/sunbeamforce/lethe/issues) with the statement.
+Lethe refuses what it cannot do correctly instead of guessing. Look the feature up in the [known gaps](../compat/known-gaps.md), in the [matrix](../compat/matrix.md) (section "Refused with a named error") and in [what Lethe is not](what-lethe-is-not.md). If it is missing and your tests need it, open an [issue](https://github.com/sunbeamforce/lethe/issues) with the statement.
 
 ## `EXPLAIN` is refused
 

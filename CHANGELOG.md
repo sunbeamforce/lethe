@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added (toward 0.2.0)
+* Feature probes: 176 small scripts (`lethe-bench/corpus/probes`) run on real PostgreSQL and on Lethe with strict comparison; the test (`FeatureProbesAgainstLetheTest`) fails when the set of probes that differ changes (`probe-baseline.txt`), and `tools/known-gaps.py` renders the generated page `docs/compat/known-gaps.md` (150 of 176 agree). The probes are a selection, not a coverage measure.
+* `tools/regress`: a baseline of PostgreSQL's own regression scripts run through `psql` against real PostgreSQL and Lethe (cascade classification, a written relevance filter, report with false accepts and internal errors).
+
 ### Changed (toward 0.2.0)
 * The differential harness has a strict mode (`Strictness.STRICT`) that the conformance tests against real PostgreSQL now use: the whole SQLSTATE is compared, not only its class, and decimals keep their scale (doubles are compared to 15 significant digits, because the last digits of `exp`, `sin` and the like come from the platform's maths library). Strict comparison found 19 differing statements in 10 of the 127 synthetic corpora, all fixed below.
 * Error codes now match PostgreSQL: `factorial` of a negative number (`22003`), `setseed` out of range (`22023`), `macaddr8` to `macaddr` out of range (`22003`), hash partition `modulus 0` and an out-of-range remainder (`42P16`), attaching a table to itself (`42P07`), window frame errors from the parser (`42P20`, which libpg_query does not report) and a `RANGE` offset with several `ORDER BY` columns (`42P20`), `SEARCH` and `CYCLE` columns missing from the WITH query (`42601`), duplicate unique or primary key constraint names in `CREATE TABLE` (`42P07`), an undefined column in a grouped query's `ORDER BY` expression (`42703` before the grouping error `42803`), and an ordered-set or hypothetical-set aggregate called without `WITHIN GROUP` (`42809`).

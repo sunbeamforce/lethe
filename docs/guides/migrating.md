@@ -100,7 +100,7 @@ The same statements, run on H2 2.3.232 in PostgreSQL mode (the version Spring Bo
 | `where flag = 1` on a boolean | error | error `42883` | `where flag` or `= true` |
 | table created as `Mixed`, found in `information_schema` as `mixed` | not found (names are stored upper case) | found | use lower case names |
 
-The statements in the table are the ones measured; it is not a complete list. What Lethe supports is in the [compatibility matrix](../compat/matrix.md), and what it refuses is in the same matrix (section "Refused with a named error") and in [what Lethe is not](what-lethe-is-not.md).
+The statements in the table are the ones measured; it is not a complete list. What Lethe supports is in the [compatibility matrix](../compat/matrix.md), what it refuses is in the same matrix (section "Refused with a named error"), the features known to differ are in the [known gaps](../compat/known-gaps.md), and the limits are in [what Lethe is not](what-lethe-is-not.md).
 
 ## From H2 without Spring
 

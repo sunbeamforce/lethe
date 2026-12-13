@@ -13,7 +13,7 @@
 * Not done yet: the legal review of the contributor agreement and the trademark text (until then outside contributions are not accepted), and the evidence listed under "Evidence still missing" in the [roadmap](ROADMAP.md).
 
 ## Known limits
-See [guides/what-lethe-is-not.md](guides/what-lethe-is-not.md), [compat/matrix.md](compat/matrix.md) (section "Refused with a named error") and [compat/pg17-known-gaps.md](compat/pg17-known-gaps.md). Windows and macOS are covered by smoke jobs (build and unit tests), not by differential tests against a real PostgreSQL.
+See [guides/what-lethe-is-not.md](guides/what-lethe-is-not.md), [compat/known-gaps.md](compat/known-gaps.md), [compat/matrix.md](compat/matrix.md) (section "Refused with a named error") and [compat/pg17-known-gaps.md](compat/pg17-known-gaps.md). Windows and macOS are covered by smoke jobs (build and unit tests), not by differential tests against a real PostgreSQL.
 
 ## Decisions in force
 Owner and copyright: Sunbeamforce Limited ([ADR 0018](adr/0018-ownership-and-maven-namespace.md)); Maven group `com.sunbeamforce`; licence Apache-2.0 with outside contributions under a contributor agreement ([ADR 0019](adr/0019-licence-and-contribution-terms.md)); the default parser is PostgreSQL's own compiled to WebAssembly ([ADR 0020](adr/0020-webassembly-parser-default.md), [ADR 0021](adr/0021-chicory-relocated-inside-lethe-sql.md)). Roadmap: [ROADMAP.md](ROADMAP.md).

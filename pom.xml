@@ -59,7 +59,7 @@
 
   <properties>
     <!-- CI-friendly version: the release job passes -Drevision=0.1.0; flatten-maven-plugin writes it into the published POMs -->
-    <revision>0.1.0-SNAPSHOT</revision>
+    <revision>0.2.0-SNAPSHOT</revision>
     <chicory.version>1.7.5</chicory.version>
     <gpg.skip>true</gpg.skip>
     <project.build.outputTimestamp>2026-12-09T00:00:00Z</project.build.outputTimestamp>
