@@ -37,6 +37,7 @@ export default defineConfig({
             { slug: 'evidence/known-gaps', label: 'Known gaps' },
             { slug: 'evidence/catalog-coverage', label: 'Catalog coverage' },
             { slug: 'evidence/function-coverage', label: 'Function coverage' },
+            { slug: 'evidence/version-gaps', label: 'PostgreSQL 18 and 19' },
             { slug: 'evidence/matrix', label: 'Compatibility matrix' },
             { slug: 'evidence/ci-claims', label: 'What CI proves' },
             { slug: 'evidence/g2-report', label: 'Gate G2 report' },

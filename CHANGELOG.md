@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added (toward 0.2.0)
 * Feature probes: 176 small scripts (`lethe-bench/corpus/probes`) run on real PostgreSQL and on Lethe with strict comparison; the test (`FeatureProbesAgainstLetheTest`) fails when the set of probes that differ changes (`probe-baseline.txt`), and `tools/known-gaps.py` renders the generated page `docs/compat/known-gaps.md` (150 of 176 agree). The probes are a selection, not a coverage measure.
 * Catalog and function coverage reports (`CatalogCoverageReportTest`, `FunctionSurfaceReportTest`, rendered by `tools/catalog-coverage.py` and `tools/function-coverage.py` into `docs/compat/catalog-coverage.md` and `docs/compat/function-coverage.md`): of the 209 relations in `pg_catalog` and `information_schema`, 60 match column for column and 139 are missing; of the 812 documented functions that can be called with sample arguments, 439 agree.
+* `docs/compat/version-gaps.md`: what the conformance suites report against PostgreSQL 18.7.0 and 19.0.0 with Lethe on its 17 profile (109 and 102 of 127 synthetic corpora match; `NOT NULL` as catalog rows, plans, new functions, `pg_lsn` formatting).
 * `tools/regress`: a baseline of PostgreSQL's own regression scripts run through `psql` against real PostgreSQL and Lethe (cascade classification, a written relevance filter, report with false accepts and internal errors).
 
 ### Changed (toward 0.2.0)
