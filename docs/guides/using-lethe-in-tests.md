@@ -1,6 +1,6 @@
 # Using Lethe in tests
 
-Lethe is a PostgreSQL-compatible database that lives in your test JVM: no Docker, no downloaded binaries. Your code talks to it through the normal PostgreSQL JDBC driver. It is experimental (version 0.1.0-SNAPSHOT, nothing is published yet); build it from this repository with `mvn install`.
+Lethe is a PostgreSQL-compatible database that lives in your test JVM: no Docker, no downloaded binaries. Your code talks to it through the normal PostgreSQL JDBC driver. It is experimental (version 0.1.0). New here? Start with [Getting started](getting-started.md); this page is the reference for the JUnit extension, the Spring starter and the parser.
 
 ## Spring Boot
 
@@ -10,7 +10,7 @@ Put the starter on the **test** classpath and nothing else changes:
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-spring-boot-starter</artifactId>   <!-- lethe-spring-boot4-starter for Spring Boot 4 -->
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
   <scope>test</scope>
 </dependency>
 <dependency>

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+"""Checks the documentation against the code and against itself. Exit code 1 on any finding.
+
+1. Snippets: a fenced code block directly after `<!-- verified-by: PATH -->` must consist of lines that all occur in PATH (the tested file). A snippet that
+   was changed in the docs but not in the test that CI runs fails here. In XML lines the version of a com.sunbeamforce artifact is ignored (the test projects take
+   it from the BOM); versions are checked by rule 2.
+2. Versions: every `lethe-...:X.Y.Z` and every `<artifactId>lethe-...</artifactId><version>X.Y.Z</version>` in README.md and docs/ names the version given by
+   --version (default: the newest dated release in CHANGELOG.md).
+3. Links: every relative Markdown link in README.md, CONTRIBUTING.md, SECURITY.md, CHANGELOG.md and docs/ points to a file or directory that exists.
+Usage: tools/docs-check.py [--version X.Y.Z]
+"""
+import re, sys, pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+args = sys.argv[1:]
+version = args[args.index("--version") + 1] if "--version" in args else None
+if version is None:
+    m = re.search(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", (ROOT / "CHANGELOG.md").read_text(), re.M)
+    version = m.group(1) if m else None
+files = [ROOT / n for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")] + sorted(ROOT.glob("lethe-*/README.md")) + sorted(p for p in (ROOT / "docs").rglob("*.md") if "raw" not in p.relative_to(ROOT).parts)
+findings = []
+
+def norm(line):
+    line = re.sub(r"\s+", " ", line.strip())
+    if "com.sunbeamforce" in line:
+        line = re.sub(r"<version>[^<]*</version>", "", line)
+    return line
+
+for f in files:
+    text = f.read_text()
+    rel = f.relative_to(ROOT)
+    # 1. snippets
+    for m in re.finditer(r"<!-- verified-by: (\S+) -->\n```[a-z]*\n(.*?)\n```", text, re.S):
+        src = ROOT / m.group(1)
+        if not src.is_file():
+            findings.append(f"{rel}: verified-by file {m.group(1)} does not exist"); continue
+        have = {norm(l) for l in src.read_text().splitlines()}
+        for l in m.group(2).splitlines():
+            if l.strip() and norm(l) not in have:
+                findings.append(f"{rel}: snippet line not found in {m.group(1)}: {l.strip()[:90]}")
+    # 2. versions
+    if version and f.name != "CHANGELOG.md" and "compat" not in f.parts:
+        for m in re.finditer(r"lethe-[a-z0-9-]+:(\d+\.\d+\.\d+)(?![\w.-])", text):
+            if m.group(1) != version: findings.append(f"{rel}: version {m.group(1)} in '{m.group(0)}', expected {version}")
+        for m in re.finditer(r"<artifactId>lethe-[a-z0-9-]+</artifactId>\s*<version>(\d+\.\d+\.\d+)</version>", text):
+            if m.group(1) != version: findings.append(f"{rel}: version {m.group(1)} in a lethe dependency, expected {version}")
+    # 3. links
+    body = re.sub(r"```.*?```", "", text, flags=re.S)
+    for m in re.finditer(r"\]\(([^)\s]+)\)", body):
+        t = m.group(1)
+        if re.match(r"[a-z]+:", t) or t.startswith("#"): continue
+        path = (f.parent / t.split("#")[0]).resolve()
+        if not path.exists(): findings.append(f"{rel}: broken link {t}")
+for x in findings: print("FINDING", x)
+print(f"docs-check: {len(files)} files, version {version}, {len(findings)} findings")
+sys.exit(1 if findings else 0)

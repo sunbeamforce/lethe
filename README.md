@@ -75,6 +75,14 @@ Behaviour is derived from the PostgreSQL documentation and checked statement by 
 * Spring Boot 3.2 and later 3.x, and Boot 4.x, are tested (see [docs/compat/g2-report.md](docs/compat/g2-report.md)).
 * Not a security boundary: side channels and resource limits are not modelled.
 
+## Documentation
+
+* [Getting started](docs/guides/getting-started.md): from nothing to a passing test.
+* [Recipes](docs/guides/recipes.md): Flyway, Liquibase, JPA and Hibernate, JdbcTemplate.
+* [Using Lethe in tests](docs/guides/using-lethe-in-tests.md): the JUnit extension, the Spring starters, the parser.
+* [Moving from H2 or Testcontainers](docs/guides/migrating.md), [Running a standalone server](docs/guides/standalone-server.md), [Troubleshooting](docs/guides/troubleshooting.md).
+* [Compatibility and versioning](docs/guides/compatibility-and-versioning.md), [supported API](docs/api.md), [What Lethe is not](docs/guides/what-lethe-is-not.md).
+
 ## Getting help
 
 * **Questions and bugs:** [issues](https://github.com/sunbeamforce/lethe/issues) are where bug reports and "different from PostgreSQL" reports belong (templates are provided). **While the project is new, creating issues and pull requests is temporarily limited to the maintainers** (a GitHub setting, until the contributor agreement has been reviewed); the limit will be lifted as soon as that is done, and this page will say so.

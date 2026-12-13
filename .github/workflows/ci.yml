@@ -204,6 +204,8 @@ jobs:
       - name: Lint the workflows
         run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color=false
       - run: python3 tools/spdx.py --check
+      - name: Documentation matches the tested code (snippets, versions, links)
+        run: python3 tools/docs-check.py
       - run: python3 tools/licence-report.py
       - name: The committed WebAssembly modules rebuild byte for byte
         run: tools/wasm/build-wasm.sh --check
