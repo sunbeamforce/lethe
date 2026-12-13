@@ -38,6 +38,33 @@ class OrderTest {
 
 Each test class gets its own server; after every test the data is restored to what it was at the start of the first test.
 
+## Test classes in parallel
+
+With the JUnit extension every test class has its own server and its own database, so test classes can run at the same time, even with tables of the same name. Switch it on in `src/test/resources/junit-platform.properties`; the release checks run this configuration with two classes that wait for each other, so they must really overlap:
+
+<!-- verified-by: tools/consumer-smoke/maven/src/test/resources/junit-platform.properties -->
+```
+junit.jupiter.execution.parallel.enabled=true
+junit.jupiter.execution.parallel.mode.classes.default=concurrent
+```
+
+Tests inside one class (and tests that share one Spring context) must not run in parallel: they share a database, and the restore after each test needs it quiet.
+
+## Copying a database
+
+Besides the default database `lethe`, a server can hold more. `CREATE DATABASE ... TEMPLATE` makes an independent copy of an existing database, rows included, in milliseconds for a small database. Use it when a test needs its own copy of a migrated database, or two databases at once. Connect to the copy with the same URL and the new name:
+
+<!-- verified-by: tools/consumer-smoke/maven/src/test/java/smoke/CloneRecipeTest.java -->
+```java
+s.execute("create database copy1 template lethe");
+String copyUrl = lethe.jdbcUrl().replaceAll("/lethe$", "/copy1");
+try (Connection c = DriverManager.getConnection(copyUrl, lethe.username(), lethe.password()); Statement s = c.createStatement()) {
+    s.execute("insert into t values (2, 'b')");
+}
+```
+
+Changes in the copy do not touch the original and the other way round. A connection to a database name that does not exist creates an empty one.
+
 ## The parser and the JVM
 
 Lethe parses SQL with PostgreSQL's own parser compiled to WebAssembly and run inside the JVM: nothing to install, no native library, no JDK warning on JDK 24 and later. The first statement in a JVM pays about 0.1 s to load it. Choose PostgreSQL 17 with `-Dlethe.postgres.version=17` (default 16). If you prefer the native parser (about 40 ms to load, a little faster per statement), add `lethe-parser-native` and `-Dlethe.parser=native`; on JDK 24 and later add `--enable-native-access=ALL-UNNAMED` to the test JVM arguments or the JDK prints a warning (and a later JDK may refuse). Kotlin projects need Kotlin 2.2 or later to compile against Lethe's classes.
@@ -47,5 +74,5 @@ Lethe parses SQL with PostgreSQL's own parser compiled to WebAssembly and run in
 ## Limits worth knowing
 
 * The restore puts rows and sequences back, and it runs after a test only if that test changed data. Create tables and change their definitions in your migrations, not inside tests. What happens otherwise (measured on 0.1.0): a table a test creates is dropped by the restore if the test also changed rows, but stays for later tests if it changed none; a test that alters a table and changes rows fails with `table ... was altered since the snapshot; take a new snapshot after changing the schema`, and so does every later test until the schema is marked again (`lethe.markMigrated()` in plain JUnit); a schema-only change (no rows touched) is not restored and is silently kept.
-* Tests of one context must not run in parallel (the reset needs a quiet database); a transaction still open at reset time is refused.
+* Tests of one context must not run in parallel (the reset needs a quiet database); a transaction still open at reset time is refused. Test classes can: see above.
 * Privileges, `pg_hba`, replication, extensions beyond the allow-list and PL languages other than PL/pgSQL are not available: see `docs/compat/` for the matrix.
