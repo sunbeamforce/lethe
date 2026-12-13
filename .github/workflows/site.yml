@@ -41,9 +41,9 @@ jobs:
     if: github.event_name != 'release' && (github.event_name != 'schedule' || !github.event.repository.private)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with: { node-version: '22.23.4', cache: npm, cache-dependency-path: site/package-lock.json }
       - name: The version the pages show is the newest release tag
         id: version
@@ -61,7 +61,7 @@ jobs:
         working-directory: site
         env:
           LETHE_VERSION: ${{ steps.version.outputs.version }}
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with: { path: site/dist }
 
@@ -77,4 +77,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
