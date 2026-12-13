@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Sunbeamforce Limited */
+:root {
+  --sl-color-accent-low: #0f2f33;
+  --sl-color-accent: #0e7c86;
+  --sl-color-accent-high: #8fdce3;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #cdeff2;
+  --sl-color-accent: #0a6b74;
+  --sl-color-accent-high: #064a50;
+}
+.lethe-legal {
+  margin-top: 1.5rem;
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+  max-width: 60rem;
+}
+.lethe-legal a { color: inherit; }
+
+/* Long inline code (error messages, SQL states) must wrap instead of widening the page, also inside headings. */
+.sl-markdown-content code { overflow-wrap: anywhere; }
+.sl-markdown-content :is(h1, h2, h3, h4) code { font-size: 0.8em; white-space: normal; overflow-wrap: anywhere; }

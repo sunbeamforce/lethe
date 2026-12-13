@@ -1,0 +1,58 @@
+---
+title: Lethe
+description: A PostgreSQL-compatible database that runs inside your test JVM. No Docker, no download, no install.
+template: splash
+hero:
+  tagline: A PostgreSQL-compatible database that runs inside your test JVM. No Docker, no download, no install.
+  actions:
+    - text: Get started
+      link: {{BASE}}/guides/getting-started/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/sunbeamforce/lethe
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+Tests that run on H2 or HSQLDB in PostgreSQL mode, and production on PostgreSQL, drift apart without anyone noticing: partial indexes, locking, `DO` blocks, `information_schema`, `jsonb`. Tests that need a PostgreSQL container need Docker and seconds to start. Lethe is a third way: a Java implementation of PostgreSQL's behaviour that lives in your test JVM and speaks the PostgreSQL protocol, so your tests use the normal `pgjdbc` driver, your real migrations and your real queries.
+
+**Experimental, version {{VERSION}}.** Not a production database, not a security boundary, and not a replacement for one run against real PostgreSQL before you release. [What Lethe is not]({{BASE}}/guides/what-lethe-is-not/).
+
+<CardGrid>
+  <Card title="No Docker, no install" icon="rocket">
+    One test dependency and the PostgreSQL JDBC driver you already use. JDK 17 or later. The SQL parser is PostgreSQL's own, compiled to WebAssembly and run in pure Java: no native library, no platform list.
+  </Card>
+  <Card title="Checked against real PostgreSQL" icon="approve-check">
+    Behaviour is compared statement by statement with real PostgreSQL 16.16 and 17.12: 127 SQL corpora, 217 multi-session scripts and 296 lock scenarios agree, and the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes. [The evidence]({{BASE}}/evidence/ci-claims/).
+  </Card>
+  <Card title="Built for tests" icon="pencil">
+    Every test class gets its own database, restored after each test. Test classes run in parallel. A migrated database is copied from a template in milliseconds. [Using Lethe in tests]({{BASE}}/guides/using-lethe-in-tests/).
+  </Card>
+  <Card title="Fast enough to forget" icon="seti:clock">
+    About a quarter of a second from JVM start to the first answered query (about twice H2's cold start), about 2 ms for a migrated copy plus a first query, and a reset in well under a millisecond after a small test. [Measurements]({{BASE}}/evidence/benchmark-refresh-2026-12-09/).
+  </Card>
+  <Card title="Honest about its limits" icon="warning">
+    Where Lethe cannot match PostgreSQL it fails with a named error (SQLSTATE `0A000`) instead of answering differently. The list of what is missing is public: the [gap catalogue]({{BASE}}/evidence/gap-catalogue/) and the [matrix]({{BASE}}/evidence/matrix/).
+  </Card>
+  <Card title="Works with" icon="puzzle">
+    JUnit 5, Spring Boot 3.2+ and 4.x, Flyway, Liquibase, Hibernate and JPA, plain JDBC. Not yet checked: jOOQ, Spring Batch, Spring Session and Quartz. [Recipes]({{BASE}}/guides/recipes/).
+  </Card>
+</CardGrid>
+
+## Quick start
+
+Add Lethe and the PostgreSQL driver as test dependencies:
+
+{/* verified-by: tools/consumer-smoke/maven/pom.xml */}
+```xml
+<dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>{{VERSION}}</version><scope>test</scope></dependency>
+<dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><version>42.7.7</version><scope>test</scope></dependency>
+```
+
+Then put `@LetheTest` on a test class and take a `Lethe` parameter: `lethe.connection()` is a plain JDBC connection to a PostgreSQL-compatible database, and `lethe.jdbcUrl()` goes to Flyway, Liquibase or Hibernate. The [getting started guide]({{BASE}}/guides/getting-started/) has the complete first test; Spring Boot projects use a starter instead.
+
+## Open source
+
+Lethe is Apache-2.0 licensed and developed in the open at [github.com/sunbeamforce/lethe](https://github.com/sunbeamforce/lethe). Releases are signed and published on Maven Central under `com.sunbeamforce`; [how to verify them]({{BASE}}/project/security/). Found a difference from PostgreSQL? [Open an issue](https://github.com/sunbeamforce/lethe/issues).

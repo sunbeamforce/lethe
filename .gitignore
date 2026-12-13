@@ -15,3 +15,9 @@ lethe-parser-native/native-libs/
 lethe-parser-native/native-build/
 .flattened-pom.xml
 dependency-reduced-pom.xml
+
+# website (generated or downloaded; see site/README.md)
+/site/node_modules/
+/site/dist/
+/site/.astro/
+/site/src/content/docs/

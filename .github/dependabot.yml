@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+# Monthly, grouped, and only versions at least 14 days old (the same rule the site's lockfile was built with): the website's npm dependencies and the GitHub Actions the workflows use. Updates are proposed as pull requests and reviewed; nothing merges by itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /site
+    schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
+    groups:
+      site-dependencies: { patterns: ['*'] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
+    groups:
+      actions: { patterns: ['*'] }

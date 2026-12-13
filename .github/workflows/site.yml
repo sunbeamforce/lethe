@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+#
+# The website (site/) is generated from the Markdown in docs/ (site/README.md). It is built on every pull request that touches the documentation
+# and deployed from main: on a push that changes the documentation, weekly, by hand, and when a GitHub release is published (a release changes
+# the version shown in the dependency snippets). Deployment waits for the repository variable PAGES_ENABLED=true (GitHub Pages switched on with
+# the source "GitHub Actions"), so merging this file changes nothing public by itself.
+name: site
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'site/**', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md', 'tools/docs-check.py', 'tools/consumer-smoke/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['docs/**', 'site/**', 'README.md', 'CHANGELOG.md', 'SECURITY.md', 'CONTRIBUTING.md', 'tools/docs-check.py', 'tools/consumer-smoke/**', '.github/workflows/site.yml']
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
+  cancel-in-progress: false
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  # A release runs on the tag, but deployments are allowed from main only: the release event just starts a normal run on main.
+  after-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    if: github.event_name != 'release' && (github.event_name != 'schedule' || !github.event.repository.private)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22.23.4', cache: npm, cache-dependency-path: site/package-lock.json }
+      - name: The version the pages show is the newest release tag
+        id: version
+        run: |
+          V="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -v -- '-' | head -n 1)"
+          echo "version=${V#v}" >> "$GITHUB_OUTPUT"
+          echo "Newest release tag: ${V:-none}"
+      - name: Documentation matches the tested code (snippets, versions, links)
+        run: python3 tools/docs-check.py --version "${{ steps.version.outputs.version }}"
+        if: steps.version.outputs.version != ''
+      - run: npm ci --ignore-scripts
+        working-directory: site
+      - name: Build and check the site
+        run: npm run build
+        working-directory: site
+        env:
+          LETHE_VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with: { path: site/dist }
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

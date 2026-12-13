@@ -1,0 +1,20 @@
+{
+  "name": "lethe-site",
+  "private": true,
+  "type": "module",
+  "description": "The Lethe website, generated from the Markdown in docs/ (see README.md in this folder).",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "content": "python3 prepare.py",
+    "build": "python3 licences.py --check && python3 prepare.py && astro build && python3 licences.py --dist && python3 check-site.py",
+    "dev": "python3 prepare.py && astro dev",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.2",
+    "astro": "7.4.13"
+  }
+}

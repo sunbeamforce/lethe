@@ -3,7 +3,7 @@
 # Copyright 2026 Sunbeamforce Limited
 """Checks the documentation against the code and against itself. Exit code 1 on any finding.
 
-1. Snippets: a fenced code block directly after `<!-- verified-by: PATH -->` must consist of lines that all occur in PATH (the tested file). A snippet that
+1. Snippets: a fenced code block directly after `<!-- verified-by: PATH -->` (in the landing page `{/* verified-by: PATH */}`) must consist of lines that all occur in PATH (the tested file). A snippet that
    was changed in the docs but not in the test that CI runs fails here. In XML lines the version of a com.sunbeamforce artifact is ignored (the test projects take
    it from the BOM); versions are checked by rule 2.
 2. Versions: every `lethe-...:X.Y.Z` and every `<artifactId>lethe-...</artifactId><version>X.Y.Z</version>` in README.md and docs/ names the version given by
@@ -20,7 +20,7 @@ version = args[args.index("--version") + 1] if "--version" in args else None
 if version is None:
     m = re.search(r"^## \[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}", (ROOT / "CHANGELOG.md").read_text(), re.M)
     version = m.group(1) if m else None
-files = [ROOT / n for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")] + sorted(ROOT.glob("lethe-*/README.md")) + sorted(p for p in (ROOT / "docs").rglob("*.md") if "raw" not in p.relative_to(ROOT).parts)
+files = [ROOT / n for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")] + sorted(ROOT.glob("lethe-*/README.md")) + [ROOT / "site" / "landing" / "index.mdx", ROOT / "site" / "README.md"] + sorted(p for p in (ROOT / "docs").rglob("*.md") if "raw" not in p.relative_to(ROOT).parts)
 findings = []
 
 _anchor_cache = {}
@@ -45,14 +45,15 @@ for f in files:
     text = f.read_text()
     rel = f.relative_to(ROOT)
     # 1. snippets
-    for m in re.finditer(r"<!-- verified-by: (\S+) -->\n```[a-z]*\n(.*?)\n```", text, re.S):
-        src = ROOT / m.group(1)
+    for m in re.finditer(r"(?:<!-- verified-by: (\S+) -->|\{/\* verified-by: (\S+) \*/\})\n```[a-z]*\n(.*?)\n```", text, re.S):
+        path_s = m.group(1) or m.group(2)
+        src = ROOT / path_s
         if not src.is_file():
-            findings.append(f"{rel}: verified-by file {m.group(1)} does not exist"); continue
+            findings.append(f"{rel}: verified-by file {path_s} does not exist"); continue
         have = {norm(l) for l in src.read_text().splitlines()}
-        for l in m.group(2).splitlines():
+        for l in m.group(3).splitlines():
             if l.strip() and norm(l) not in have:
-                findings.append(f"{rel}: snippet line not found in {m.group(1)}: {l.strip()[:90]}")
+                findings.append(f"{rel}: snippet line not found in {path_s}: {l.strip()[:90]}")
     # 2. versions
     if version and f.name != "CHANGELOG.md" and "compat" not in f.parts:
         for m in re.finditer(r"lethe-[a-z0-9-]+:(\d+\.\d+\.\d+)(?![\w.-])", text):
@@ -63,7 +64,7 @@ for f in files:
     body = re.sub(r"```.*?```", "", text, flags=re.S)
     for m in re.finditer(r"\]\(([^)\s]+)\)", body):
         t = m.group(1)
-        if re.match(r"[a-z]+:", t): continue
+        if re.match(r"[a-z]+:", t) or t.startswith("{{"): continue  # external, or a site address in the landing page (checked by site/check-site.py)
         target, _, anchor = t.partition("#")
         path = (f.parent / target).resolve() if target else f
         if not path.exists(): findings.append(f"{rel}: broken link {t}"); continue
