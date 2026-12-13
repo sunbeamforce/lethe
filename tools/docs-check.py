@@ -8,7 +8,8 @@
    it from the BOM); versions are checked by rule 2.
 2. Versions: every `lethe-...:X.Y.Z` and every `<artifactId>lethe-...</artifactId><version>X.Y.Z</version>` in README.md and docs/ names the version given by
    --version (default: the newest dated release in CHANGELOG.md).
-3. Links: every relative Markdown link in README.md, CONTRIBUTING.md, SECURITY.md, CHANGELOG.md and docs/ points to a file or directory that exists.
+3. Links: every relative Markdown link in README.md, CONTRIBUTING.md, SECURITY.md, CHANGELOG.md, the module READMEs and docs/ points to a file or directory that
+   exists, and a `#anchor` names a heading of the target file (GitHub's rule for heading anchors).
 Usage: tools/docs-check.py [--version X.Y.Z]
 """
 import re, sys, pathlib
@@ -21,6 +22,18 @@ if version is None:
     version = m.group(1) if m else None
 files = [ROOT / n for n in ("README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")] + sorted(ROOT.glob("lethe-*/README.md")) + sorted(p for p in (ROOT / "docs").rglob("*.md") if "raw" not in p.relative_to(ROOT).parts)
 findings = []
+
+_anchor_cache = {}
+def anchors(path):
+    if path not in _anchor_cache:
+        out, seen = set(), {}
+        for h in re.findall(r"^#{1,6}\s+(.*?)\s*#*\s*$", re.sub(r"```.*?```", "", path.read_text(), flags=re.S), re.M):
+            h = re.sub(r"`|\*|\[|\]\([^)]*\)", "", h) if False else re.sub(r"\]\([^)]*\)", "", h).replace("`", "").replace("*", "").replace("[", "").replace("]", "")
+            slug = re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
+            n = seen.get(slug, 0); seen[slug] = n + 1
+            out.add(slug if n == 0 else f"{slug}-{n}")
+        _anchor_cache[path] = out
+    return _anchor_cache[path]
 
 def norm(line):
     line = re.sub(r"\s+", " ", line.strip())
@@ -50,9 +63,12 @@ for f in files:
     body = re.sub(r"```.*?```", "", text, flags=re.S)
     for m in re.finditer(r"\]\(([^)\s]+)\)", body):
         t = m.group(1)
-        if re.match(r"[a-z]+:", t) or t.startswith("#"): continue
-        path = (f.parent / t.split("#")[0]).resolve()
-        if not path.exists(): findings.append(f"{rel}: broken link {t}")
+        if re.match(r"[a-z]+:", t): continue
+        target, _, anchor = t.partition("#")
+        path = (f.parent / target).resolve() if target else f
+        if not path.exists(): findings.append(f"{rel}: broken link {t}"); continue
+        if anchor and path.is_file() and path.suffix == ".md" and anchor not in anchors(path):
+            findings.append(f"{rel}: link {t}: no heading with that anchor in {path.name}")
 for x in findings: print("FINDING", x)
 print(f"docs-check: {len(files)} files, version {version}, {len(findings)} findings")
 sys.exit(1 if findings else 0)

@@ -1,6 +1,6 @@
 # Releasing Lethe
 
-Nothing here is done until the owner has approved P5 (private repository, public repository, Maven Central). This file is the checklist the release is run from.
+This file is the checklist a release is run from. Every outward step (tag, environment approval, Publish in the Portal) needs the owner's explicit approval. `0.1.0` was released with it on 2026-12-13.
 
 ## One-time owner set-up (secrets never go into the repository, a file or a chat)
 1. Mailbox `opensource@sunbeamforce.com` (named in `SECURITY.md`, `CODE_OF_CONDUCT.md` and the POMs).
@@ -10,7 +10,7 @@ Nothing here is done until the owner has approved P5 (private repository, public
 5. Lawyer review of `CLA.md`, `TRADEMARK.md`, `NOTICE`/`THIRD-PARTY-NOTICES.md` and the export wording in `SECURITY.md`; name and trademark search for "Lethe".
 
 ## Per release
-1. `docs/STATUS.md` and `CHANGELOG.md` current; `python3 tools/spdx.py --check`, `python3 tools/licence-report.py`, `python3 tools/compat-matrix.py --check`, `tools/wasm/build-wasm.sh --check` green; the differential regression green for PostgreSQL 16 and 17 (commands in `CONTRIBUTING.md`).
+1. `docs/STATUS.md` and `CHANGELOG.md` current; every version number in `README.md` and `docs/` (snippets, coordinates) set to `X.Y.Z` and `python3 tools/docs-check.py --version X.Y.Z` clean (it also checks that the documentation snippets still match the tested code and that no link is dead); `python3 tools/spdx.py --check`, `python3 tools/licence-report.py`, `python3 tools/compat-matrix.py --check`, `tools/wasm/build-wasm.sh --check` green; the differential regression green for PostgreSQL 16 and 17 (commands in `CONTRIBUTING.md`).
 2. Choose the version `X.Y.Z`; tag `vX.Y.Z` on the commit. The `release` workflow builds the native libraries on four platforms, builds and tests everything and stages an **unsigned** bundle (artifact `staged-bundle`, with provenance attestations); it uses no secrets and uploads nothing. A tag with a suffix (`vX.Y.Z-rc1`) stops here: release candidates are never uploaded to Central.
 3. Download `staged-bundle`; run `python3 tools/validate-bundle.py <dir>` and `tools/consumer-smoke.sh <dir> X.Y.Z <jdk homes>` (Maven and Gradle consumers on JDK 17, 21 and 25, also with `CLASH=1`).
 4. For a final tag the `publish` job waits for the owner to approve the environment `central-release`. After approval it (a) rehearses the **signed** bundle against a mock Portal on localhost and validates every signature, (b) uploads to the Central Portal with publishing type `USER_MANAGED` (the Portal validates the bundle and shows a deployment; **nothing is public**), (c) compares the uploaded jars with the staged ones byte for byte and writes the verdict into the job summary. If any jar differs, do not publish: drop the deployment and investigate.

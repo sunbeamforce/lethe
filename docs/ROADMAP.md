@@ -11,7 +11,7 @@ Real PostgreSQL (Testcontainers, embedded server binaries, WebAssembly builds) i
 
 ## Where it stands (0.1.0, experimental)
 * PostgreSQL 16 and 17 behaviour: SQL and types, MVCC transactions up to SERIALIZABLE, all table and row lock modes, advisory locks, catalogs and `information_schema`, roles, privileges and row-level security, PL/pgSQL, partitions, `MERGE`, full text search, large objects, exact `EXPLAIN` for the shapes it models.
-* The PostgreSQL wire protocol, so the normal `pgjdbc` driver, Flyway, Liquibase, Hibernate and jOOQ work unchanged; a JUnit 5 extension; Spring Boot 3.2+ and 4.x starters.
+* The PostgreSQL wire protocol, so the normal `pgjdbc` driver, Flyway, Liquibase and Hibernate work unchanged (other JDBC tools such as jOOQ are expected to, but are not yet checked); a JUnit 5 extension; Spring Boot 3.2+ and 4.x starters.
 * The parser is PostgreSQL's own, compiled to WebAssembly and run in pure Java; an optional module runs the native library.
 * Evidence: differential tests against real PostgreSQL 16.16 and 17.12 (hundreds of statement corpora, multi-session scripts and lock scenarios), the Hibernate ORM subset, the Spring Data examples and Spring PetClinic ([G2 report](compat/g2-report.md)).
 * Version 0.x means experimental: anything may change between minor releases; [api.md](api.md) lists what is supported.

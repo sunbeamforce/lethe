@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml/badge.svg)](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) ![Status](https://img.shields.io/badge/status-experimental-orange.svg)
 
-A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase, Hibernate or jOOQ, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
+A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase or Hibernate, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
 > **Status: experimental, version 0.1.0.** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
 
@@ -33,25 +33,24 @@ Add Lethe and the PostgreSQL JDBC driver as test dependencies (Maven; JUnit 5 it
 
 Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.1.0")` and `testImplementation("org.postgresql:postgresql:42.7.7")`. The driver is not pulled in for you: Lethe is reached through the normal driver, so use the one your application uses. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
 
-JUnit 5:
+JUnit 5 (here with Flyway for the migrations; any tool that takes a JDBC URL works the same way, and [Getting started](docs/guides/getting-started.md) has a complete example without Flyway):
 
+<!-- verified-by: tools/consumer-smoke/maven/src/test/java/smoke/FlywayRecipeTest.java -->
 ```java
 @LetheTest
-class OrderRepositoryTest {
-    @BeforeAll static void migrate(Lethe lethe) {
+class FlywayRecipeTest {
+    @BeforeAll
+    static void migrate(Lethe lethe) {
         Flyway.configure().dataSource(lethe.jdbcUrl(), lethe.username(), lethe.password()).load().migrate();
-    }
-    @Test void saves(Lethe lethe) throws Exception {
-        try (Connection c = lethe.connection()) { /* plain JDBC against a PostgreSQL 16 compatible database */ }
     }
 }
 ```
 
-Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) version `0.1.0` as a test dependency. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
+Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) version `0.1.0` and the PostgreSQL driver as test dependencies. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
 
 Choosing the parser: the default is the WebAssembly parser inside `lethe-sql`, nothing to configure. The optional native parser is the extra module `lethe-parser-native` plus `-Dlethe.parser=native` (details in [the guide](docs/guides/using-lethe-in-tests.md#the-parser-and-the-jvm)).
 
-Standalone: `java -cp ... MainKt [port]` starts a loopback-only server (default port 5433).
+Standalone: `java -cp ... com.sunbeamforce.lethe.server.MainKt [port]` starts a loopback-only server (default port 5433); see [Running a standalone server](docs/guides/standalone-server.md).
 
 ## What it covers
 

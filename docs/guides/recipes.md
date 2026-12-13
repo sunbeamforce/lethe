@@ -44,7 +44,7 @@ Nothing special: the `DataSource` points at Lethe. Batches, generated keys, cata
 
 ## Tests that commit
 
-With Spring, the database is restored after every test method, so tests need no `@Transactional` rollback to stay independent; tests that roll back cost nothing, tests that commit are restored in one step. Switch it off with `lethe.reset-between-tests=false`. Limits (schema changes inside a test, parallel tests): [Using Lethe in tests](using-lethe-in-tests.md#limits-worth-knowing).
+With Spring, the database is restored after every test method, so tests need no `@Transactional` rollback to stay independent; tests that roll back cost nothing, tests that commit are restored in one step. Switch it off with `lethe.reset-between-tests=false`. Limits (schema changes inside a test, which behave in surprising ways; parallel tests): [Using Lethe in tests](using-lethe-in-tests.md#limits-worth-knowing).
 
 ## Running the same tests on real PostgreSQL
 

@@ -1,6 +1,6 @@
 # Status
 
-**Date:** 2026-12-12. **Phase:** preparing the first public release, `0.1.0` (experimental). Feature work through the planned scope is done and verified; nothing is published to Maven Central yet.
+**Date:** 2026-12-13. **Phase:** `0.1.0` (experimental) is released on Maven Central. Feature work through the planned scope is done and verified; documentation and a website are in progress.
 
 ## What works
 * An in-memory PostgreSQL-compatible engine behind the PostgreSQL wire protocol, used with the unchanged `pgjdbc` driver, Flyway, Liquibase and Hibernate; a JUnit 5 extension and Spring Boot 3.2+ and 4.x starters.
@@ -9,8 +9,8 @@
 * `EXPLAIN` prints exact plans for the shapes it models (single-table queries, two-table inner, left and right joins) and refuses the rest with SQLSTATE `0A000`.
 
 ## Release state
-* The code, packaging (sources and javadoc jars, SBOMs, reproducible builds, licence files in every jar), notices and CI are finished; a staged release bundle validates and a rehearsal against a stand-in for the Central Portal passes ([RELEASING.md](RELEASING.md)).
-* Not done yet: the first publication to Maven Central, and the legal review of the contributor agreement and the trademark text (until then outside contributions are not accepted).
+* `0.1.0` is on Maven Central (group `com.sunbeamforce`), signed with the key in [SECURITY.md](../SECURITY.md); a fresh consumer project resolves and passes from Central. The release is cut by a tag and checked by [RELEASING.md](RELEASING.md).
+* Not done yet: the legal review of the contributor agreement and the trademark text (until then outside contributions are not accepted), and the evidence listed under "Evidence still missing" in the [roadmap](ROADMAP.md).
 
 ## Known limits
 See [guides/what-lethe-is-not.md](guides/what-lethe-is-not.md), [compat/gap-catalogue.md](compat/gap-catalogue.md) and [compat/pg17-known-gaps.md](compat/pg17-known-gaps.md). Windows and macOS are covered by smoke jobs (build and unit tests), not by differential tests against a real PostgreSQL.

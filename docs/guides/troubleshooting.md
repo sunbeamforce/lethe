@@ -10,11 +10,13 @@ Flyway ships each database as its own module. Add `org.flywaydb:flyway-database-
 
 ## `table ... was altered since the snapshot; take a new snapshot after changing the schema`
 
-The database is restored after every test to the state it had when the first test started, and a test changed a table's definition (`ALTER TABLE`). Create and change tables in your migrations, not inside tests; or, with plain JUnit, call `lethe.markMigrated()` after a schema change to take a new starting point. Tables a test creates are dropped by the restore.
+After every test the database is restored to the state it had when the first test started, and a test changed a table's definition (`ALTER TABLE`) together with some rows. That test fails, and so does every later test in the class, until the schema is marked again. Fix: create and change tables in your migrations, not inside tests. If a test must change the schema, call `lethe.markMigrated()` (plain JUnit) after the change so the new definition becomes the starting point.
+
+The same cause can also show up without any error. The restore only runs after a test that changed data, so a test that creates or alters a table **without touching any row** leaves its change in place for the tests that follow (a table that a test creates and fills is dropped again). If tests depend on each other's leftovers, look here first.
 
 ## Tests interfere with each other, or the restore is refused
 
-Tests that share one Spring context share one database and must not run in parallel: the restore needs a quiet database, and a transaction still open at that moment is refused. Run the tests of a context sequentially, or give them separate contexts (`@DirtiesContext`, different properties) so each gets its own database.
+Tests that share one Spring context share one database and must not run in parallel: the restore needs a quiet database, and a transaction still open at that moment is refused. Run the tests of a context sequentially (JUnit's default). With plain JUnit every test class already has its own database.
 
 ## `-Dlethe.parser=native needs the module com.sunbeamforce:lethe-parser-native`
 
@@ -32,9 +34,9 @@ Lethe refuses what it cannot do correctly instead of guessing. Look the feature 
 
 Kotlin projects need Kotlin 2.2 or later to compile against Lethe's classes. Java projects are not affected.
 
-## Out of memory with many parsers
+## Heap use of the SQL parser
 
-The parser pool uses about 8 MB of heap per instance, at most 4 by default. Lower it with `-Dlethe.parser.pool=N` if heap is tight.
+The parser pool holds up to 4 parser instances by default (the CPU count, at most 4), about 8 MB of heap each. If heap is tight, lower it with `-Dlethe.parser.pool=N`.
 
 ## A test passes on Lethe and fails on PostgreSQL
 

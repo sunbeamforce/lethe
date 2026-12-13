@@ -46,6 +46,6 @@ Lethe parses SQL with PostgreSQL's own parser compiled to WebAssembly and run in
 
 ## Limits worth knowing
 
-* Reset restores rows and sequences. A test that changes the schema (ALTER TABLE) makes the next reset fail with a message; create tables in the migrations, not in tests. Tables a test creates are dropped by the reset.
+* The restore puts rows and sequences back, and it runs after a test only if that test changed data. Create tables and change their definitions in your migrations, not inside tests. What happens otherwise (measured on 0.1.0): a table a test creates is dropped by the restore if the test also changed rows, but stays for later tests if it changed none; a test that alters a table and changes rows fails with `table ... was altered since the snapshot; take a new snapshot after changing the schema`, and so does every later test until the schema is marked again (`lethe.markMigrated()` in plain JUnit); a schema-only change (no rows touched) is not restored and is silently kept.
 * Tests of one context must not run in parallel (the reset needs a quiet database); a transaction still open at reset time is refused.
 * Privileges, `pg_hba`, replication, extensions beyond the allow-list and PL languages other than PL/pgSQL are not available: see `docs/compat/` for the matrix.
