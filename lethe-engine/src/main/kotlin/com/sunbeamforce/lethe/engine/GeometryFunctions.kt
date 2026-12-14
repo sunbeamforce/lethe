@@ -240,6 +240,7 @@ internal object GeometryFunctions {
         return BCall(type, listOf(current, i, v), false, "assign") { x, _ ->
             val cur = x[0]; val k = x[1] as Int?
             if (k == null || k !in 0 until elementCount(type)) throw PgException("2202E", "array subscript out of range")
+            if (x[2] == null) return@BCall cur          // assigning NULL to a coordinate leaves the value as it is
             when (cur) {
                 is PgPoint -> if (k == 0) PgPoint(x[2] as Double, cur.y) else PgPoint(cur.x, x[2] as Double)
                 is PgBox -> if (k == 0) GBox.of(x[2] as PgPoint, cur.low) else GBox.of(cur.high, x[2] as PgPoint)

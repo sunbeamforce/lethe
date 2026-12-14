@@ -255,3 +255,24 @@ class GrantOnLargeObjectTest {
         c.createStatement().use { st -> st.executeQuery("select 1").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) } }
     } }
 }
+
+/** More statements from PostgreSQL's regression suite that used to end in an internal error. */
+class RemainingInternalErrorsTest {
+    private fun scalar(c: Connection, sql: String): String? = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getString(1) } }
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+
+    @Test fun answersLikePostgresOrRefusesByName() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        // a partition bound may call current_timestamp; the row goes to the partition whose range holds it
+        c.createStatement().use { st ->
+            st.execute("create table vol (partkey timestamp) partition by range (partkey)")
+            st.execute("create table vol1 partition of vol for values from (minvalue) to (current_timestamp)")
+            st.execute("create table vol2 partition of vol for values from (current_timestamp) to (maxvalue)")
+            st.execute("insert into vol values (current_timestamp)")
+            st.executeQuery("select count(*) from vol2").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+        }
+        assertEquals("42P20", state(c, "select rank() over (order by rank() over (order by random()))"))
+        assertEquals("0A000", state(c, "select generate_series(1, generate_series(1, 3))"))
+        c.createStatement().use { it.execute("create table point_tbl (f1 point)"); it.execute("insert into point_tbl values ('(10,10)')") }
+        assertEquals("(10,10)", scalar(c, "update point_tbl set f1[0] = null where f1::text = '(10,10)'::point::text returning f1"))
+    } }
+}

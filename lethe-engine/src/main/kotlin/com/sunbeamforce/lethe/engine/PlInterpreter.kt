@@ -471,8 +471,9 @@ internal class PlInterpreter(private val s: EngineSession) {
     }
 
     private fun execForeach(f: PlFrame, v: Json, line: Int): Ctl {
-        val (arr, _) = evalExpr(f, v["expr"]!!, line)
+        val (arr, arrType) = evalExpr(f, v["expr"]!!, line)
         val slot = ((v["varno"] as? Json.Num)?.int ?: 0); val label = v["label"]?.str
+        val elementFields = ((arrType as? ArrayType)?.element as? RecordType)?.fields
         val slice = (v["slice"] as? Json.Num)?.int ?: 0
         val items = (arr as List<*>?) ?: emptyList<Any?>()
         val varIsArray = f.program.datums.getOrNull(slot)?.type is ArrayType
@@ -485,8 +486,9 @@ internal class PlInterpreter(private val s: EngineSession) {
             val sliceDims = dims.takeLast(slice).toIntArray(); val size = sliceDims.fold(1) { a, b -> a * b }
             items.chunked(size).map { ArrayValues.make(sliceDims, IntArray(slice) { 1 }, it) }
         }
+        val recordVar = (f.program.datums.getOrNull(slot)?.type as? RecordType)?.fields?.isEmpty() == true          // `declare r record`: it takes the shape of each element
         for (e in pieces) {
-            f.values[slot] = e
+            f.values[slot] = if (slice == 0 && recordVar && elementFields != null && e is List<*> && e !is PlRecord) PlRecord(elementFields, e.toTypedArray()) else e
             when (val c = execBody(f, v["body"]?.items)) {
                 Ctl.Next -> {}
                 is Ctl.Exit -> if (c.label == null || c.label == label) break else return c

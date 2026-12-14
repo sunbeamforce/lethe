@@ -476,7 +476,9 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
 
     private fun srfCall(e: Expr.Call, scope: Scope): Bound {
         val ctx = srfs!!
+        val callsBefore = ctx.calls.size
         val args = e.args.map { bind(it, scope) }
+        if (ctx.calls.size != callsBefore) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "set-returning functions in the arguments of a set-returning function are not supported yet")
         val userFns = if (e.name.name in srfNames) null else PlScopes.session.get()?.db?.functionsNamed(e.name.schema ?: "public", e.name.name)
         val call: SrfCall = if (userFns != null) {
             val (fn, bound) = UserFunctions.resolve(this, userFns, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function ${e.name.name} does not exist")
@@ -535,9 +537,11 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     private fun windowCall(e: Expr.Call, scope: Scope): Bound {
         val w = windows ?: throw PgException("42P20", "window functions are not allowed here")
         val over = e.over!!
+        val windowCallsBefore = w.calls.size
         val args = e.args.map { bind(it, scope) }
         val partition = over.partitionBy.map { bind(it, scope) }
         val order = over.orderBy.map { Triple(bind(it.expr, scope), it.descending, it.nullsFirst ?: it.descending) }
+        if (w.calls.size != windowCallsBefore) throw PgException("42P20", "window function calls cannot be nested")
         val name = e.name.name
         val frame = over.frame?.let { f ->
             fun offset(b: com.sunbeamforce.lethe.sql.Expr.FrameBound) = b.offset?.let { o -> bind(o, Scope.EMPTY).let { x -> if (f.mode == com.sunbeamforce.lethe.sql.Expr.FrameMode.RANGE) rangeOffset(x, order.singleOrNull()?.first?.type) else coerce(x, Int8) } }

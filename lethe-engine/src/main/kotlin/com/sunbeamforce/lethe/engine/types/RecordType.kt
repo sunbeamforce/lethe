@@ -51,7 +51,10 @@ internal class RecordType(val fields: List<Pair<String, PgType>>, val typeName: 
     }
 
     @Suppress("UNCHECKED_CAST")
-    override fun format(value: Any, session: Session): String = (value as List<Any?>).mapIndexed { i, v ->
+    override fun format(value: Any, session: Session): String = (value as List<Any?>).also {
+        // a record whose row type is not known here (an element of a polymorphic array of composites) has no column types to print with
+        if (value !is PlRecord && it.size > fields.size) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot print a record whose row type is not known")
+    }.mapIndexed { i, v ->
         // an anonymous record (a trigger's OLD and NEW, the loop variable of a PL/pgSQL FOR) carries its own column types
         val type = if (value is PlRecord) value.columns[i].second else fields[i].second
         if (v == null) "" else type.format(v, session).let { s ->

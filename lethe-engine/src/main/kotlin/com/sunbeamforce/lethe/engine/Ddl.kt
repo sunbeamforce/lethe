@@ -961,7 +961,7 @@ internal class Ddl(private val s: EngineSession) {
         if (e is Expr.Const && e.kind == Expr.Const.Kind.NULL) return null
         val an = Analyzer(s.session)
         val b = an.coerce(an.bind(e, Scope.EMPTY), parent.columns[colIndex].type, assignment = true, what = "partition bound")
-        return b.eval(emptyArray(), EvalContext(emptyArray(), NoEnv))
+        return b.eval(emptyArray(), EvalContext(emptyArray(), s))          // a bound may call a stable or volatile function (current_timestamp); it is evaluated once, now
     }
 
     private fun toBound(parent: Table, name: String, spec: S.PartitionBoundSpec): PartitionBound {
