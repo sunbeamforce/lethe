@@ -74,6 +74,15 @@ internal abstract class Bound(@JvmField val type: PgType) {
     abstract fun eval(row: Array<Any?>, ctx: EvalContext): Any?
     /** True if the expression reads no row, parameter or volatile state, so it can be folded to a constant at bind time. */
     open val constant: Boolean get() = false
+    /** The collation text from this expression is ordered by: an explicit `COLLATE`, a column's own, `C` for `name` values, or null for the database default. */
+    open val collation: String? get() = if (TypeSupport.unwrap(type) === Name) "C" else null
+}
+
+/** `expr COLLATE name`: the same value, ordered by that collation. */
+internal class BCollate(val arg: Bound, private val name: String) : Bound(arg.type) {
+    override fun eval(row: Array<Any?>, ctx: EvalContext): Any? = arg.eval(row, ctx)
+    override val constant: Boolean get() = arg.constant
+    override val collation: String? get() = name
 }
 
 internal class EvalContext(val params: Array<Any?>, val env: EvalEnv, val outer: List<Array<Any?>> = emptyList(), val cteRows: MutableMap<Any, List<Array<Any?>>> = HashMap()) {
@@ -99,7 +108,7 @@ internal class BAnyAll(val left: Bound, val array: Bound, val op: String, val al
             val hit = when (op) {
                 "~~", "~~*", "!~~", "!~~*" -> Like.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
                 "~", "~*", "!~", "!~*" -> Regex.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
-                else -> { val c = TypeSupport.compare(x, y); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
+                else -> { val c = TypeSupport.compare(x, y, left.collation ?: array.collation); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
             }
             if (!all && hit) return true
             if (all && !hit) return false
@@ -153,7 +162,7 @@ internal class BSubquery(type: PgType, private val kind: com.sunbeamforce.lethe.
         for (r in rows) {
             val y = r[0]?.let { BCast.convert(it, innerType!!, common!!, false, ctx.env.session) }
             if (y == null) { sawNull = true; continue }
-            val c = TypeSupport.compare(x, y)
+            val c = TypeSupport.compare(x, y, test?.collation)
             val hit = when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 }
             if (!all && hit) return true
             if (all && !hit) return false
@@ -167,8 +176,9 @@ internal class BConst(val value: Any?, type: PgType, val untyped: Boolean = fals
     override val constant get() = true
 }
 
-internal class BColumn(val index: Int, type: PgType, val label: String) : Bound(type) {
+internal class BColumn(val index: Int, type: PgType, val label: String, private val columnCollation: String? = null) : Bound(type) {
     override fun eval(row: Array<Any?>, ctx: EvalContext) = row[index]
+    override val collation: String? get() = columnCollation ?: super.collation
 }
 
 /** `$n`. [type] is the inferred type; until the analyzer coerces it, it is [UnknownType] and the value arrives as text. */
@@ -177,6 +187,8 @@ internal class BParam(val number: Int, type: PgType) : Bound(type) {
 }
 
 internal class BCall(type: PgType, val args: List<Bound>, private val strict: Boolean, val name: String, private val impl: (Array<Any?>, EvalContext) -> Any?) : Bound(type) {
+    /** A text result takes the collation of its arguments (an explicit one first), as PostgreSQL derives it. */
+    override val collation: String? get() = if (TypeSupport.isTextLike(type)) args.firstNotNullOfOrNull { it.collation } ?: super.collation else super.collation
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val a = arrayOfNulls<Any?>(args.size)
         for (i in args.indices) { a[i] = args[i].eval(row, ctx); if (strict && a[i] == null) return null }
@@ -186,6 +198,7 @@ internal class BCall(type: PgType, val args: List<Bound>, private val strict: Bo
 }
 
 internal class BCast(val arg: Bound, private val from: PgType, type: PgType, private val assignment: Boolean = false) : Bound(type) {
+    override val collation: String? get() = if (TypeSupport.isTextLike(type)) arg.collation ?: super.collation else super.collation
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val v = arg.eval(row, ctx) ?: return null
         return convert(v, from, type, assignment, ctx.env.session)
@@ -229,7 +242,7 @@ internal class BIn(val arg: Bound, val values: List<Bound>, val negated: Boolean
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val x = arg.eval(row, ctx) ?: return null
         var sawNull = false
-        for (v in values) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y) == 0) return !negated }
+        for (v in values) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y, arg.collation ?: v.collation) == 0) return !negated }
         return if (sawNull) null else negated
     }
 }

@@ -33,7 +33,7 @@ internal object Windows {
         val cmp = Comparator<Pair<Int, Array<Any?>>> { x, y ->
             for (k in call.order.indices) {
                 val (_, desc, nullsFirst) = call.order[k]; val p = x.second[k]; val q = y.second[k]
-                val c = when { p == null && q == null -> 0; p == null -> if (nullsFirst) -1 else 1; q == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(p, q).let { if (desc) -it else it } }
+                val c = when { p == null && q == null -> 0; p == null -> if (nullsFirst) -1 else 1; q == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(p, q, call.order[k].first.collation).let { if (desc) -it else it } }
                 if (c != 0) return@Comparator c
             }
             0

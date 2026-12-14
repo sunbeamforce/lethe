@@ -50,7 +50,7 @@ try:
     major = args.oracle_image.split(":")[1].split("-")[0]
     sh("docker", "run", "-d", "--name", names["oracle"], "--network", net, "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", "POSTGRES_INITDB_ARGS=--no-locale -E UTF8", args.oracle_image)
     sh("docker", "run", "-d", "--name", names["lethe"], "--network", net, "-v", f"{m2}:{m2}:ro", "-v", f"{ROOT}:{ROOT}:ro",
-       "eclipse-temurin:21-jre", "java", "-Xmx2g", "-cp", f"{classpath}:{bind_dir}", "Bind", "55433")
+       "eclipse-temurin:21-jre", "java", "-Xmx2g", "-Dlethe.collation=C", "-cp", f"{classpath}:{bind_dir}", "Bind", "55433")
     sh("docker", "run", "-d", "--name", names["client"], "--network", net, "-v", f"{suite}:/regress:ro", args.oracle_image, "sleep", "86400")
     def psql(host, port, user, db, *more, timeout=None):
         return sh("docker", "exec", "-e", "PGTZ=PST8PDT", "-e", "PGDATESTYLE=Postgres, MDY", "-e", "PG_ABS_SRCDIR=/regress", "-e", "PG_LIBDIR=/nonexistent", "-e", "PG_DLSUFFIX=.so",

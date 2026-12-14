@@ -41,7 +41,7 @@ internal class AggSpec(val name: String, val args: List<Bound>, val distinct: Bo
                 for ((i, o) in order.withIndex()) {
                     val a = x[nargs + i]; val b = y[nargs + i]
                     val nullsFirst = o.third
-                    val c = when { a == null && b == null -> 0; a == null -> if (nullsFirst) -1 else 1; b == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(a, b).let { if (o.second) -it else it } }
+                    val c = when { a == null && b == null -> 0; a == null -> if (nullsFirst) -1 else 1; b == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(a, b, o.first.collation).let { if (o.second) -it else it } }
                     if (c != 0) return@Comparator c
                 }
                 0

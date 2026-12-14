@@ -23,7 +23,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             for ((work, plan) in pending) work.rows = (plan.run(ctx) as? Result.Rows)?.rows ?: emptyList()
         }
 
-        fun scopeOf(t: Relation, alias: String?): Scope = Scope(t.columns.mapIndexed { i, c -> ScopeColumn(alias ?: t.name, c.name, c.type, i) })
+        fun scopeOf(t: Relation, alias: String?): Scope = Scope(t.columns.mapIndexed { i, c -> ScopeColumn(alias ?: t.name, c.name, c.type, i, collation = c.collation ?: if (t is VirtualRelation && TypeSupport.isTextLike(c.type)) "C" else null) })
 
         private fun label(e: Expr): String = when (e) {
             is Expr.ColumnRef -> e.name
@@ -1144,7 +1144,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             for (i in order.indices) {
                 val (_, desc, nullsFirst) = order[i]
                 val p = x.second[i]; val q = y.second[i]
-                val c = when { p == null && q == null -> 0; p == null -> if (nullsFirst) -1 else 1; q == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(p, q).let { if (desc) -it else it } }
+                val c = when { p == null && q == null -> 0; p == null -> if (nullsFirst) -1 else 1; q == null -> if (nullsFirst) 1 else -1; else -> TypeSupport.compare(p, q, order[i].first.collation).let { if (desc) -it else it } }
                 if (c != 0) return@Comparator c
             }
             0

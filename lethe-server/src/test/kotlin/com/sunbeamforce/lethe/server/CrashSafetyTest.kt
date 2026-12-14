@@ -276,3 +276,38 @@ class RemainingInternalErrorsTest {
         assertEquals("(10,10)", scalar(c, "update point_tbl set f1[0] = null where f1::text = '(10,10)'::point::text returning f1"))
     } }
 }
+
+/** The default text collation (ADR 0023): an en_US-like order, with `-Dlethe.collation=C` and `COLLATE "C"` for byte order. */
+class DefaultCollationTest {
+    private fun order(c: Connection, sql: String): List<String> =
+        c.createStatement().use { st -> st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
+
+    private fun withDefault(name: String?, body: () -> Unit) {
+        val old = System.getProperty("lethe.collation")
+        try { if (name == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", name); body() }
+        finally { if (old == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", old) }
+    }
+
+    @Test fun enUsIsTheDefaultAndCIsOneProperty() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create table w (x text, y text collate \"C\")")
+            st.execute("insert into w select v, v from unnest(array['b','A','a','B','Z','é','e']) as v")
+        }
+        // the values PostgreSQL 16 returns with en_US.utf8 and with C for the same data
+        withDefault(null) {
+            assertEquals(listOf("a", "A", "b", "B", "e", "é", "Z"), order(c, "select x from w order by x"))
+            assertEquals(listOf("A", "B", "Z", "a", "b", "e", "é"), order(c, "select x from w order by x collate \"C\""))
+            assertEquals(listOf("A", "B", "Z", "a", "b", "e", "é"), order(c, "select y from w order by y"))          // a column declared COLLATE "C"
+            assertEquals(listOf("a", "A", "b"), order(c, "select x from w where x between 'a' and 'b' order by x"))          // in en_US b sorts before B
+            assertEquals("t", order(c, "select 'a' < 'B'").single())
+            assertEquals("f", order(c, "select 'a' < 'B' collate \"C\"").single())
+            assertEquals("f", order(c, "select 'a' = 'A'").single())          // equality stays bytewise
+        }
+        withDefault("C") { assertEquals(listOf("A", "B", "Z", "a", "b", "e", "é"), order(c, "select x from w order by x")) }
+    } }
+
+    @Test fun catalogNamesStayInByteOrder() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st -> st.execute("create table \"B1\" (a int)"); st.execute("create table a1 (a int)"); st.execute("create table b1 (a int)") }
+        withDefault(null) { assertEquals(listOf("B1", "a1", "b1"), order(c, "select relname from pg_class where relname in ('B1','a1','b1') order by relname")) }
+    } }
+}

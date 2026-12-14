@@ -167,14 +167,17 @@ internal object TypeSupport {
 
     public fun isSerial(r: TypeRef) = r.name in setOf("smallserial", "serial2", "serial", "serial4", "bigserial", "serial8")
 
-    /** Total order used by ORDER BY, comparison operators and indexes (C collation for text, NaN greatest for floats and numerics). */
+    /** [compare] for two values that may be text, ordered by [collation] (null: the database default). */
+    public fun compare(a: Any, b: Any, collation: String?): Int = if (a is String && b is String) TextCollation.compare(a, b, collation) else compare(a, b)
+
+    /** Total order used by ORDER BY, comparison operators and indexes (the default collation for text, NaN greatest for floats and numerics). */
     @Suppress("UNCHECKED_CAST")
     public fun compare(a: Any, b: Any): Int = when (a) {
         is Short -> if (b is Number) compareNumber(a, b) else error("compare $a $b")
         is Int, is Long -> compareNumber(a as Number, b as Number)
         is Float, is Double -> compareNumber(a as Number, b as Number)
         is PgNumeric -> compareNumeric(a, b as PgNumeric)
-        is String -> compareCodePoints(a, b as String)
+        is String -> TextCollation.compare(a, b as String)
         is JsonbValue -> a.compareTo(b as JsonbValue)
         is TsVectorValue -> compareCodePoints(a.toString(), b.toString())
         is TsQueryValue -> compareCodePoints(a.toString(), b.toString())

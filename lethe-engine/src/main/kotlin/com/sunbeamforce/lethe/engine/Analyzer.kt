@@ -7,7 +7,7 @@ import com.sunbeamforce.lethe.sql.Expr
 import com.sunbeamforce.lethe.sql.QName
 
 /** [hidden] columns (the duplicate of a JOIN ... USING column) are skipped by `*` and by unqualified names, but still reachable as `alias.column`. */
-internal class ScopeColumn(val qualifier: String?, val name: String, val type: PgType, val index: Int, val hidden: Boolean = false, /** `ctid`, `xmin` and the other system columns: hidden from `*` but found by name. */ val system: Boolean = false)
+internal class ScopeColumn(val qualifier: String?, val name: String, val type: PgType, val index: Int, val hidden: Boolean = false, /** `ctid`, `xmin` and the other system columns: hidden from `*` but found by name. */ val system: Boolean = false, /** The column's own collation (`COLLATE` in its definition), or `C` for a catalog column; null for the database default. */ val collation: String? = null)
 
 /** The columns an expression can name: those of the FROM item (or none). Row layout is the column order. */
 internal class Scope(val columns: List<ScopeColumn>, val parent: Scope? = null) {
@@ -172,7 +172,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
 
         is Expr.Const -> constant(e)
         is Expr.Param -> PlScopes.current.get()?.parameter(e.number) ?: BParam(e.number, paramTypes[e.number] ?: UnknownType).also { if (e.number !in paramTypes) paramTypes[e.number] = UnknownType }
-        is Expr.ColumnRef -> try { scope.resolveOuter(e.qualifier, e.name).let { (lvl, c) -> if (lvl == 0) BColumn(c.index, c.type, c.name) else BOuterColumn(lvl, c.index, c.type) } }
+        is Expr.ColumnRef -> try { scope.resolveOuter(e.qualifier, e.name).let { (lvl, c) -> if (lvl == 0) BColumn(c.index, c.type, c.name, c.collation) else BOuterColumn(lvl, c.index, c.type) } }
             catch (ex: PgException) { if (ex.sqlState == SqlState.UNDEFINED_COLUMN || ex.sqlState == SqlState.UNDEFINED_TABLE) PlScopes.current.get()?.lookup(e.qualifier, e.name) ?: (if (e.qualifier == null) wholeRow(e.name, scope) else null) ?: throw ex else throw ex }
         is Expr.Cast -> cast(bind(e.arg, scope), TypeSupport.resolve(e.type)).let { c -> if (e.type.mods.size == 1 && e.type.name in timePrecisionTypes && !e.type.isArray) roundPrecision(c, e.type.mods[0]) else c }
         is Expr.And -> BAnd(e.args.map { boolean(bind(it, scope)) })
@@ -183,7 +183,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             val x = bind(e.arg, scope)
             if (x.type !== UnknownType && !TypeSupport.isTextLike(x.type)) throw PgException(SqlState.DATATYPE_MISMATCH, "collations are not supported by type ${TypeSupport.display(x.type)}")
             if (Collations.canonical(e.collation) == null) throw PgException(SqlState.UNDEFINED_OBJECT, "collation \"${e.collation}\" for encoding \"UTF8\" does not exist")
-            coerce(x, Text)
+            BCollate(coerce(x, Text), e.collation)
         }
         is Expr.RowCtor -> Rows.construct(this, e.args.map { bind(it, scope) })
         is Expr.GroupingSets -> throw PgException(SqlState.SYNTAX_ERROR, "ROLLUP, CUBE and GROUPING SETS are only allowed in GROUP BY")
@@ -427,8 +427,9 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
                 val common = TypeSupport.commonType(l0.type, r0.type) ?: noOperator(op, l0.type, r0.type)
                 if (common === Xml || common is SnapshotType || (common === Xid && op != "=" && op != "<>" && op != "!=")) noOperator(op, l0.type, r0.type)
                 val l = coerce(l0, common); val r = coerce(r0, common)
+                val coll = l0.collation ?: r0.collation          // an explicit COLLATE, a column's own, or C for names; null is the database default
                 return fold(BCall(Bool, listOf(l, r), true, op) { v, _ ->
-                    val c = TypeSupport.compare(v[0]!!, v[1]!!)
+                    val c = TypeSupport.compare(v[0]!!, v[1]!!, coll)
                     when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 }
                 })
             }
