@@ -8,6 +8,9 @@ import com.sunbeamforce.lethe.engine.types.*
  * The `pg_catalog` and `information_schema` relations the engine serves, as virtual relations over its own state. M1.6 grows this list in
  * the order the captured client traffic needs it. Columns are the Postgres ones clients read; object ids are allocated by [Database.oidOf].
  */
+/** `datcollate` and `datctype`: the default text collation (ADR 0023), as the server names it. */
+private val dbCollate: String get() = if (TextCollation.isBytewise(null)) "C" else "en_US.utf8"
+
 internal object Catalogs {
     private val nameColumns = setOf("relname", "attname", "nspname", "typname", "conname", "rolname", "datname", "amname", "proname")
     private val aclArr = ArrayType(AclItem)
@@ -225,8 +228,8 @@ internal object Catalogs {
     }
     private val am = VirtualRelation("pg_catalog", "pg_am", listOf(col("oid", oid), col("amname"), col("amhandler"), col("amtype"))) { _ -> listOf(arrayOf<Any?>(403L, "btree", "bthandler", "i"), arrayOf<Any?>(2L, "heap", "heap_tableam_handler", "t")) }
     private val databases = VirtualRelation("pg_catalog", "pg_database", listOf(col("oid", oid), col("datname"), col("datdba", oid), col("encoding", Int4), col("datcollate"), col("datctype"), col("datistemplate", Bool), col("datallowconn", Bool), col("datconnlimit", Int4), col("datacl", aclArr))) { s ->
-        listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, "C", "C", false, true, -1, aclText(s.db.databaseAcls[s.databaseName])), arrayOf<Any?>(1L, "template1", 10L, 6, "C", "C", true, true, -1, aclText(s.db.databaseAcls["template1"])),
-            arrayOf<Any?>(4L, "template0", 10L, 6, "C", "C", true, false, -1, aclText(s.db.databaseAcls["template0"])), arrayOf<Any?>(6L, "postgres", 10L, 6, "C", "C", false, true, -1, aclText(s.db.databaseAcls["postgres"])))
+        listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls[s.databaseName])), arrayOf<Any?>(1L, "template1", 10L, 6, dbCollate, dbCollate, true, true, -1, aclText(s.db.databaseAcls["template1"])),
+            arrayOf<Any?>(4L, "template0", 10L, 6, dbCollate, dbCollate, true, false, -1, aclText(s.db.databaseAcls["template0"])), arrayOf<Any?>(6L, "postgres", 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls["postgres"])))
     }
 
     // ---- settings, namespaces, roles ----------------------------------------------------------------------------------------------------

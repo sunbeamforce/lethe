@@ -1,0 +1,360 @@
+
+$a
+0
+1
+10
+100
+1a
+1A
+!a
+%a
+&a
+(a
+.a
+@a
+_a
+{a
+a
+a(
+a)
+a]
+a}
+A
+a 1
+a'1
+a.1
+a_1
+a1
+a 10
+a'10
+a-10
+a_10
+a10
+a 2
+a'2
+a-2
+a.2
+a_2
+a2
+aa
+aA
+Aa
+AA
+ab
+Ab
+ae
+AE
+æ
+a pie
+a'pie
+a-pie
+a.pie
+a_pie
+apie
+a Pie
+a'Pie
+a-Pie
+a.Pie
+a_Pie
+aPie
+apple
+Apple
+apple 1
+apple'1
+apple-1
+apple.1
+apple1
+Apple 1
+Apple-1
+Apple_1
+Apple1
+apple 10
+apple'10
+apple-10
+apple.10
+apple_10
+apple10
+Apple 10
+Apple'10
+Apple-10
+Apple.10
+Apple_10
+Apple10
+apple 2
+apple'2
+apple-2
+apple.2
+apple_2
+apple2
+Apple 2
+Apple'2
+Apple-2
+Apple_2
+Apple2
+apple pie
+apple'pie
+apple-pie
+apple.pie
+apple_pie
+applepie
+apple Pie
+apple'Pie
+apple-Pie
+apple.Pie
+apple_Pie
+applePie
+Apple'pie
+Apple-pie
+Apple.pie
+Apple_pie
+Applepie
+Apple Pie
+Apple'Pie
+Apple.Pie
+Apple_Pie
+ApplePie
+apple x
+apple'x
+apple-x
+apple_x
+applex
+apple X
+apple'X
+apple-X
+apple.X
+apple_X
+appleX
+Apple x
+Apple'x
+Apple-x
+Apple.x
+Apple_x
+Applex
+Apple X
+Apple'X
+Apple.X
+Apple_X
+AppleX
+a x
+a'x
+a-x
+a_x
+ax
+a X
+a'X
+a-X
+a.X
+aX
+b
+B
+cafe
+Cafe
+café
+Café
+cafe 1
+cafe-1
+cafe.1
+cafe_1
+cafe1
+cafe 10
+cafe'10
+cafe-10
+cafe10
+cafe 2
+cafe'2
+cafe.2
+cafe_2
+cafe2
+cafe pie
+cafe'pie
+cafe-pie
+cafe.pie
+cafe_pie
+cafepie
+cafe Pie
+cafe.Pie
+cafe_Pie
+cafePie
+cafe x
+cafe-x
+cafe.x
+cafe'X
+cafe-X
+cafe.X
+cafe_X
+cafeX
+co 1
+co'1
+co-1
+co_1
+co1
+co'10
+co-10
+co.10
+co_10
+co10
+co 2
+co'2
+co-2
+co.2
+co2
+co-op
+coop
+Co-op
+co pie
+co'pie
+co-pie
+co.pie
+co_pie
+copie
+co Pie
+co'Pie
+co-Pie
+co.Pie
+co_Pie
+coPie
+co'x
+co-x
+co.x
+co X
+co.X
+coX
+e 1
+e.1
+e_1
+e1
+e 10
+e'10
+e-10
+e.10
+e_10
+e10
+e 2
+e'2
+e_2
+eclair
+email
+E-mail
+e pie
+e'pie
+e-pie
+e_pie
+epie
+e Pie
+e'Pie
+e-Pie
+e.Pie
+e_Pie
+ePie
+e'x
+e-x
+e.x
+e_x
+ex
+e X
+e-X
+e_X
+eX
+item 1
+item'1
+item-1
+item.1
+item_1
+item1
+item 10
+item'10
+item-10
+item.10
+item_10
+item10
+item'2
+item-2
+item.2
+item_2
+item2
+item pie
+item'pie
+item-pie
+item.pie
+item_pie
+itempie
+item Pie
+item'Pie
+item-Pie
+item.Pie
+item_Pie
+itemPie
+item x
+item'x
+item-x
+item.x
+item_x
+itemx
+item X
+item'X
+item-X
+item_X
+itemX
+naive
+naïve
+nandu
+ñandú
+oe
+œ
+Œ
+Resume
+résumé
+sort
+Sort
+SORT
+ss
+ß
+strasse
+Strasse
+straße
+uber
+Uber
+über
+Y
+z
+Ž
+zebra
+Zebra
+zoo
+Zoo 1
+Zoo'1
+Zoo.1
+Zoo_1
+Zoo1
+Zoo 10
+Zoo'10
+Zoo-10
+Zoo.10
+Zoo_10
+Zoo10
+Zoo 2
+Zoo'2
+Zoo.2
+Zoo_2
+Zoo2
+Zoo pie
+Zoo'pie
+Zoo.pie
+Zoopie
+Zoo Pie
+Zoo'Pie
+Zoo-Pie
+Zoo.Pie
+Zoo_Pie
+ZooPie
+Zoo x
+Zoo-x
+Zoo.x
+Zoo_x
+Zoox
+Zoo X
+Zoo'X
+Zoo-X
+Zoo.X
+Zoo_X
+ZooX

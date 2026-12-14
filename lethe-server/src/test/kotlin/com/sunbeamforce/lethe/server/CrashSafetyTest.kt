@@ -311,3 +311,47 @@ class DefaultCollationTest {
         withDefault(null) { assertEquals(listOf("B1", "a1", "b1"), order(c, "select relname from pg_class where relname in ('B1','a1','b1') order by relname")) }
     } }
 }
+
+/** The default collation against a real PostgreSQL 16 (glibc `en_US.utf8`): the file holds 360 strings in the order that server returned them (ORDER BY x, ties by byte order). */
+class CollationAgainstGlibcTest {
+    private val expected: List<String> = CollationAgainstGlibcTest::class.java.getResourceAsStream("/collation/glibc-en_US-order.txt")!!.readBytes().toString(Charsets.UTF_8).split("\n").dropLast(1)
+
+    private fun lethesOrder(c: Connection): List<String> {
+        c.createStatement().use { it.execute("create table s (x text)") }
+        c.prepareStatement("insert into s values (?)").use { ps -> for (v in expected.shuffled(java.util.Random(7))) { ps.setString(1, v); ps.addBatch() }; ps.executeBatch() }
+        return c.createStatement().use { st -> st.executeQuery("select x from s order by x").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
+    }
+
+    private fun agreement(ours: List<String>, theirs: List<String>, keep: (String) -> Boolean): Double {
+        val a = ours.filter(keep); val pos = theirs.withIndex().associate { it.value to it.index }
+        var agree = 0L; var total = 0L
+        for (i in a.indices) for (j in i + 1 until a.size) { total++; if (pos.getValue(a[i]) < pos.getValue(a[j])) agree++ }
+        return agree.toDouble() / total
+    }
+
+    @Test fun orderingAgreesWithGlibcEnUs() {
+        val old = System.getProperty("lethe.collation"); System.clearProperty("lethe.collation")
+        try {
+            LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+                val ours = lethesOrder(c)
+                assertEquals(expected.size, ours.size)
+                val letters = Regex("[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]+")          // letters only: not the multiplication and division signs between them
+                val letterAgreement = agreement(ours, expected) { letters.matches(it) }
+                // letters, case and accents are ordered as glibc orders them, bar the one pair of the sample where case meets the sharp s expansion ("Strasse" before "stra\u00DFe" in glibc)
+                org.junit.jupiter.api.Assertions.assertTrue(letterAgreement >= 0.999, "pairwise agreement with glibc on letters is $letterAgreement")
+                val all = agreement(ours, expected) { true }
+                org.junit.jupiter.api.Assertions.assertTrue(all >= 0.94, "pairwise agreement with glibc on punctuation-heavy text is $all (ADR 0023: about 95%)")
+            } }
+        } finally { if (old != null) System.setProperty("lethe.collation", old) }
+    }
+
+    @Test fun databaseReportsItsCollation() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        val old = System.getProperty("lethe.collation")
+        try {
+            System.clearProperty("lethe.collation")
+            assertEquals("en_US.utf8", c.createStatement().use { st -> st.executeQuery("select datcollate from pg_database where datname = current_database()").use { rs -> rs.next(); rs.getString(1) } })
+            System.setProperty("lethe.collation", "C")
+            assertEquals("C", c.createStatement().use { st -> st.executeQuery("select datcollate from pg_database where datname = current_database()").use { rs -> rs.next(); rs.getString(1) } })
+        } finally { if (old == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", old) }
+    } }
+}
