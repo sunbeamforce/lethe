@@ -247,3 +247,11 @@ class CommentOnDomainConstraintTest {
         assertEquals(null, state(c, "comment on constraint c1 on domain d1 is null"))
     } }
 }
+
+class GrantOnLargeObjectTest {
+    @Test fun isRefusedByName() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        val e = try { c.createStatement().use { it.execute("grant all on large object 1001 to public") }; null } catch (e: SQLException) { e }
+        assertEquals("0A000", e?.sqlState)
+        c.createStatement().use { st -> st.executeQuery("select 1").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) } }
+    } }
+}

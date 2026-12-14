@@ -433,6 +433,7 @@ internal object AstBuilder {
 
     private fun grant(v: Json): Grant {
         val bool = { k: String -> v[k]?.let { it is Json.Bool && it.value } ?: false }
+        if (v["objtype"]?.str == "OBJECT_LARGEOBJECT") unsupported("GRANT and REVOKE on large objects", v)          // large objects exist, but their access privileges are not modelled yet
         val kind = when (val t = v["objtype"]?.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_SEQUENCE" -> "SEQUENCE"; "OBJECT_FUNCTION" -> "FUNCTION"; "OBJECT_PROCEDURE" -> "PROCEDURE"; "OBJECT_ROUTINE" -> "ROUTINE"; "OBJECT_SCHEMA" -> "SCHEMA"
             "OBJECT_DATABASE" -> "DATABASE"; "OBJECT_TYPE" -> "TYPE"; "OBJECT_DOMAIN" -> "DOMAIN"; "OBJECT_LANGUAGE" -> "LANGUAGE"; "OBJECT_PARAMETER_ACL" -> "PARAMETER"; else -> t?.removePrefix("OBJECT_") ?: "TABLE" }
         val all = v["targtype"]?.str == "ACL_TARGET_ALL_IN_SCHEMA"
