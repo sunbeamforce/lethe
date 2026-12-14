@@ -221,3 +221,17 @@ class PlpgsqlFormerInternalErrorsTest {
         assertEquals("10", scalar(c, "select * from sc_test()"))
     } }
 }
+
+class TriggerRecordFormatTest {
+    @Test fun oldAndNewCanBeFormattedAsText() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create table target (tid int, balance int)")
+            st.execute("create table log (line text)")
+            st.execute("insert into target values (1, 10), (3, 30)")
+            st.execute("create function trg() returns trigger language plpgsql as \$\$ begin insert into log values (format('%s -> %s', OLD, NEW)); return NEW; end \$\$")
+            st.execute("create trigger t_bru before update on target for each row execute procedure trg()")
+            st.execute("update target set balance = 0 where tid = 3")
+            st.executeQuery("select line from log").use { rs -> rs.next(); assertEquals("(3,30) -> (3,0)", rs.getString(1)) }
+        }
+    } }
+}

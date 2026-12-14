@@ -2,6 +2,7 @@
 // Copyright 2026 Sunbeamforce Limited
 package com.sunbeamforce.lethe.engine.types
 
+import com.sunbeamforce.lethe.engine.PlRecord
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
@@ -51,7 +52,9 @@ internal class RecordType(val fields: List<Pair<String, PgType>>, val typeName: 
 
     @Suppress("UNCHECKED_CAST")
     override fun format(value: Any, session: Session): String = (value as List<Any?>).mapIndexed { i, v ->
-        if (v == null) "" else fields[i].second.format(v, session).let { s ->
+        // an anonymous record (a trigger's OLD and NEW, the loop variable of a PL/pgSQL FOR) carries its own column types
+        val type = if (value is PlRecord) value.columns[i].second else fields[i].second
+        if (v == null) "" else type.format(v, session).let { s ->
             if (s.isEmpty() || s.any { it == '"' || it == '\\' || it == '(' || it == ')' || it == ',' || it.isWhitespace() }) "\"" + s.replace("\\", "\\\\").replace("\"", "\"\"") + "\"" else s
         }
     }.joinToString(",", "(", ")")
