@@ -826,6 +826,14 @@ internal object AstBuilder {
         }
     }
 
+    /** The RETURNING list of INSERT, UPDATE, DELETE and MERGE: `returningList` up to PostgreSQL 17, `returningClause` from 18 (which also carries OLD/NEW aliases, not supported yet). */
+    private fun returning(v: Json): Json? {
+        v["returningList"]?.let { return it }
+        val clause = v["returningClause"] ?: return null
+        if (clause["options"] != null) unsupported("RETURNING WITH (OLD AS ..., NEW AS ...)", clause)
+        return clause["exprs"]
+    }
+
     private fun insert(v: Json): Insert {
         val (wc, wr) = v["withClause"]?.let(::withClause) ?: (emptyList<Cte>() to false)
         if (v["override"]?.str != null && v["override"]!!.str != "OVERRIDING_NOT_SET") unsupported("OVERRIDING", v)
@@ -841,7 +849,7 @@ internal object AstBuilder {
             if (c["action"]!!.str == "ONCONFLICT_NOTHING") OnConflict(target, true, emptyList(), null)
             else OnConflict(target, false, c["targetList"]!!.items.map { rt -> val r = rt["ResTarget"]!!; Assignment(r["name"]!!.str!!, expr(r["val"]!!)) }, c["whereClause"]?.let(::expr))
         }
-        return Insert(qname(v["relation"]!!), cols, rows, query, resTargets(v["returningList"]), oc, wc, wr)
+        return Insert(qname(v["relation"]!!), cols, rows, query, resTargets(returning(v)), oc, wc, wr)
     }
 
     private fun update(v: Json): Update {
@@ -857,11 +865,11 @@ internal object AstBuilder {
             } ?: emptyList()
             Assignment(rt["name"]!!.str!!, expr(rt["val"]!!), path)
         }
-        return Update(tableRef(v["relation"]!!), set, v["whereClause"]?.let(::expr), resTargets(v["returningList"]), v["fromClause"]?.items?.map(::fromItem) ?: emptyList(), wc, wr)
+        return Update(tableRef(v["relation"]!!), set, v["whereClause"]?.let(::expr), resTargets(returning(v)), v["fromClause"]?.items?.map(::fromItem) ?: emptyList(), wc, wr)
     }
 
     private fun merge(v: Json): Merge {
-        if (v["returningList"] != null) unsupported("MERGE ... RETURNING", v)
+        if (returning(v) != null) unsupported("MERGE ... RETURNING", v)
         val (wc, wr) = v["withClause"]?.let(::withClause) ?: (emptyList<Cte>() to false)
         val clauses = v["mergeWhenClauses"]!!.items.map { c0 ->
             val c = c0["MergeWhenClause"]!!
@@ -886,7 +894,7 @@ internal object AstBuilder {
 
     private fun delete(v: Json): Delete {
         val (wc, wr) = v["withClause"]?.let(::withClause) ?: (emptyList<Cte>() to false)
-        return Delete(tableRef(v["relation"]!!), v["whereClause"]?.let(::expr), resTargets(v["returningList"]), v["usingClause"]?.items?.map(::fromItem) ?: emptyList(), wc, wr)
+        return Delete(tableRef(v["relation"]!!), v["whereClause"]?.let(::expr), resTargets(returning(v)), v["usingClause"]?.items?.map(::fromItem) ?: emptyList(), wc, wr)
     }
 
     private fun transaction(v: Json): Statement = when (v["kind"]!!.str) {

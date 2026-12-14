@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# Upstream's patch 04 of pganalyze/libpg_query (commit c55d8c6b, branch 18-latest), with one change: the third hunk of scan.l no longer lists the two
+# Upstream's patch 04 of pganalyze/libpg_query (commit f3e67f63, branch 18-latest), with one change: the third hunk of scan.l no longer lists the two
 # assignments of escape_string_warning and standard_conforming_strings that PostgreSQL 19 removed from scanner_init. Everything else is upstream's.
 commit 17aa7e51f4a3bf12d4662720ef39f6f60336dc83
 Author: Lukas Fittl <lukas@fittl.com>

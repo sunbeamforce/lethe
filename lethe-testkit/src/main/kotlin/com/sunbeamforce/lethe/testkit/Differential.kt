@@ -128,7 +128,7 @@ object Differential {
         o is Outcome.Error && t is Outcome.Error ->
             if (if (exact) o.sqlState == t.sqlState else o.sqlState?.take(2) == t.sqlState?.take(2)) null else if (exact && o.sqlState?.take(2) == t.sqlState?.take(2)) "3: SQLSTATE differs" else "3: error class differs"
         // under the 17 profile an EXPLAIN that Lethe refuses by design (0A000 "EXPLAIN of ...") is a refusal, not a silently different plan
-        o is Outcome.Rows && t is Outcome.Error && t.sqlState == "0A000" && t.message.contains("EXPLAIN of") && System.getProperty("lethe.postgres.version") == "17" -> null
+        o is Outcome.Rows && t is Outcome.Error && t.sqlState == "0A000" && t.message.contains("EXPLAIN of") && (System.getProperty("lethe.postgres.version")?.substringBefore('.')?.toIntOrNull() ?: 16) >= 17 -> null
         o is Outcome.Error || t is Outcome.Error ->
             if (o is Outcome.Error) "1: oracle rejects, target accepts" else "1: oracle accepts, target rejects"
         o is Outcome.Count && t is Outcome.Count -> if (o.updated == t.updated) null else "2: update count differs"

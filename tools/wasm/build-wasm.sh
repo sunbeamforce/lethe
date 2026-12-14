@@ -16,7 +16,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
 OUT="$ROOT/lethe-sql/src/main/resources/lethe/wasm"; WORK="${WASM_WORK:-$HERE/work}"
 IMAGE="emscripten/emsdk@sha256:af45409f3199d88db4b1b03af0098532c8fb33a375ac257463eeb0a622870d06"   # emscripten 3.1.74
 tag_of() { case "$1" in 16) echo 16-5.2.0;; 17) echo 17-6.2.5;; 18) echo 18-latest;; 19) echo 18-latest;; esac; }   # bash 3.2 (macOS) has no associative arrays
-commit_of() { case "$1" in 16) echo fce106abf41205e5d0db47bea7de44ad1e36f7a5;; 17) echo c2c27b1e5b13584b594e5dee082f9d007b5e721b;; 18|19) echo c55d8c6b46520f360c8af3d134585428fb0a5434;; esac; }
+commit_of() { case "$1" in 16) echo fce106abf41205e5d0db47bea7de44ad1e36f7a5;; 17) echo c2c27b1e5b13584b594e5dee082f9d007b5e721b;; 18|19) echo f3e67f6379839d72ae095aebce87c0b075cbc5ff;; esac; }
 check=0; majors=()
 for a in "$@"; do case "$a" in --check) check=1;; 16|17|18|19) majors+=("$a");; *) echo "unknown argument $a"; exit 2;; esac; done
 [ ${#majors[@]} -eq 0 ] && majors=(16 17 18 19)
@@ -25,9 +25,9 @@ for m in "${majors[@]}"; do
   tag="$(tag_of "$m")"; commit="$(commit_of "$m")"
   case "$m" in 18|19) src="$WORK/libpg_query-$tag-pg$m";; *) src="$WORK/libpg_query-$tag";; esac
   [ -d "$src/.git" ] || git clone -q --branch "$tag" https://github.com/pganalyze/libpg_query.git "$src"
+  git -C "$src" reset -q --hard && git -C "$src" clean -q -fdx          # a work tree left by an earlier build (the 19 port edits it) must not block the checkout
   case "$m" in 18|19) git -C "$src" checkout -q "$commit";; esac          # a branch moves: the commit is what is pinned
   [ "$(git -C "$src" rev-parse HEAD)" = "$commit" ] || { echo "$tag is not at the pinned commit $commit"; exit 1; }
-  git -C "$src" reset -q --hard && git -C "$src" clean -q -fdx
   [ "$m" = 19 ] && "$HERE/pg19/prepare.sh" "$src" "$WORK"
   cp "$HERE/lethe_wasm.c" "$src/"
   # wasm32 has a 32-bit long: FETCH ALL (howMany = LONG_MAX) would become 2147483647, the same as the literal FETCH 2147483647. LONG_MIN (-2147483648) is
