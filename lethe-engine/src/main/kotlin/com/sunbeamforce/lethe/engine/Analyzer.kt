@@ -7,7 +7,10 @@ import com.sunbeamforce.lethe.sql.Expr
 import com.sunbeamforce.lethe.sql.QName
 
 /** [hidden] columns (the duplicate of a JOIN ... USING column) are skipped by `*` and by unqualified names, but still reachable as `alias.column`. */
-internal class ScopeColumn(val qualifier: String?, val name: String, val type: PgType, val index: Int, val hidden: Boolean = false, /** `ctid`, `xmin` and the other system columns: hidden from `*` but found by name. */ val system: Boolean = false, /** The column's own collation (`COLLATE` in its definition), or `C` for a catalog column; null for the database default. */ val collation: String? = null)
+/** The name of the hidden column that says whether RETURNING's old or new row exists. */
+internal const val OLD_NEW_PRESENT = "\$present"
+
+internal class ScopeColumn(val qualifier: String?, val name: String, val type: PgType, val index: Int, val hidden: Boolean = false, /** `ctid`, `xmin` and the other system columns: hidden from `*` but found by name. */ val system: Boolean = false, /** The column's own collation (`COLLATE` in its definition), or `C` for a catalog column; null for the database default. */ val collation: String? = null, /** `old` and `new` in RETURNING (PostgreSQL 18): hidden from `*` and unqualified names, but `old.*` and `old.col` find them. */ val pseudo: Boolean = false)
 
 /** The columns an expression can name: those of the FROM item (or none). Row layout is the column order. */
 internal class Scope(val columns: List<ScopeColumn>, val parent: Scope? = null) {
@@ -17,7 +20,7 @@ internal class Scope(val columns: List<ScopeColumn>, val parent: Scope? = null) 
     fun resolveOuter(qualifier: String?, name: String): Pair<Int, ScopeColumn> {
         var level = 0; var sc: Scope? = this
         while (sc != null) {
-            val hits = sc.columns.filter { it.name == name && (if (qualifier == null) (!it.hidden || it.system) else it.qualifier == qualifier) }
+            val hits = realFirst(sc.columns.filter { it.name == name && (if (qualifier == null) (!it.hidden || it.system) else it.qualifier == qualifier) })
             if (hits.size > 1) throw PgException(SqlState.AMBIGUOUS_COLUMN, "column reference \"$name\" is ambiguous")
             if (hits.size == 1) return level to hits[0]
             sc = sc.parent; level++
@@ -27,8 +30,11 @@ internal class Scope(val columns: List<ScopeColumn>, val parent: Scope? = null) 
         throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${if (qualifier != null) "$qualifier." else ""}$name\" does not exist")
     }
 
+    /** A table that happens to be called `old` or `new` wins over RETURNING's old and new images of the row. */
+    private fun realFirst(hits: List<ScopeColumn>): List<ScopeColumn> = if (hits.size > 1 && hits.any { !it.pseudo }) hits.filter { !it.pseudo } else hits
+
     fun resolve(qualifier: String?, name: String): ScopeColumn {
-        val hits = columns.filter { it.name == name && (if (qualifier == null) (!it.hidden || it.system) else it.qualifier == qualifier) }
+        val hits = realFirst(columns.filter { it.name == name && (if (qualifier == null) (!it.hidden || it.system) else it.qualifier == qualifier) })
         return when (hits.size) {
             1 -> hits[0]
             0 -> if (qualifier != null && columns.none { it.qualifier == qualifier }) throw PgException(SqlState.UNDEFINED_TABLE, "missing FROM-clause entry for table \"$qualifier\"")
@@ -148,10 +154,12 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     private fun wholeRow(qualifier: String, scope: Scope): Bound? {
         var level = 0; var sc: Scope? = scope
         while (sc != null) {
-            val cols = sc.columns.filter { it.qualifier == qualifier && !it.hidden }
+            val all = sc.columns.filter { it.qualifier == qualifier && (!it.hidden || it.pseudo) }
+            val cols = all.filter { it.name != OLD_NEW_PRESENT }
+            val flag = all.firstOrNull { it.name == OLD_NEW_PRESENT }          // RETURNING's old row of an INSERT and new row of a DELETE do not exist: the whole row is NULL
             if (cols.isNotEmpty()) {
-                val parts = cols.map { c -> if (level == 0) BColumn(c.index, c.type, c.name) as Bound else BOuterColumn(level, c.index, c.type) }
-                return BCall(RecordType(cols.map { it.name to it.type }), parts, false, "wholerow") { v, _ -> v.toList() }
+                val parts = (cols + listOfNotNull(flag)).map { c -> if (level == 0) BColumn(c.index, c.type, c.name) as Bound else BOuterColumn(level, c.index, c.type) }
+                return BCall(RecordType(cols.map { it.name to it.type }), parts, false, "wholerow") { v, _ -> if (flag != null && v.last() != true) null else v.take(cols.size) }
             }
             sc = sc.parent; level++
         }

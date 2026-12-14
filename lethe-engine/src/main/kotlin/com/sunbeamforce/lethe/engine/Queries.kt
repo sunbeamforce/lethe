@@ -47,7 +47,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             return rt.fields.map { (n, _) -> n to a.defaultType(a.bind(Expr.FieldSelect(e.arg, n), scope)) }
         }
 
-        private fun starColumns(item: SelectItem.Star, scope: Scope): List<ScopeColumn> = scope.columns.filter { !it.hidden && (item.qualifier == null || it.qualifier == item.qualifier) }.also {
+        private fun starColumns(item: SelectItem.Star, scope: Scope): List<ScopeColumn> = scope.columns.filter { (!it.hidden || (it.pseudo && item.qualifier == it.qualifier && it.name != OLD_NEW_PRESENT)) && (item.qualifier == null || it.qualifier == item.qualifier) }.also {
             if (it.isEmpty()) throw PgException(if (item.qualifier == null) SqlState.SYNTAX_ERROR else SqlState.UNDEFINED_TABLE, if (item.qualifier == null) "SELECT * with no tables specified is not valid" else "missing FROM-clause entry for table \"${item.qualifier}\"")
         }
 

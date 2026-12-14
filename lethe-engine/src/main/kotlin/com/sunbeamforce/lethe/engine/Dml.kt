@@ -39,10 +39,38 @@ internal class Dml(private val s: EngineSession) {
     }
     private fun conj(x: Bound?, y: Bound?): Bound? = if (x == null) y else if (y == null) x else BAnd(listOf(x, y))
 
-    private fun returning(items: List<SelectItem>, t: Table, alias: String?, a: Analyzer): Pair<List<ColumnInfo>?, List<Bound>> {
+    private fun returning(items: List<SelectItem>, t: Table, alias: String?, a: Analyzer, on: OldNew? = null): Pair<List<ColumnInfo>?, List<Bound>> {
         if (items.isEmpty()) return null to emptyList()
-        val targets = Queries.expandItems(items, nameScope(t, alias), a)
+        val targets = Queries.expandItems(items, on?.scope ?: nameScope(t, alias), a)
         return targets.map { ColumnInfo(it.first, it.second.type) } to targets.map { it.second }
+    }
+
+    /**
+     * PostgreSQL 18 lets RETURNING read the row as it was (`old`) and as it is (`new`; the names can be changed with `WITH (OLD AS o, NEW AS n)`). The scope adds both
+     * images of the table's columns after the plan's own row ([base] slots); [row] builds the row RETURNING is evaluated on. Null before 18.
+     */
+    private class OldNew(val scope: Scope, val base: Int, val width: Int, val hasOld: Boolean, val hasNew: Boolean) {
+        fun row(row: Array<Any?>, old: Array<Any?>?, new: Array<Any?>?): Array<Any?> {
+            val out = arrayOfNulls<Any?>(base + 2 * width + 2)
+            System.arraycopy(row, 0, out, 0, minOf(row.size, base))
+            if (old != null) { System.arraycopy(old, 0, out, base, minOf(old.size, width)); out[base + 2 * width] = true }
+            if (new != null) { System.arraycopy(new, 0, out, base + width, minOf(new.size, width)); out[base + 2 * width + 1] = true }
+            return out
+        }
+    }
+
+    private fun oldNew(t: Table, base: Scope, names: Pair<String?, String?>?, returningItems: List<SelectItem>): OldNew? {
+        if (s.engine.version.major < 18 || returningItems.isEmpty()) return null
+        val o = names?.first ?: "old"; val n = names?.second ?: "new"
+        // `WITH (OLD AS new)` names the old row "new": the default name of the new row is then taken, and the other way round
+        val dropNew = o == n && names?.first != null && names.second == null
+        val dropOld = o == n && names?.second != null && names.first == null
+        val nBase = (base.columns.maxOfOrNull { it.index } ?: -1) + 1
+        val w = t.columns.size
+        val extra = ArrayList<ScopeColumn>()
+        if (!dropOld) { t.columns.forEachIndexed { i, c -> extra += ScopeColumn(o, c.name, c.type, nBase + i, hidden = true, pseudo = true) }; extra += ScopeColumn(o, OLD_NEW_PRESENT, Bool, nBase + 2 * w, hidden = true, pseudo = true) }
+        if (!dropNew) { t.columns.forEachIndexed { i, c -> extra += ScopeColumn(n, c.name, c.type, nBase + w + i, hidden = true, pseudo = true) }; extra += ScopeColumn(n, OLD_NEW_PRESENT, Bool, nBase + 2 * w + 1, hidden = true, pseudo = true) }
+        return OldNew(Scope(base.columns + extra), nBase, w, !dropOld, !dropNew)
     }
 
     private fun resultFor(tag: String, count: Long, cols: List<ColumnInfo>?, rows: List<Array<Any?>>): Result = if (cols == null) Result.Command(tag, count) else Result.Rows(cols, rows, tag)
@@ -193,7 +221,9 @@ internal class Dml(private val s: EngineSession) {
         val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.effectiveDefault?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true, deferDomainChecks = true) } }
         val checks = boundChecks(t, a)
         val gens = generatedColumns(t, a)
-        val (retCols, retExprs) = returning(st.returning, t, null, a)
+        val retOn = oldNew(t, nameScope(t, null), st.returningNames, st.returning)
+        val (retCols, retExprs) = returning(st.returning, t, null, a, retOn)
+        fun retRow(row: Array<Any?>, old: Array<Any?>?, new: Array<Any?>?) = if (retOn == null) row else retOn.row(row, old, new)
         // each source row: an expression per target column, or null for DEFAULT
         val sourceRows: List<List<Bound?>>
         var queryPlan: Queries.QueryPlan? = null
@@ -242,14 +272,14 @@ internal class Dml(private val s: EngineSession) {
                     if (hit != null) {
                         if (cf.doNothing) return
                         val nv = cf.update(hit, vals, ctx, checksFor(target), gens) ?: return
-                        n++; if (retCols != null) out += Array(retExprs.size) { retExprs[it].eval(nv, ctx) }
+                        n++; if (retCols != null) { val rr = retRow(nv, hit.values, nv); out += Array(retExprs.size) { retExprs[it].eval(rr, ctx) } }
                         return
                     }
                 }
                 insertRow(target, vals, ctx, checksFor(target)); s.triggers.afterInsert(target, vals); n++
                 if (rlsReturn != null && rlsReturn.eval(vals, ctx) != true) throw s.rls.violation(t)
                 if (vtl != null) for (cb in checkBounds) if (cb.eval(vals, ctx) != true) throw checkOptionFailed(vtl, t, vals)          // the check option is verified once the row is stored, as PostgreSQL does
- if (retCols != null) out += Array(retExprs.size) { retExprs[it].eval(vals, ctx) }
+ if (retCols != null) { val rr = retRow(vals, null, vals); out += Array(retExprs.size) { retExprs[it].eval(rr, ctx) } }
             }
             if (queryPlan != null) {
                 for (r in queryPlan.run(ctx, s.snapshot())) {
@@ -354,7 +384,8 @@ internal class Dml(private val s: EngineSession) {
         val checks = boundChecks(t, a)
         val gens = generatedColumns(t, a)
         val width = t.columns.size
-        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, scope, a)
+        val retOn = oldNew(t, scope, st.returningNames, st.returning)
+        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, retOn?.scope ?: scope, a)
         val retCols = retTargets?.map { ColumnInfo(it.first, it.second.type) }
         val setColumns = sets.map { it.first }.toSet()
         return DmlPlan(retCols) { ctx -> s.triggers.withStatement(t, "UPDATE", setColumns) {
@@ -379,7 +410,7 @@ internal class Dml(private val s: EngineSession) {
                     val dest = Partitions.route(root, vals) ?: throw noPartition(root, vals)
                     if (dest !== t) {          // the new key belongs to another partition: the row is deleted here and inserted there
                         moved?.add(insertRow(dest, vals, ctx, boundChecks(dest, a))); n++
-                        if (retTargets != null) out += Array(retTargets.size) { retTargets[it].second.eval(cat(vals, fr), ctx) }
+                        if (retTargets != null) { val rr = cat(vals, fr).let { r -> retOn?.row(r, old.values, vals) ?: r }; out += Array(retTargets.size) { retTargets[it].second.eval(rr, ctx) } }
                         continue
                     }
                 }
@@ -389,7 +420,7 @@ internal class Dml(private val s: EngineSession) {
                 referencedKeyChanged(t, old.values, vals, ctx)
                 s.triggers.afterUpdate(t, old.values, vals, setColumns)
                 n++
-                if (retTargets != null) out += Array(retTargets.size) { retTargets[it].second.eval(cat(vals, fr), ctx) }
+                if (retTargets != null) { val rr = cat(vals, fr).let { r -> retOn?.row(r, old.values, vals) ?: r }; out += Array(retTargets.size) { retTargets[it].second.eval(rr, ctx) } }
             }
             resultFor("UPDATE $n", n, retCols, out)
         } }
@@ -408,7 +439,8 @@ internal class Dml(private val s: EngineSession) {
         val rlsUsing = conj(s.rls.bound(rlsT, "DELETE", false, a, own), if (reads) s.rls.bound(rlsT, "SELECT", false, a, own) else null)
         val filter = conj(conj(st.where?.let { a.boolean(a.bind(it, scope)) }, vt?.whereBound(a)), rlsUsing)
         val probe = if (using == null) IndexProbe.plan(t, st.where, a, scope) else null
-        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, scope, a)
+        val retOn = oldNew(t, scope, st.returningNames, st.returning)
+        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, retOn?.scope ?: scope, a)
         val retCols = retTargets?.map { ColumnInfo(it.first, it.second.type) }
         return DmlPlan(retCols) { ctx -> s.triggers.withStatement(t, "DELETE") {
             val out = ArrayList<Array<Any?>>(); var n = 0L
@@ -423,7 +455,7 @@ internal class Dml(private val s: EngineSession) {
                 deleteEffects(t, old.values, ctx)
                 s.triggers.afterDelete(t, old.values)
                 n++
-                if (retTargets != null) out += Array(retTargets.size) { retTargets[it].second.eval(cat(old.values, ur), ctx) }
+                if (retTargets != null) { val rr = cat(old.values, ur).let { r -> retOn?.row(r, old.values, null) ?: r }; out += Array(retTargets.size) { retTargets[it].second.eval(rr, ctx) } }
             }
             resultFor("DELETE $n", n, retCols, out)
         } }
@@ -461,7 +493,8 @@ internal class Dml(private val s: EngineSession) {
         a.mergeAction = action
         // `RETURNING *` of a MERGE lists the source's columns first, then the target's
         val retScope = Scope(scope.columns.filter { it.index >= width } + scope.columns.filter { it.index < width })
-        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, retScope, a)
+        val retOn = oldNew(t, retScope, st.returningNames, st.returning)
+        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, retOn?.scope ?: retScope, a)
         a.mergeAction = null
         val retCols = retTargets?.map { ColumnInfo(it.first, it.second.type) }
         val acts = st.clauses.map { c ->
@@ -503,10 +536,10 @@ internal class Dml(private val s: EngineSession) {
         val body: (EvalContext) -> Result = { ctx ->
             var n = 0L
             val out = ArrayList<Array<Any?>>()
-            fun emit(kind: String, row: Array<Any?>, src: Array<Any?>) {
+            fun emit(kind: String, row: Array<Any?>, src: Array<Any?>, old: Array<Any?>? = null) {
                 if (retTargets == null) return
                 action[0] = kind
-                val joinedRow = cat(row, src)
+                val joinedRow = cat(row, src).let { r -> retOn?.row(r, if (kind == "INSERT") null else old ?: row, if (kind == "DELETE") null else row) ?: r }
                 out += Array(retTargets.size) { retTargets[it].second.eval(joinedRow, ctx) }
             }
             val srcRows = from.rows(ctx, s.snapshot())
@@ -546,14 +579,14 @@ internal class Dml(private val s: EngineSession) {
                             if (rlsUpdCheck != null && rlsUpdCheck.eval(vals, ctx) != true) throw s.rls.violation(t)
                             if (t.partitionKey != null) {
                                 val dest = Partitions.route(t, vals) ?: throw noPartition(t, vals)
-                                if (dest !== leaf) { insertRow(dest, vals, ctx, checksFor(dest)); n++; emit("UPDATE", vals, sr); continue }
+                                if (dest !== leaf) { insertRow(dest, vals, ctx, checksFor(dest)); n++; emit("UPDATE", vals, sr, old.values); continue }
                             }
                             val nv = insertRow(leaf, vals, ctx, checksFor(leaf), replacing = old)
                             old.next = nv
                             referencedKeyChanged(leaf, old.values, vals, ctx)
                             s.triggers.afterUpdate(leaf, old.values, vals, setColumns)
                             n++
-                            emit("UPDATE", nv.values, sr)
+                            emit("UPDATE", nv.values, sr, old.values)
                         }
                     }
                 }

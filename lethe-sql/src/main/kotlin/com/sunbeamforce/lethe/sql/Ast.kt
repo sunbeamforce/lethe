@@ -222,14 +222,14 @@ internal sealed interface Statement {
     sealed interface PathStep { data class Field(val name: String) : PathStep; data class Index(val index: Expr) : PathStep }
     /** `ON CONFLICT [(target)] DO NOTHING | DO UPDATE SET ... [WHERE ...]`. A null [target] matches any unique constraint. */
     data class OnConflict(val target: List<String>?, val doNothing: Boolean, val set: List<Assignment>, val where: Expr?)
-    data class Insert(val table: QName, val columns: List<String>?, val rows: List<List<Expr>>?, val query: Select?, val returning: List<SelectItem>, val onConflict: OnConflict? = null, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false) : Statement
-    data class Update(val table: TableRef, val set: List<Assignment>, val where: Expr?, val returning: List<SelectItem>, val from: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false) : Statement
+    data class Insert(val table: QName, val columns: List<String>?, val rows: List<List<Expr>>?, val query: Select?, val returning: List<SelectItem>, val onConflict: OnConflict? = null, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
+    data class Update(val table: TableRef, val set: List<Assignment>, val where: Expr?, val returning: List<SelectItem>, val from: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
     /** `EXPLAIN [(options)] statement`: [options] by lower-case name (`analyze`, `verbose`, `costs`, `buffers`, `timing`, `summary`, `format`) with their written value, `true` when none was given. */
     data class Explain(val query: Statement, val options: Map<String, String>) : Statement
     /** One `WHEN [NOT] MATCHED [AND condition] THEN ...` clause of a `MERGE`; [kind] is UPDATE, DELETE, INSERT or NOTHING. */
     data class MergeClause(val matched: Boolean, val condition: Expr?, val kind: String, val set: List<Assignment> = emptyList(), val columns: List<String>? = null, val values: List<Expr>? = null, val overriding: String? = null)
-    data class Merge(val table: TableRef, val source: FromItem, val on: Expr, val clauses: List<MergeClause>, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returning: List<SelectItem> = emptyList()) : Statement
-    data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false) : Statement
+    data class Merge(val table: TableRef, val source: FromItem, val on: Expr, val clauses: List<MergeClause>, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returning: List<SelectItem> = emptyList(), val returningNames: Pair<String?, String?>? = null) : Statement
+    data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO } }
     data class SetVariable(val name: String, val values: List<String>, val local: Boolean) : Statement

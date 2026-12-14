@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-130 corpora, 7851 statements.
+131 corpora, 7885 statements.
 
 | Area | Statements |
 |---|---|
@@ -114,6 +114,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | relation sizes | 36 |
 | rename and dependents | 134 |
 | rename column expressions | 58 |
+| returning old new | 34 |
 | returning | 5 |
 | role ddl | 125 |
 | roles and switching | 84 |
@@ -293,7 +294,6 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * RETURN NEXT without a value
 * RETURN QUERY EXECUTE of a statement without rows
 * RETURN QUERY here
-* RETURNING WITH (OLD AS ..., NEW AS ...)
 * SEARCH or CYCLE on a CTE that is not UNION of a base and a recursive step
 * SEARCH or CYCLE on a CTE whose columns are unnamed
 * SEARCH or CYCLE on a CTE whose terms are not plain SELECTs
