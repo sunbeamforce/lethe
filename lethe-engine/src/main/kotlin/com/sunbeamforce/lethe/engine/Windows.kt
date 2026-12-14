@@ -90,11 +90,28 @@ internal object Windows {
         }
     }
 
-    private fun number(v: Any?): BigDecimal? = when (v) {
+    /** A RANGE ordering key or offset: a finite number, an infinity, or NaN (which sorts after everything, as in PostgreSQL). */
+    private sealed interface WNum {
+        data class Fin(val v: BigDecimal) : WNum
+        data object NegInf : WNum
+        data object PosInf : WNum
+        data object NaN : WNum
+    }
+
+    private fun wcmp(a: WNum, b: WNum): Int {
+        fun rank(x: WNum) = when (x) { WNum.NegInf -> 0; is WNum.Fin -> 1; WNum.PosInf -> 2; WNum.NaN -> 3 }
+        val ra = rank(a); val rb = rank(b)
+        return if (ra != rb) ra.compareTo(rb) else if (a is WNum.Fin && b is WNum.Fin) a.v.compareTo(b.v) else 0
+    }
+
+    private fun wdouble(d: Double): WNum = when { d.isNaN() -> WNum.NaN; d == Double.POSITIVE_INFINITY -> WNum.PosInf; d == Double.NEGATIVE_INFINITY -> WNum.NegInf; else -> WNum.Fin(BigDecimal(d)) }
+
+    private fun number(v: Any?): WNum? = when (v) {
         null -> null
-        is Short -> BigDecimal(v.toInt()); is Int -> BigDecimal(v); is Long -> BigDecimal(v)
-        is Float -> BigDecimal(v.toDouble()); is Double -> BigDecimal(v)
-        is PgNumeric.Finite -> v.value
+        is Short -> WNum.Fin(BigDecimal(v.toInt())); is Int -> WNum.Fin(BigDecimal(v)); is Long -> WNum.Fin(BigDecimal(v))
+        is Float -> wdouble(v.toDouble()); is Double -> wdouble(v)
+        is PgNumeric.Finite -> WNum.Fin(v.value)
+        is PgNumeric.NaN -> WNum.NaN; is PgNumeric.PositiveInfinity -> WNum.PosInf; is PgNumeric.NegativeInfinity -> WNum.NegInf
         else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "RANGE with offset PRECEDING/FOLLOWING is only supported for numeric ordering columns here")
     }
 
@@ -119,13 +136,21 @@ internal object Windows {
                 if (needsKey && call.order.size != 1) throw PgException("42P20", "RANGE with offset PRECEDING/FOLLOWING requires exactly one ORDER BY column")
                 val desc = call.order.firstOrNull()?.second ?: false
                 val cur = if (needsKey) number(keys[p][0]) else null
-                fun target(kind: K, o: Any?, what: String): BigDecimal? {
+                fun target(kind: K, o: Any?, what: String): WNum? {
                     val d = number(o) ?: throw PgException("22013", "frame $what offset must not be null")
-                    if (d.signum() < 0) throw PgException("22013", "frame $what offset must not be negative")
-                    val up = (kind == K.FOLLOWING) != desc; return cur?.let { if (up) it + d else it - d }
+                    if (d is WNum.NaN || d is WNum.NegInf || (d is WNum.Fin && d.v.signum() < 0)) throw PgException("22013", "invalid preceding or following size in window function")
+                    val up = (kind == K.FOLLOWING) != desc
+                    return when {
+                        cur == null -> null
+                        cur is WNum.NaN -> WNum.NaN                              // NaN +- anything stays NaN: the frame holds the NaN rows
+                        d is WNum.PosInf -> if (up) WNum.PosInf else WNum.NegInf   // an infinite offset reaches the end of the ordering on that side
+                        cur is WNum.Fin && d is WNum.Fin -> WNum.Fin(if (up) cur.v + d.v else cur.v - d.v)
+                        else -> cur                                              // an infinity moved by a finite offset is still that infinity
+                    }
                 }
-                fun firstAtLeast(t: BigDecimal): Int = (0 until n).firstOrNull { i -> number(keys[i][0])?.let { v -> if (desc) v <= t else v >= t } ?: false } ?: n
-                fun lastAtMost(t: BigDecimal): Int = (n - 1 downTo 0).firstOrNull { i -> number(keys[i][0])?.let { v -> if (desc) v >= t else v <= t } ?: false } ?: -1
+                fun key(i: Int): WNum? = number(keys[i][0])
+                fun firstAtLeast(t: WNum): Int = (0 until n).firstOrNull { i -> key(i)?.let { v -> if (desc) wcmp(v, t) <= 0 else wcmp(v, t) >= 0 } ?: false } ?: n
+                fun lastAtMost(t: WNum): Int = (n - 1 downTo 0).firstOrNull { i -> key(i)?.let { v -> if (desc) wcmp(v, t) >= 0 else wcmp(v, t) <= 0 } ?: false } ?: -1
                 lo = when (f.startKind) { K.UNBOUNDED_PRECEDING -> 0; K.CURRENT_ROW -> gStart[p]; K.UNBOUNDED_FOLLOWING -> n
                     else -> if (cur == null) gStart[p] else firstAtLeast(target(f.startKind, offsets.first, "starting")!!) }
                 hi = when (f.endKind) { K.UNBOUNDED_FOLLOWING -> n - 1; K.CURRENT_ROW -> gEnd[p]; K.UNBOUNDED_PRECEDING -> -1

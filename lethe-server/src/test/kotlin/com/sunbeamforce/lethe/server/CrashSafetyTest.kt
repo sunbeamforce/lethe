@@ -164,3 +164,26 @@ class TidComparisonTest {
         assertEquals(listOf("(0,1)", "(0,3)"), ctids(c, "(id = 3 and ctid in ('(0,2)', '(0,3)')) or (ctid = '(0,1)' and id = 1)"))
     } }
 }
+
+/** RANGE frames over float and numeric keys with infinite and NaN values and offsets; expected rows are from PostgreSQL 16 (id:first:last, in id order). */
+class RangeFrameSpecialValuesTest {
+    private fun frames(c: Connection, col: String, order: String, frame: String): List<String> =
+        c.createStatement().use { st ->
+            st.executeQuery("select id, first_value(id) over w, last_value(id) over w from numerics window w as (order by $col $order range between $frame) order by id").use { rs ->
+                buildList { while (rs.next()) add("${rs.getInt(1)}:${rs.getInt(2)}:${rs.getInt(3)}") } } }
+
+    @Test fun specialValuesAndOffsets() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create table numerics (id int, f_float8 float8, f_numeric numeric)")
+            st.execute("insert into numerics values (0,'-infinity','-infinity'),(1,-3,-3),(2,-1,-1),(3,0,0),(4,1.1,1.1),(5,1.12,1.12),(6,2,2),(7,100,100),(8,'infinity','infinity'),(9,'NaN','NaN')")
+        }
+        for (col in listOf("f_float8", "f_numeric")) {
+            assertEquals(listOf("0:0:0", "1:1:1", "2:2:3", "3:2:3", "4:4:6", "5:4:6", "6:4:6", "7:7:7", "8:8:8", "9:9:9"), frames(c, col, "", "1 preceding and 1 following"))
+            assertEquals(listOf("0:0:8", "1:0:8", "2:0:8", "3:0:8", "4:0:8", "5:0:8", "6:0:8", "7:0:8", "8:0:8", "9:9:9"), frames(c, col, "", "'inf' preceding and 'inf' following"))
+            assertEquals(listOf("0:0:0", "1:0:1", "2:0:3", "3:0:3", "4:0:6", "5:0:6", "6:0:6", "7:0:7", "8:0:8", "9:9:9"), frames(c, col, "", "'inf' preceding and 1 following"))
+            assertEquals(listOf("0:0:0", "1:1:0", "2:3:0", "3:3:0", "4:6:0", "5:6:0", "6:6:0", "7:7:0", "8:8:0", "9:9:9"), frames(c, col, "desc", "1 preceding and 'inf' following"))
+            val e = try { frames(c, col, "", "1.1 preceding and 'NaN' following"); null } catch (e: SQLException) { e }
+            assertEquals("22013", e?.sqlState)
+        }
+    } }
+}

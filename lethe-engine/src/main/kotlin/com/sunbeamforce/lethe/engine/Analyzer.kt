@@ -525,6 +525,13 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         return BColumn(ctx.inputWidth + ctx.calls.size - 1, call.type, e.name.name)
     }
 
+    /** A RANGE offset is read as the ordering column's own kind of number (PostgreSQL's in_range: float4 and float8 take a float8, numeric a numeric), so `'inf'` and `'NaN'` mean what they say. */
+    private fun rangeOffset(x: Bound, orderType: PgType?): Bound = when {
+        orderType === Float4 || orderType === Float8 -> coerce(x, Float8)
+        orderType is NumericType -> coerce(x, NumericType.UNCONSTRAINED)
+        else -> x
+    }
+
     private fun windowCall(e: Expr.Call, scope: Scope): Bound {
         val w = windows ?: throw PgException("42P20", "window functions are not allowed here")
         val over = e.over!!
@@ -533,7 +540,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         val order = over.orderBy.map { Triple(bind(it.expr, scope), it.descending, it.nullsFirst ?: it.descending) }
         val name = e.name.name
         val frame = over.frame?.let { f ->
-            fun offset(b: com.sunbeamforce.lethe.sql.Expr.FrameBound) = b.offset?.let { o -> bind(o, Scope.EMPTY).let { x -> if (f.mode == com.sunbeamforce.lethe.sql.Expr.FrameMode.RANGE) x else coerce(x, Int8) } }
+            fun offset(b: com.sunbeamforce.lethe.sql.Expr.FrameBound) = b.offset?.let { o -> bind(o, Scope.EMPTY).let { x -> if (f.mode == com.sunbeamforce.lethe.sql.Expr.FrameMode.RANGE) rangeOffset(x, order.singleOrNull()?.first?.type) else coerce(x, Int8) } }
             WFrame(f.mode, f.start.kind, offset(f.start), f.end.kind, offset(f.end), f.exclude)
         }
         fun noFn(): Nothing = throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
