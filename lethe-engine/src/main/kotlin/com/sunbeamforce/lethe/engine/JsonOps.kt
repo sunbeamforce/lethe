@@ -266,6 +266,68 @@ internal object JsonOps {
         return BCall(Jsonb, bound, true, name) { v, _ -> pathResult("jsonb_path_query_array", parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
     }
 
+    /** An element of `json_array` and `json_object` as text: json and jsonb values keep their own text, anything else is written with ", " between the items. */
+    private fun elementText(v: Any?, type: PgType, session: Session): String = when {
+        v == null -> "null"
+        type === JsonType -> v as String
+        type === Jsonb -> (v as JsonbValue).text
+        else -> compactText(spaced(toJson(v, type, session)))
+    }
+    private fun spaced(j: Json): Json = when (j) { is Json.Arr -> Json.Arr(j.elements.map(::spaced)); is Json.Obj -> Json.Obj(j.fields.mapValues { spaced(it.value) }); else -> j }
+
+    /** The SQL/JSON constructors and predicates, which the parser hands over as calls named `lethe_json_<kind>_<flags>` (A: ABSENT ON NULL, N: NULL ON NULL, J: json, B: jsonb, U: unique keys). */
+    private fun sqlJson(a: Analyzer, name: String, args: List<Bound>): Bound? {
+        val parts = name.split('_')
+        fun typed(): List<PgType> = args.map { if (it.type === UnknownType) Text else it.type }
+        fun noFn(): Nothing = throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name does not exist")
+        return when {
+            parts[1] == "is" -> {
+                val kind = parts[3]
+                val arg = args[0].let { if (it.type === UnknownType) a.coerce(it, Text) else it }
+                if (!(TypeSupport.isTextLike(arg.type) || isJson(arg.type))) throw PgException(SqlState.DATATYPE_MISMATCH, "cannot use type ${TypeSupport.display(arg.type)} in IS JSON predicate")
+                val unique = parts.getOrNull(4) == "U"
+                BCall(Bool, listOf(arg), true, name) { v, _ ->
+                    val j: Json? = if (v[0] is JsonbValue) (v[0] as JsonbValue).json else try { JsonReader.parse(v[0] as String) } catch (e: JsonReader.JsonException) { null }
+                    (when (kind) { "OBJECT" -> j is Json.Obj; "ARRAY" -> j is Json.Arr; "SCALAR" -> j != null && j !is Json.Obj && j !is Json.Arr; else -> j != null }) &&
+                        !(unique && v[0] is String && JsonReader.hasDuplicateKeys(v[0] as String))
+                }
+            }
+            parts[2] == "array" -> {
+                val absent = parts[3] == "A"; val jsonb = parts[4] == "B"; val ts = typed()
+                BCall(if (jsonb) Jsonb else if (parts[4] == "T") Text else JsonType, args.mapIndexed { i, b -> a.coerce(b, ts[i]) }, false, name) { v, c ->
+                    val keep = v.indices.filter { !(absent && v[it] == null) }
+                    if (jsonb) jv(Json.Arr(keep.map { toJson(v[it], ts[it], c.env.session) }))
+                    else keep.joinToString(", ", "[", "]") { elementText(v[it], ts[it], c.env.session) } }
+            }
+            parts[2] == "object" -> {
+                val absent = parts[3] == "A"; val jsonb = parts[4] == "B"; val unique = parts[5] == "U"; val ts = typed()
+                BCall(if (jsonb) Jsonb else if (parts[4] == "T") Text else JsonType, args.mapIndexed { i, b -> a.coerce(b, ts[i]) }, false, name) { v, c ->
+                    val seen = HashSet<String>(); val pairs = ArrayList<Pair<String, Int>>()
+                    for (i in v.indices step 2) {
+                        val key = v[i] ?: throw PgException("22004", "null value not allowed for object key")
+                        if (absent && v[i + 1] == null) continue
+                        val k = asText(toJson(key, ts[i], c.env.session)) ?: ""
+                        if (unique && !seen.add(k)) throw PgException("22030", "duplicate JSON object key value")
+                        pairs += k to (i + 1)
+                    }
+                    if (jsonb) jv(Json.Obj(LinkedHashMap<String, Json>().also { m -> for ((k, i) in pairs) m[k] = toJson(v[i], ts[i], c.env.session) }))
+                    else pairs.joinToString(", ", "{", "}") { (k, i) -> jb(Json.Str(k)) + " : " + elementText(v[i], ts[i], c.env.session) } }
+            }
+            parts[2] == "scalar" -> { val t = typed()[0]; BCall(JsonType, listOf(a.coerce(args[0], t)), true, name) { v, c -> if (t === JsonType || t === Jsonb) elementText(v[0], t, c.env.session) else compactText(toJson(v[0], t, c.env.session)) } }
+            parts[2] == "parse" || parts[2] == "serialize" -> {
+                val arg = args[0].let { if (it.type === UnknownType) a.coerce(it, Text) else it }
+                if (!(TypeSupport.isTextLike(arg.type) || isJson(arg.type))) throw PgException(SqlState.DATATYPE_MISMATCH, "cannot use type ${TypeSupport.display(arg.type)} in JSON ${parts[2].uppercase()}()")
+                val parse = parts[2] == "parse"; val unique = parts.getOrNull(3) == "U"
+                BCall(if (parse) JsonType else Text, listOf(arg), true, name) { v, _ ->
+                    val s = if (v[0] is JsonbValue) (v[0] as JsonbValue).text else v[0] as String
+                    if (parse) JsonType.validate(s)
+                    if (unique && JsonReader.hasDuplicateKeys(s)) throw PgException("22030", "duplicate JSON object key value")
+                    s }
+            }
+            else -> noFn()
+        }
+    }
+
     // ---- functions ----
     fun call(a: Analyzer, name: String, args: List<Bound>): Bound? {
         fun noFn(): Nothing = throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist").also { it.hint = "No function matches the given name and argument types. You might need to add explicit type casts." }
@@ -273,6 +335,7 @@ internal object JsonOps {
         val jsonResult = if (name.startsWith("json_") || name == "to_json" || name == "row_to_json") JsonType else Jsonb
         fun jOut(j: Json): Any = if (jsonResult === JsonType) compactText(j) else jv(j)
         fun jsonArg(i: Int): Bound = if (isJson(args[i].type)) args[i] else if (args[i].type === UnknownType) a.coerce(args[i], Jsonb) else noFn()
+        if (name.startsWith("lethe_json_") || name.startsWith("lethe_is_json_")) return sqlJson(a, name, args)
         return when (name) {
             "jsonb_path_exists", "jsonb_path_exists_tz", "jsonb_path_match", "jsonb_path_match_tz", "jsonb_path_query_array", "jsonb_path_query_array_tz", "jsonb_path_query_first", "jsonb_path_query_first_tz" -> {
                 val base = name.removeSuffix("_tz")

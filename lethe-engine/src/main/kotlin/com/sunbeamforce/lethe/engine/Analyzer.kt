@@ -371,7 +371,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     /** The operator [op] applied to two bound operands (what `a op b` binds to). */
     internal fun binaryOp(op: String, l: Bound, r: Bound): Bound = binary(op, l, r)
 
-    private fun cast(b: Bound, target: PgType): Bound {
+    internal fun cast(b: Bound, target: PgType): Bound {
         if (b.type is RecordType && target is RecordType && b.type !== target) return coerceRecord(b, b.type as RecordType, target, false)
         if (target is DomainType) return BDomainCheck(cast(b, target.base), target)          // casting to a domain casts to its base type, then runs the domain's checks
         val from = b.type

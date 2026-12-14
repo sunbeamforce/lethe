@@ -19,6 +19,5 @@ program-event-trigger
 program-plpython-pl-language
 query-jsonpath-datetime
 query-jsonpath-keyvalue
-query-sql-json-json-array
 tx-two-phase-commit
 types-array-of-composite

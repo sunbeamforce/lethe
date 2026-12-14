@@ -1,0 +1,22 @@
+-- sqlstate: exact
+select json_scalar(1);
+select json_scalar('a');
+select json_scalar(true);
+select json_scalar(null);
+select json_scalar(1.5);
+select json_scalar(date '2024-01-02');
+select json_scalar('{"a": 1}'::jsonb);
+select json_scalar(array[1, 2]);
+select json('{"a": 1}');
+select json('  [1,   2] ');
+select json('{"a": 1, "a": 2}');
+select json('not json');
+select json(null);
+select json('{"a": 1}'::jsonb);
+select json('{"a": 1}' format json);
+select json('{"a": 1, "a": 2}' with unique keys);
+select json_serialize('{"a": 1}');
+select json_serialize('[1,2]'::json);
+select json_serialize(null);
+select pg_typeof(json_scalar(1)), pg_typeof(json('1')), pg_typeof(json_serialize('1'));
+select pg_typeof(json_array(1)), pg_typeof(json_array(1 returning jsonb)), pg_typeof(json_object('a': 1)), pg_typeof(json_arrayagg(x)) from (values (1)) v(x);

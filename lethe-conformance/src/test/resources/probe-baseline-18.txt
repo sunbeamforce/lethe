@@ -19,6 +19,5 @@ program-plpython-pl-language
 query-json-table-pg17
 query-jsonpath-datetime
 query-jsonpath-keyvalue
-query-sql-json-json-array
 tx-two-phase-commit
 types-array-of-composite

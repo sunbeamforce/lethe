@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-134 corpora, 8576 statements.
+136 corpora, 8671 statements.
 
 | Area | Statements |
 |---|---|
@@ -132,6 +132,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | sequence defaults | 36 |
 | settings | 179 |
 | sql gaps | 58 |
+| sql json constructors | 74 |
+| sql json functions 17 | 21 |
 | sql prepare execute | 74 |
 | statistics | 31 |
 | string functions | 8 |
@@ -200,6 +202,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * %TYPE here (it is accepted as the return type of a function)
 * * outside a select list
 * a function body that is a link symbol
+* a JSON aggregate used as a window function
 * aggregate ORDER BY is not implemented for window functions
 * aggregating numeric infinity is not supported yet
 * aliased join
@@ -270,6 +273,8 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * input of anonymous composite types is not implemented
 * INSTEAD OF triggers must be FOR EACH ROW
 * interval
+* IS JSON with an encoding
+* JSON_OBJECTAGG ... WITH UNIQUE KEYS
 * locking on a set operation
 * MATCH FULL
 * MERGE ... WHEN NOT MATCHED BY SOURCE

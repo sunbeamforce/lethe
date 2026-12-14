@@ -31,6 +31,12 @@ internal sealed interface Json {
 internal object JsonReader {
     class JsonException(message: String) : RuntimeException(message)
 
+    /** Does any object in [s] repeat a key? (`IS JSON WITH UNIQUE KEYS`); false when [s] is not JSON. */
+    fun hasDuplicateKeys(s: String): Boolean {
+        val p = Parser(s)
+        return try { p.value(); p.skipWs(); p.i == s.length && p.dup } catch (e: JsonException) { false } catch (e: IndexOutOfBoundsException) { false }
+    }
+
     fun parse(s: String): Json {
         val p = Parser(s)
         // running off the end of the text is an invalid-input error, never an index error (PostgreSQL: "The input string ended unexpectedly.")
@@ -42,6 +48,7 @@ internal object JsonReader {
 
     private class Parser(val s: String) {
         var i = 0
+        var dup = false
 
         fun skipWs() { while (i < s.length && s[i].let { it == ' ' || it == '\n' || it == '\t' || it == '\r' }) i++ }
 
@@ -115,7 +122,7 @@ internal object JsonReader {
                 if (s[i] != '"') throw JsonException("expected key at $i")
                 val k = string(); skipWs()
                 if (s[i] != ':') throw JsonException("expected : at $i")
-                i++; fields[k] = value(); skipWs()
+                i++; if (fields.put(k, value()) != null) dup = true; skipWs()
                 when (s[i]) { ',' -> i++; '}' -> { i++; return Json.Obj(fields) }; else -> throw JsonException("expected , or } at $i") }
             }
         }

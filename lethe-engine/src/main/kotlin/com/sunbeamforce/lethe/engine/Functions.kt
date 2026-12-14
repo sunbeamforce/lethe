@@ -271,8 +271,15 @@ internal object Functions {
             "current_database" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.databaseName } }
             "current_user", "user", "current_role" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.currentUserName() } }
             "session_user" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.sessionUserName() } }
-            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: typeNamedCall(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
         }
+    }
+
+    /** A type's name used as a function, `date('2024-01-02')` or `json(x)`: the same as casting to it (PostgreSQL's function-style cast). */
+    private fun typeNamedCall(a: Analyzer, name: String, args: List<Bound>): Bound? {
+        if (args.size != 1) return null
+        val t = try { TypeSupport.resolve(com.sunbeamforce.lethe.sql.TypeRef(name)) } catch (e: PgException) { return null }
+        return a.cast(args[0], t)
     }
 
     fun formatType(oid: Int, typmod: Int): String = when (oid) {

@@ -12,6 +12,19 @@ internal object AstBuilder {
         is ParseOutcome.Ok -> ParseOutcome.Ok(r.value["stmts"]!!.items.map { statement(it["stmt"]!!) })
     }
 
+    /** `J` for json (the default) or `B` for jsonb: the type an SQL/JSON constructor `RETURNING`s; other types are refused. */
+    private fun jsonReturning(v: Json): String {
+        val name = v["output"]?.get("typeName")?.get("names")?.items?.lastOrNull()?.get("String")?.get("sval")?.str ?: return "J"
+        return when (name) { "json" -> "J"; "jsonb" -> "B"; "text", "varchar" -> "T"; else -> unsupported("SQL/JSON RETURNING $name", v) }
+    }
+
+    /** An argument of an SQL/JSON function; `FORMAT JSON` says its text is JSON already, so it is read as such. */
+    private fun jsonValue(n: Json): Expr {
+        val v = n["JsonValueExpr"] ?: (if (n["raw_expr"] != null) n else return expr(n))
+        val e = expr(v["raw_expr"]!!)
+        return if (v["format"]?.get("format_type")?.str == "JS_FORMAT_JSON") Expr.Cast(e, TypeRef("json")) else e
+    }
+
     private fun unsupported(what: String, node: Json? = null): Nothing = throw UnsupportedSyntax(what, node?.let { location(it) })
     private fun location(n: Json): Int? = (n as? Json.Obj)?.fields?.values?.firstOrNull()?.get("location")?.let { (it as? Json.Num)?.int }
 
@@ -1056,6 +1069,42 @@ internal object AstBuilder {
                     else -> unsupported("subquery form ${v["subLinkType"]!!.str}", v)
                 }
             }
+            "JsonArrayConstructor" -> {
+                val absent = v["absent_on_null"]?.let { it is Json.Bool && it.value } ?: false
+                Expr.Call(QName(null, "lethe_json_array_${if (absent) "A" else "N"}_${jsonReturning(v)}"), v["exprs"]?.items?.map(::jsonValue) ?: emptyList())
+            }
+            "JsonObjectConstructor" -> {
+                val absent = v["absent_on_null"]?.let { it is Json.Bool && it.value } ?: false
+                val unique = v["unique"]?.let { it is Json.Bool && it.value } ?: false
+                Expr.Call(QName(null, "lethe_json_object_${if (absent) "A" else "N"}_${jsonReturning(v)}_${if (unique) "U" else "D"}"),
+                    v["exprs"]?.items?.flatMap { kv -> val k = kv["JsonKeyValue"]!!; listOf(expr(k["key"]!!), jsonValue(k["value"]!!)) } ?: emptyList())
+            }
+            "JsonArrayAgg", "JsonObjectAgg" -> {
+                val c = v["constructor"]!!
+                if (c["over"] != null) unsupported("a JSON aggregate used as a window function", v)
+                val isArray = k == "JsonArrayAgg"
+                val absent = v["absent_on_null"]?.let { it is Json.Bool && it.value } ?: false
+                if (!isArray && v["unique"]?.let { it is Json.Bool && it.value } == true) unsupported("JSON_OBJECTAGG ... WITH UNIQUE KEYS", v)
+                val jsonb = jsonReturning(c) == "B"
+                val arg = v["arg"]!!
+                val value = if (isArray) jsonValue(arg) else jsonValue(arg["value"]!!)
+                val filters = listOfNotNull(c["agg_filter"]?.let(::expr), if (absent) Expr.IsNull(value, true) else null)
+                Expr.Call(QName(null, if (isArray) (if (jsonb) "jsonb_agg" else "json_agg") else (if (jsonb) "jsonb_object_agg" else "json_object_agg")),
+                    if (isArray) listOf(value) else listOf(expr(arg["key"]!!), value),
+                    filter = if (filters.size > 1) Expr.And(filters) else filters.firstOrNull(),
+                    aggOrder = c["agg_order"]?.items?.map { s -> val sb = s["SortBy"]!!; OrderBy(expr(sb["node"]!!), sb["sortby_dir"]?.str == "SORTBY_DESC", when (sb["sortby_nulls"]?.str) { "SORTBY_NULLS_FIRST" -> true; "SORTBY_NULLS_LAST" -> false; else -> null }) } ?: emptyList())
+            }
+            "JsonIsPredicate" -> {
+                val unique = v["unique_keys"]?.let { it is Json.Bool && it.value } == true
+                if (v["format"]?.get("format_type")?.str.let { it != null && it != "JS_FORMAT_DEFAULT" && it != "JS_FORMAT_JSON" }) unsupported("IS JSON with an encoding", v)
+                Expr.Call(QName(null, "lethe_is_json_" + (v["item_type"]?.str ?: "JS_TYPE_ANY").removePrefix("JS_TYPE_") + (if (unique) "_U" else "")), listOf(expr(v["expr"]!!)))
+            }
+            "JsonScalarExpr" -> Expr.Call(QName(null, "lethe_json_scalar"), listOf(expr(v["expr"]!!)))
+            "JsonParseExpr" -> {
+                val unique = v["unique_keys"]?.let { it is Json.Bool && it.value } == true
+                Expr.Call(QName(null, if (unique) "lethe_json_parse_U" else "lethe_json_parse"), listOf(jsonValue(v["expr"]!!)))
+            }
+            "JsonSerializeExpr" -> Expr.Call(QName(null, "lethe_json_serialize"), listOf(jsonValue(v["expr"]!!)))
             "MergeSupportFunc" -> Expr.Call(QName(null, "merge_action"), emptyList())          // 17 and later parse merge_action() as a node of its own
             "SQLValueFunction" -> Expr.Call(QName(null, when (val op = v["op"]!!.str) {
                 "SVFOP_CURRENT_DATE" -> "current_date"; "SVFOP_CURRENT_TIME", "SVFOP_CURRENT_TIME_N" -> "current_time"
