@@ -61,9 +61,17 @@ internal class Planner(private val s: EngineSession) {
             else -> throw PgException("0A000", "EXPLAIN is not supported for this statement yet")
         }
         explaining = false
+        if (s.engine.version.major >= 19) refuseUnmodelled19(plan)
         val lines = render(plan, costs)
         if (actual == null) return lines
         return withActual(lines, plan, costs, st.options, actual)
+    }
+
+    /** PostgreSQL 19 costs sorts under LIMIT and merge joins differently from 16 to 18 (it often reads an index in order instead); those shapes are refused by name until the 19 cost model is measured. */
+    private fun refuseUnmodelled19(n: Node) {
+        if (n.head == "Limit" && n.children.firstOrNull()?.head == "Sort") throw PgException("0A000", "EXPLAIN of a sorted LIMIT is not supported yet under PostgreSQL 19")
+        if (n.head.endsWith("Merge Join") || n.head == "Merge Join") throw PgException("0A000", "EXPLAIN of a merge join is not supported yet under PostgreSQL 19")
+        n.children.forEach(::refuseUnmodelled19)
     }
 
     /** EXPLAIN ANALYZE: the node that produced the rows gets `(actual ... rows=N loops=1)` (the statement ran once, so only its own row count is known), then the timings. */
@@ -467,7 +475,7 @@ internal class Planner(private val s: EngineSession) {
                 val dropNullTest = s.engine.version.isAtLeast17 && mmCol.notNull
                 val scanNode = Node(c.head, c.startup, c.total + (if (dropNullTest) 0.0 else cpuOperator * c.rows), c.rows, 4.coerceAtLeast(t.stats[mmCol.name]?.avgWidth ?: avgWidth(mmCol.type)), if (dropNullTest) emptyList() else listOf("Index Cond: (${mmCol.name} IS NOT NULL)"), c.children, c.path, c.order)
                 val lim = limitNode(scanNode, 1, 0)
-                minmaxPlan = Node("Result", lim.total, lim.total + cpuTuple, 1, scanNode.width, emptyList(), listOf(Node(if (s.engine.version.isAtLeast17) "InitPlan 1" else "InitPlan 1 (returns \$0)", 0.0, -1.0, 0, 0, emptyList(), listOf(lim))))
+                minmaxPlan = Node("Result", lim.total, lim.total + cpuTuple, 1, scanNode.width, if (s.engine.version.major >= 19) listOf("Replaces: MinMaxAggregate") else emptyList(), listOf(Node(if (s.engine.version.major >= 19) "InitPlan minmax_1" else if (s.engine.version.isAtLeast17) "InitPlan 1" else "InitPlan 1 (returns \$0)", 0.0, -1.0, 0, 0, emptyList(), listOf(lim))))
             }
         }
         val aggCalls = q.items.mapNotNull { (it as? com.sunbeamforce.lethe.sql.SelectItem.Item)?.expr }.filter { isAgg(it) }

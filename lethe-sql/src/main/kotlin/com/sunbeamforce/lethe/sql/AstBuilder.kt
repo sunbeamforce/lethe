@@ -70,7 +70,9 @@ internal object AstBuilder {
             }
             "AlterDomainStmt" -> {
                 val n = strings(v["typeName"])
-                val action: DomainAction = when (v["subtype"]!!.str) {
+                // PostgreSQL 19 writes the subtype as its enum name (AD_AddConstraint), earlier majors as one letter
+                val subtype = v["subtype"]!!.str!!.let { sub -> mapOf("AD_AlterDefault" to "T", "AD_DropNotNull" to "N", "AD_SetNotNull" to "O", "AD_AddConstraint" to "C", "AD_DropConstraint" to "X", "AD_ValidateConstraint" to "V")[sub] ?: sub }
+                val action: DomainAction = when (subtype) {
                     "T" -> v["def"]?.let { DomainAction.SetDefault(expr(it)) } ?: DomainAction.DropDefault
                     "N" -> DomainAction.DropNotNull
                     "O" -> DomainAction.SetNotNull
@@ -173,6 +175,10 @@ internal object AstBuilder {
             "LockStmt" -> Utility("LOCK", v["relations"]!!.items.map { qname(it["RangeVar"]!!) }, null, (v["mode"] as? Json.Num)?.int ?: 8, v["nowait"]?.let { it is Json.Bool && it.value } ?: false)
             "ReindexStmt" -> Utility("REINDEX " + v["kind"]!!.str!!.removePrefix("REINDEX_OBJECT_"), listOfNotNull(v["relation"]?.let(::qname)), v["name"]?.str)
             "ClusterStmt" -> Utility("CLUSTER", listOfNotNull(v["relation"]?.let(::qname)), v["indexname"]?.str)
+            "RepackStmt" -> {          // PostgreSQL 19 parses CLUSTER as one form of REPACK
+                if (v["command"]?.str != "REPACK_COMMAND_CLUSTER") unsupported("REPACK", v)
+                Utility("CLUSTER", listOfNotNull(v["relation"]?.get("relation")?.let(::qname)), v["indexname"]?.str)
+            }
             "CheckPointStmt" -> Utility("CHECKPOINT")
             "CreateTableSpaceStmt" -> Utility("CREATE TABLESPACE", name = v["tablespacename"]!!.str)
             "VacuumStmt" -> Maintenance(v["is_vacuumcmd"]?.let { it is Json.Bool && it.value } ?: false, v["rels"]?.items?.mapNotNull { r -> r["VacuumRelation"]?.get("relation")?.let(::qname) } ?: emptyList())

@@ -35,7 +35,11 @@ internal object EnglishStemmer {
 
         fun r1(): Int {
             val w = sb.toString().toCharArray()
-            val start = when { sb.startsWith("gener") -> 5; sb.startsWith("commun") -> 6; sb.startsWith("arsen") -> 5; else -> -1 }
+            val start = when { sb.startsWith("gener") -> 5; sb.startsWith("commun") -> 6; sb.startsWith("arsen") -> 5
+                // PostgreSQL 19's Snowball treats two more prefixes this way (organ-, inter-): organic and organal are kept, organization is organiz, interfering is interfer
+                PostgresVersion.default.major >= 19 && (sb.startsWith("organ") || sb.startsWith("inter")) -> 5
+                PostgresVersion.default.major >= 19 && sb.startsWith("univers") -> 7
+                else -> -1 }
             return if (start >= 0) start else regionStart(w, w.size, 0)
         }
         fun r2(r1: Int): Int = regionStart(sb.toString().toCharArray(), sb.length, r1)
@@ -81,12 +85,13 @@ internal object EnglishStemmer {
         // step 1c
         if (sb.length > 2 && (sb.last() == 'y' || sb.last() == 'Y') && !isVowel(sb[sb.length - 2])) sb.setCharAt(sb.length - 1, 'i')
         // step 2
-        longest("ization", "ational", "fulness", "ousness", "iveness", "tional", "biliti", "lessli", "entli", "ation", "alism", "aliti", "ousli", "iviti", "fulli", "enci", "anci", "abli", "izer", "ator", "alli", "bli", "ogi", "li")?.let { suf ->
+        longest("ization", "ational", "fulness", "ousness", "iveness", "tional", "biliti", "lessli", "entli", "ation", "alism", "aliti", "ousli", "iviti", "fulli", "enci", "anci", "abli", "izer", "ator", "alli", "bli", "ogi", "li", *(if (PostgresVersion.default.major >= 19) arrayOf("ogist") else emptyArray()))?.let { suf ->
             if (sb.length - suf.length >= R1) when (suf) {
                 "tional" -> replace(suf, "tion"); "enci" -> replace(suf, "ence"); "anci" -> replace(suf, "ance"); "abli" -> replace(suf, "able"); "entli" -> replace(suf, "ent")
                 "izer", "ization" -> replace(suf, "ize"); "ational", "ation", "ator" -> replace(suf, "ate"); "alism", "aliti", "alli" -> replace(suf, "al")
                 "fulness" -> replace(suf, "ful"); "ousli", "ousness" -> replace(suf, "ous"); "iveness", "iviti" -> replace(suf, "ive"); "biliti", "bli" -> replace(suf, "ble")
-                "ogi" -> if (sb.length >= 4 && sb[sb.length - 4] == 'l') replace(suf, "og"); "fulli" -> replace(suf, "ful"); "lessli" -> replace(suf, "less")
+                "ogi" -> if (sb.length >= 4 && sb[sb.length - 4] == 'l') replace(suf, "og"); "ogist" -> if (sb.length >= 6 && sb[sb.length - 6] == 'l') replace(suf, "og");          // 19: biologist is biolog
+                 "fulli" -> replace(suf, "ful"); "lessli" -> replace(suf, "less")
                 "li" -> if (sb.length >= 3 && validLi.indexOf(sb[sb.length - 3]) >= 0) cut(2)
             }
         }

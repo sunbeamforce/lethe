@@ -2,6 +2,7 @@
 // Copyright 2026 Sunbeamforce Limited
 package com.sunbeamforce.lethe.engine.types
 
+import com.sunbeamforce.lethe.engine.PostgresVersion
 import java.math.BigInteger
 import java.nio.ByteBuffer
 
@@ -21,7 +22,11 @@ internal object PgLsn : PgType(3220, "pg_lsn", 8) {
         val m = form.matchEntire(input.trim()) ?: throw PgException(SqlState.INVALID_TEXT_REPRESENTATION, "invalid input syntax for type pg_lsn: \"$input\"")
         return PgU64((m.groupValues[1].toLong(16) shl 32) or m.groupValues[2].toLong(16))
     }
-    override fun format(value: Any, session: Session): String { val v = (value as PgU64).v; return java.lang.Long.toHexString(v ushr 32).uppercase() + "/" + java.lang.Long.toHexString(v and 0xFFFFFFFFL).uppercase() }
+    override fun format(value: Any, session: Session): String {
+        val v = (value as PgU64).v
+        val low = java.lang.Long.toHexString(v and 0xFFFFFFFFL).uppercase()
+        return java.lang.Long.toHexString(v ushr 32).uppercase() + "/" + (if (PostgresVersion.default.major >= 19) low.padStart(8, '0') else low)          // 19 pads the second half to eight digits
+    }
     override fun encode(value: Any): ByteArray = ByteBuffer.allocate(8).putLong((value as PgU64).v).array()
     override fun decode(bytes: ByteArray): Any = PgU64(ByteBuffer.wrap(bytes).long)
 }

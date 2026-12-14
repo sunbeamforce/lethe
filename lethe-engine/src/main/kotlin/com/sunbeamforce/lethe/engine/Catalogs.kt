@@ -257,8 +257,9 @@ internal object Catalogs {
             if (!s.enforce.mayExamine(d.name)) continue
             val v = current[d.key] ?: Settings.bootValue(d)
             val boot = s.defaultOf(d.key) ?: Settings.bootValue(d)
-            rows += arrayOf<Any?>(d.name, Settings.baseValue(d, v), d.unit.ifEmpty { null }, "Lethe", "", null, d.context, d.vartype, if (v == boot) "default" else "session", d.min.ifEmpty { null }, d.max.ifEmpty { null },
-                d.enumvals.takeIf { it.isNotEmpty() }?.joinToString(",", "{", "}"), Settings.baseValue(d, boot), Settings.baseValue(d, boot), null, null, false)
+            val listValued = d.name == "log_min_messages" && s.engine.version.major >= 19          // 19 turned it into a list of levels per process type: a string, with no enumeration
+            rows += arrayOf<Any?>(d.name, Settings.baseValue(d, v), d.unit.ifEmpty { null }, "Lethe", "", null, d.context, if (listValued) "string" else d.vartype, if (v == boot) "default" else "session", d.min.ifEmpty { null }, d.max.ifEmpty { null },
+                d.enumvals.takeIf { it.isNotEmpty() && !listValued }?.joinToString(",", "{", "}"), Settings.baseValue(d, boot), Settings.baseValue(d, boot), null, null, false)
         }
         for ((k, v) in current) if (Settings.find(k) == null) rows += arrayOf<Any?>(k, v, null, "Lethe", "", null, "user", "string", "session", null, null, null, v, v, null, null, false)
         rows

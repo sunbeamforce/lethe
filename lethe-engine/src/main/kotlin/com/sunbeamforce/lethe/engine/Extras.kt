@@ -15,7 +15,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             "btree_gin" to ("1.3" to "support for indexing common datatypes in GIN"), "btree_gist" to ("1.7" to "support for indexing common datatypes in GiST"), "citext" to ("1.6" to "data type for case-insensitive character strings"),
             "pg_trgm" to ("1.6" to "text similarity measurement and index searching based on trigrams"), "pg_stat_statements" to ("1.10" to "track planning and execution statistics of all SQL statements executed"))
         /** The versions `pg_available_extension_versions` lists besides the default one, for the extensions that keep their older install scripts. */
-        private val olderVersions = mapOf("btree_gist" to listOf("1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8"), "citext" to listOf("1.4", "1.5", "1.6", "1.7", "1.8"), "pg_trgm" to listOf("1.3", "1.4", "1.5", "1.6"))
+        private val olderVersions = mapOf("btree_gist" to listOf("1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9"), "citext" to listOf("1.4", "1.5", "1.6", "1.7", "1.8"), "pg_trgm" to listOf("1.3", "1.4", "1.5", "1.6"))
 
         /** Every version of [name] that can be installed: its history up to the default version of this profile, or just the default. */
         fun versionsOf(name: String, default: String): List<String> =
@@ -23,7 +23,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
 
         /** What each extension installs by default; PostgreSQL 18 ships newer versions of btree_gist and citext. */
         val available: Map<String, Pair<String, String>> get() = if (PostgresVersion.default.major < 18) availableBefore18
-            else availableBefore18 + listOf("btree_gist" to "1.8", "citext" to "1.8").associate { (n, v) -> n to (v to availableBefore18.getValue(n).second) }
+            else availableBefore18 + listOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8").associate { (n, v) -> n to (v to availableBefore18.getValue(n).second) }
     }
 
     private val db get() = s.db
@@ -31,7 +31,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
     // ---- extensions ---------------------------------------------------------------------------------------------------------------------
 
     /** Extensions whose SQL surface Lethe has (or that only add index support), with the version Postgres 16 installs. */
-    private val supported: Map<String, String> get() = supportedBefore18.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to "1.8", "citext" to "1.8") }
+    private val supported: Map<String, String> get() = supportedBefore18.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8") }
     private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "pg_trgm" to "1.6", "pg_stat_statements" to "1.10")
     private val known = setOf("citext", "hstore", "ltree", "postgis", "vector", "pg_cron", "timescaledb", "unaccent", "fuzzystrmatch", "tablefunc", "intarray", "cube", "earthdistance", "pgcrypto", "isn", "lo", "xml2", "postgres_fdw", "file_fdw", "dblink", "pg_buffercache", "pgstattuple", "bloom", "amcheck", "pg_prewarm", "pg_visibility", "seg", "tsm_system_rows", "tsm_system_time", "sslinfo", "uuid-ossp")
 

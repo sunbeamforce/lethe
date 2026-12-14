@@ -97,13 +97,18 @@ internal class Grants(private val s: EngineSession, private val extras: Extras) 
 
     /** The role the server records as the one granting: the owner when the current role is the owner, a member of it or a superuser; otherwise the current role. */
     private fun grantorFor(owner: String, requested: String?): String {
-        requested?.let { val r = roleName(it); if (r != s.currentUserName()) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "grantor must be current user"); return r }
+        requested?.let {
+            val r = roleName(it)
+            if (r != s.currentUserName() && !(s.engine.version.major >= 19 && db.isSuper(s.currentUserName()))) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "grantor must be current user")          // 19 lets a superuser name the grantor
+            return r }
         val cur = s.currentUserName()
         return if (db.isSuper(cur) || cur == owner || owner in db.inheritedRoles(cur)) owner else cur
     }
 
     private fun apply(acl0: List<AclEntry>, st: S.Grant, grantees: List<String>, grantor: String, privs: String, owner: String): List<AclEntry> {
         var acl = acl0
+        // 19 lets a superuser name any grantor, but the grantor can only pass on what it holds with the grant option: otherwise nothing is granted (a warning in the server)
+        if (st.isGrant && st.grantedBy != null && s.engine.version.major >= 19 && grantor != owner && privs.any { p -> acl0.none { it.grantee == grantor && p in it.grantable } }) return acl0
         for (g in grantees) acl = if (st.isGrant) Acls.grant(acl, g, grantor, privs, st.grantOption) else Acls.revoke(acl, g, grantor, privs, st.grantOption, st.cascade, owner)
         return acl
     }

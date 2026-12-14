@@ -1256,7 +1256,8 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         if (n == "transaction_isolation") return (if (explicit) txIsolation else settings["default_transaction_isolation"]) ?: "read committed"
         if (n == "transaction_read_only") return if (readOnlyNow()) "on" else "off"
         if (n == "session_authorization") return sessionUserName()
-        return settings[n] ?: Settings.find(n)?.let { Settings.bootValue(it) } ?: throw PgException(SqlState.UNDEFINED_OBJECT, "unrecognized configuration parameter \"$name\"")
+        val value = settings[n] ?: Settings.find(n)?.let { Settings.bootValue(it) } ?: throw PgException(SqlState.UNDEFINED_OBJECT, "unrecognized configuration parameter \"$name\"")
+        return if (n == "log_min_messages" && engine.version.major >= 19) value.uppercase() else value          // SHOW prints 19's log_min_messages in capitals; current_setting() does not
     }
 
     // ---- name resolution shared by the statement kinds ---------------------------------------------------------------------------------

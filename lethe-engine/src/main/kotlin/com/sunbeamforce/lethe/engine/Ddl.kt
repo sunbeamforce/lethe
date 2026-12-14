@@ -482,7 +482,9 @@ internal class Ddl(private val s: EngineSession) {
     fun createEnum(st: S.CreateEnum): Result {
         val schema = s.createSchemaOf(st.name)
         if (db.enumTypeIn(schema, st.name.name) != null || db.table(schema, st.name.name) != null || db.view(schema, st.name.name) != null) throw PgException("42710", "type \"${st.name.name}\" already exists")
-        st.labels.groupBy { it }.filter { it.value.size > 1 }.keys.firstOrNull()?.let { throw PgException(SqlState.UNIQUE_VIOLATION, "duplicate key value violates unique constraint \"pg_enum_typid_label_index\"") }      // checked against Postgres
+        st.labels.groupBy { it }.filter { it.value.size > 1 }.keys.firstOrNull()?.let { dup ->
+            if (s.engine.version.major >= 19) throw PgException("42710", "enum label \"$dup\" used more than once")          // 19 checks the list itself, earlier majors fail on the catalog's unique index
+            throw PgException(SqlState.UNIQUE_VIOLATION, "duplicate key value violates unique constraint \"pg_enum_typid_label_index\"") }      // checked against Postgres
         st.labels.firstOrNull { it.toByteArray().size > 63 }?.let { throw PgException("42602", "invalid enum label \"$it\"").withDetail("Labels must be 63 bytes or less.") }
         val type = com.sunbeamforce.lethe.engine.types.EnumType(db.allocateOid(), db.allocateOid(), schema, st.name.name, st.labels)
         type.createdBy = s.topXid
