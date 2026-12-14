@@ -1,0 +1,25 @@
+-- sqlstate: exact
+drop table if exists ft cascade;
+create table ft (id int primary key, g int, s text);
+insert into ft values (1, 10, 'a'), (2, 10, 'b'), (3, 20, 'c'), (4, 20, 'd'), (5, 20, 'e'), (6, 30, 'f'), (7, null, 'g'), (8, null, 'h');
+select id from (select id from ft order by g fetch first 1 rows with ties) t order by id;
+select id from (select id from ft order by g fetch first 2 rows with ties) t order by id;
+select id from (select id from ft order by g fetch first 3 rows with ties) t order by id;
+select id from ft order by g fetch first 4 rows only;
+select id from (select id from ft order by g, id fetch first 3 rows with ties) t order by id;
+select id from (select id from ft order by g desc fetch first 1 row with ties) t order by id;
+select id from (select id from ft order by g nulls first fetch first 1 row with ties) t order by id;
+select id from (select id from ft order by g offset 2 rows fetch first 1 row with ties) t order by id;
+select id from (select id from ft order by g offset 1 rows fetch next 1 rows with ties) t order by id;
+select id from (select id from ft order by g fetch first 0 rows with ties) t order by id;
+select id from (select id from ft where g > 100 order by g fetch first 2 rows with ties) t order by id;
+select distinct g from ft order by g fetch first 1 row with ties;
+select g, count(*) from ft group by g order by count(*) desc fetch first 1 row with ties;
+select g from ft group by g order by g fetch first 2 rows with ties;
+select id from (select id from ft order by id fetch first 100 rows with ties) t order by id;
+select x from (values (1),(1),(2),(2),(3)) v(x) order by x fetch first 3 rows with ties;
+(select g from ft) union all (select g + 5 from ft) order by 1 fetch first 2 rows with ties;
+select id from (select id from ft fetch first 2 rows with ties) t order by id;
+select id from (select id from ft order by g fetch first -1 rows with ties) t order by id;
+select id from (select id from ft order by g, s fetch first 1 rows with ties) t order by id;
+select s from (select s from ft order by g % 20 fetch first 1 rows with ties) t order by s;

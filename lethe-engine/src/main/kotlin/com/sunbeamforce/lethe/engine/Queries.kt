@@ -780,7 +780,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                     val seen = HashSet<List<Any?>>(); left.filter { r0 -> val k = key(r0); if (so.all) ((counts[k] ?: 0) <= 0) || run { counts[k] = counts[k]!! - 1; false } else !counts.containsKey(k) && seen.add(k) } }
             }
             if (order.isNotEmpty()) rows = sort(rows, order, ctx)
-            page(rows, limit, offset, ctx)
+            page(rows, limit, offset, ctx, if (st.withTies) tieKey(order, ctx) else null)
         }
     }
 
@@ -897,6 +897,10 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
 
     private fun planSelectBody(st0: S.Select, a: Analyzer, outer: Scope?, lockSpec: Map<String, LockTarget>?): QueryPlan {
         val st = st0
+        if (st.withTies) {
+            if (st.orderBy.isEmpty()) throw PgException(SqlState.SYNTAX_ERROR, "WITH TIES cannot be specified without ORDER BY clause")
+            if (st.locking.isNotEmpty()) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "FOR UPDATE/SHARE cannot be used with FETCH FIRST ... WITH TIES")
+        }
         a.subqueryPlanner = { q, sc -> planSelect(q, Analyzer(s.session, a.paramTypes), sc).also { } }
         val valueRows = st.values
         if (valueRows != null) return planValues(valueRows, a)
@@ -937,12 +941,20 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         return if (aggregate) planAggregate(st, a, scope, input, limit, offset) else planPlain(st, a, scope, input, limit, offset)
     }
 
-    private fun page(rows: List<Array<Any?>>, limit: Bound?, offset: Bound?, ctx: EvalContext): List<Array<Any?>> {
-        val lo = (offset?.eval(emptyArray(), ctx) as Long?)?.also { if (it < 0) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "OFFSET must not be negative") } ?: 0L
-        val hi = (limit?.eval(emptyArray(), ctx) as Long?)?.also { if (it < 0) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "LIMIT must not be negative") }
+    /** The ORDER BY values of a row, for FETCH ... WITH TIES: rows whose values equal the last returned row's are returned too. */
+    private fun tieKey(order: List<Triple<Bound, Boolean, Boolean>>, ctx: EvalContext): ((Array<Any?>) -> List<Any?>) =
+        { r -> order.map { TypeSupport.key(it.first.eval(r, ctx)) } }
+
+    private fun page(rows: List<Array<Any?>>, limit: Bound?, offset: Bound?, ctx: EvalContext, ties: ((Array<Any?>) -> List<Any?>)? = null): List<Array<Any?>> {
+        val lo = (offset?.eval(emptyArray(), ctx) as Long?)?.also { if (it < 0) throw PgException("2201X", "OFFSET must not be negative") } ?: 0L
+        val hi = (limit?.eval(emptyArray(), ctx) as Long?)?.also { if (it < 0) throw PgException("2201W", "LIMIT must not be negative") }
         var seq = rows.asSequence().drop(lo.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         if (hi != null) seq = seq.take(hi.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        return seq.toList()
+        val taken = seq.toList()
+        if (ties == null || hi == null || taken.size.toLong() < hi || taken.isEmpty()) return taken
+        val last = ties(taken.last())
+        val rest = rows.drop(lo.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() + taken.size).takeWhile { ties(it) == last }
+        return taken + rest
     }
 
     /** Computes window function columns: each input row is extended with one value per window call, in call order. */
@@ -986,7 +998,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                 val seen = HashSet<List<Any?>>()
                 var rows = input(ctx, snap).map { r -> Array(projections.size) { projections[it].eval(r, ctx) } }.filter { seen.add(it.map { v -> TypeSupport.key(v) }) }
                 if (order.isNotEmpty()) rows = sort(rows, order.map { Triple(BColumn(it.first, columns[it.first].type, columns[it.first].name) as Bound, it.second, it.third) }, ctx)
-                page(rows, limit, offset, ctx)
+                page(rows, limit, offset, ctx, if (st.withTies) tieKey(order.map { Triple(BColumn(it.first, columns[it.first].type, columns[it.first].name) as Bound, it.second, it.third) }, ctx) else null)
             }
         }
         val order = st.orderBy.map { ob -> Triple(orderBound(ob.expr, targets, a, scope).also { requireOrdering(it.type) }, ob.descending, ob.nullsFirst ?: ob.descending) }
@@ -1003,7 +1015,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             if (order.isNotEmpty()) rows = sort(rows, order, ctx)
             if (on.isNotEmpty()) { val seen = HashSet<List<Any?>>(); rows = rows.filter { r -> seen.add(on.map { TypeSupport.key(it.eval(r, ctx)) }) } }
             if (lock != null) rows = lockRows(rows, lock, limit?.let { (it.eval(emptyArray(), ctx) as Long?)?.let { l -> l + ((offset?.eval(emptyArray(), ctx) as Long?) ?: 0L) } }, ctx)
-            page(rows, limit, offset, ctx).map { r -> Array(projections.size) { projections[it].eval(r, ctx) } }
+            page(rows, limit, offset, ctx, if (st.withTies) tieKey(order, ctx) else null).map { r -> Array(projections.size) { projections[it].eval(r, ctx) } }
         }
     }
 
@@ -1133,7 +1145,10 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                 if (order.isNotEmpty() && !distinct) rows = sort(rows, order, ctx)
                 var projected = rows.map { r -> Array(projections.size) { projections[it].eval(r, ctx) } }
                 if (distinct) { val seen = HashSet<List<Any?>>(); projected = projected.filter { seen.add(it.map { v -> TypeSupport.key(v) }) } }
-                page(projected, limit, offset, ctx)
+                if (st.withTies && distinct) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "FETCH FIRST ... WITH TIES on a grouped DISTINCT query is not supported yet")
+                // the ORDER BY keys belong to the grouped rows, the page is cut from the projected ones: remember which key goes with which row
+                val keys = if (st.withTies) java.util.IdentityHashMap<Array<Any?>, List<Any?>>().also { m -> projected.forEachIndexed { i, p -> m[p] = tieKey(order, ctx)(rows[i]) } } else null
+                page(projected, limit, offset, ctx, keys?.let { m -> { r: Array<Any?> -> m.getValue(r) } })
             }
         } finally { a.grouping = null; a.windows = null }
     }

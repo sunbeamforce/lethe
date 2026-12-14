@@ -339,6 +339,15 @@ internal object Catalogs {
         s.cursors.open.values.map { c -> arrayOf<Any?>(c.name, c.sql, c.hold, false, c.scroll, com.sunbeamforce.lethe.engine.types.PgTimestamp(s.engine.nowMicros())) }
     }
 
+    private val regtypeArray = ArrayType(com.sunbeamforce.lethe.engine.types.RegObjType.RegType)
+    private val pgPreparedStatements = VirtualRelation("pg_catalog", "pg_prepared_statements", listOf(col("name"), col("statement"), col("prepare_time", Timestamptz), col("parameter_types", regtypeArray), col("result_types", regtypeArray),
+        col("from_sql", Bool), col("generic_plans", Int8), col("custom_plans", Int8))) { s ->
+        fun regs(types: List<PgType>?): List<Any?>? = types?.map { com.sunbeamforce.lethe.engine.types.PgReg(it.oid.toLong(), Functions.formatType(it.oid, -1)) }
+        s.sqlPrepared.map { (name, p) ->
+            arrayOf<Any?>(name, p.text, com.sunbeamforce.lethe.engine.types.PgTimestamp(p.at), regs(p.types) ?: ArrayList<Any?>(), regs(p.columns?.map { it.type }), true, 0L, 0L)
+        }
+    }
+
     private val pgPartitioned = VirtualRelation("pg_catalog", "pg_partitioned_table", listOf(col("partrelid", oid), col("partstrat"), col("partnatts", Int2), col("partdefid", oid), col("partattrs"), col("partclass"), col("partcollation"), col("partexprs"))) { s ->
         s.db.allTables().filter { it.partitionKey != null }.map { t ->
             val k = t.partitionKey!!
@@ -651,7 +660,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val pgRelations = listOf(pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }

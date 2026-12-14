@@ -191,6 +191,10 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     /** Set by the server: drops the connection's named prepared statements (all of them when the name is null); false if the name is unknown. */
     internal @Volatile var statementDeallocator: ((String?) -> Boolean)? = null
 
+    /** What `PREPARE name AS ...` keeps: the statement and its parameter types; it is analyzed again at every EXECUTE, so a schema change never leaves a stale plan. */
+    internal class SqlPrepared(val query: S, val types: List<PgType>, val text: String, val at: Long, val columns: List<ColumnInfo>?)
+    internal val sqlPrepared = LinkedHashMap<String, SqlPrepared>()
+
     // the implicit transaction a multi-statement query (or a run of protocol messages up to Sync) executes in
     private var implicit = false
     /** Starts the implicit transaction block, unless a transaction block is already open. */
@@ -921,6 +925,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             lastSeq.clear()
             cursors.open.clear()
             statementDeallocator?.invoke(null)
+            sqlPrepared.clear()
         } else if (what == "SEQUENCES") lastSeq.clear()
         if (what == "ALL" || what == "TEMP") dropTempObjects()
         return Result.Command("DISCARD $what")
@@ -1110,7 +1115,39 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             }
             is S.Comment -> prepared(null) { comment(stmt) }
             is S.Discard -> prepared(null) { discard(stmt.what) }
+            is S.Prepare -> prepared(null) {
+                if (sqlPrepared.containsKey(stmt.name)) throw PgException("42P05", "prepared statement \"${stmt.name}\" already exists")
+                if (stmt.query !is S.Select && stmt.query !is S.Insert && stmt.query !is S.Update && stmt.query !is S.Delete && stmt.query !is S.Merge)
+                    throw PgException(SqlState.SYNTAX_ERROR, "syntax error at or near \"AS\"")
+                val given = stmt.argTypes.map { TypeSupport.resolve(it) }
+                val inner = Analyzer(session, HashMap<Int, PgType>().also { m -> given.forEachIndexed { i, t -> m[i + 1] = t } })
+                val bound = bindStatement(stmt.query, inner, sql)          // analysed now, so a mistake is reported by PREPARE, as PostgreSQL does
+                sqlPrepared[stmt.name] = SqlPrepared(stmt.query, bound.paramTypes, sql, engine.nowMicros(), bound.columns)
+                Result.Command("PREPARE")
+            }
+            is S.ExecutePrepared -> {
+                fun analyse(): Triple<SqlPrepared, Prepared, List<Bound>> {
+                    val sp = sqlPrepared[stmt.name] ?: throw PgException("26000", "prepared statement \"${stmt.name}\" does not exist")
+                    if (stmt.args.size != sp.types.size) throw PgException(SqlState.SYNTAX_ERROR, "wrong number of parameters for prepared statement \"${stmt.name}\"")
+                        .also { it.detail = "Expected ${sp.types.size} parameters but got ${stmt.args.size}." }
+                    val inner = bindStatement(sp.query, Analyzer(session, HashMap<Int, PgType>().also { m -> sp.types.forEachIndexed { i, t -> m[i + 1] = t } }), sp.text)
+                    // the result a prepared statement returned when it was prepared is fixed: a schema change that alters it makes every later EXECUTE fail
+                    val old = sp.columns; val now = inner.columns
+                    if (old != null && (now == null || old.size != now.size || old.indices.any { old[it].name != now[it].name || old[it].type.oid != now[it].type.oid }))
+                        throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cached plan must not change result type").also { it.routine = "RevalidateCachedQuery" }
+                    val args = stmt.args.mapIndexed { i, e -> a.coerce(a.bind(e, Scope.EMPTY), sp.types[i], assignment = true, what = "parameter \$${i + 1}") }
+                    return Triple(sp, inner, args)
+                }
+                val cols = if (sqlPrepared.containsKey(stmt.name)) analyse().second.columns else null
+                prepared(cols) { params ->
+                    val (_, inner, args) = analyse()
+                    val ctx = EvalContext(params.toTypedArray(), this)
+                    inner.run(args.map { it.eval(emptyArray(), ctx) })
+                }
+            }
             is S.Deallocate -> prepared(null) {
+                if (stmt.name != null && sqlPrepared.remove(stmt.name) != null) return@prepared Result.Command("DEALLOCATE")
+                if (stmt.name == null) sqlPrepared.clear()
                 val ok = statementDeallocator?.invoke(stmt.name) ?: (stmt.name == null)
                 if (!ok) throw PgException("26000", "prepared statement \"${stmt.name}\" does not exist")
                 Result.Command("DEALLOCATE" + if (stmt.name == null) " ALL" else "")

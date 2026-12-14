@@ -17,9 +17,7 @@ ddl-text-search-config
 dml-merge-returning-pg17
 program-event-trigger
 program-plpython-pl-language
-program-prepared-statement
 program-procedure-with-transaction-control
-query-fetch-first-with-ties
 query-json-table-pg17
 query-jsonpath
 query-sql-json-json-array

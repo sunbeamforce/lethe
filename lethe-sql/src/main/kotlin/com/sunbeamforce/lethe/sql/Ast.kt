@@ -121,6 +121,8 @@ internal sealed interface Statement {
         val with: List<Cte> = emptyList(), val withRecursive: Boolean = false,
         /** `SELECT DISTINCT ON (exprs)`: the first row (in ORDER BY order) for each distinct value of these. */
         val distinctOn: List<Expr> = emptyList(),
+        /** `FETCH FIRST n ROWS WITH TIES`: [limit] rows, plus every following row that ties with the last one on the ORDER BY keys. */
+        val withTies: Boolean = false,
     ) : Statement
 
     /** One common table expression: a named query the rest of the statement can read like a table. */
@@ -236,6 +238,10 @@ internal sealed interface Statement {
     data class SetTransaction(val isolation: String?, val readOnly: Boolean?, val session: Boolean) : Statement
     /** `DISCARD ALL | PLANS | SEQUENCES | TEMP`; [what] is the upper-case word. */
     data class Discard(val what: String) : Statement
+    /** `PREPARE name [(type, ...)] AS statement`. */
+    data class Prepare(val name: String, val argTypes: List<TypeRef>, val query: Statement) : Statement
+    /** `EXECUTE name [(argument, ...)]`. */
+    data class ExecutePrepared(val name: String, val args: List<Expr>) : Statement
     /** `DEALLOCATE name`, or `DEALLOCATE ALL` when [name] is null. */
     data class Deallocate(val name: String?) : Statement
     /** `CREATE [OR REPLACE] VIEW name [(column names)] AS query` (without CHECK OPTION or TEMP). */

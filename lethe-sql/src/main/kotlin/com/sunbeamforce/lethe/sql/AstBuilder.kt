@@ -185,6 +185,8 @@ internal object AstBuilder {
             "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::commentNames) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second) }
             "DiscardStmt" -> Discard(when (v["target"]!!.str) { "DISCARD_ALL" -> "ALL"; "DISCARD_PLANS" -> "PLANS"; "DISCARD_SEQUENCES" -> "SEQUENCES"; "DISCARD_TEMP" -> "TEMP"; else -> unsupported("DISCARD", v) })
             "DeallocateStmt" -> Deallocate(v["name"]?.str)
+            "PrepareStmt" -> Prepare(v["name"]!!.str!!, v["argtypes"]?.items?.map { typeRef(it["TypeName"]!!) } ?: emptyList(), statement(v["query"]!!))
+            "ExecuteStmt" -> ExecutePrepared(v["name"]!!.str!!, v["params"]?.items?.map(::expr) ?: emptyList())
             "ListenStmt" -> Listen(v["conditionname"]!!.str!!)
             "UnlistenStmt" -> Unlisten(v["conditionname"]?.str)
             "NotifyStmt" -> Notify(v["conditionname"]!!.str!!, v["payload"]?.str)
@@ -763,13 +765,14 @@ internal object AstBuilder {
             if (v["lockingClause"] != null) unsupported("locking on a set operation", v)
             val order = v["sortClause"]?.items?.map { s -> val sb = s["SortBy"]!!; OrderBy(expr(sb["node"]!!), sb["sortby_dir"]?.str == "SORTBY_DESC", when (sb["sortby_nulls"]?.str) { "SORTBY_NULLS_FIRST" -> true; "SORTBY_NULLS_LAST" -> false; else -> null }) } ?: emptyList()
             return Select(emptyList(), emptyList(), null, order, v["limitCount"]?.let(::expr), v["limitOffset"]?.let(::expr),
-                setOp = SetOp(op, v["all"]?.let { it is Json.Bool && it.value } ?: false, select(v["larg"]!!), select(v["rarg"]!!)))
+                setOp = SetOp(op, v["all"]?.let { it is Json.Bool && it.value } ?: false, select(v["larg"]!!), select(v["rarg"]!!)),
+                withTies = v["limitOption"]?.str == "LIMIT_OPTION_WITH_TIES")
         }
         val values = v["valuesLists"]
         if (values != null) return Select(emptyList(), emptyList(), null, emptyList(), null, null, values = values.items.map { l -> l["List"]!!["items"]!!.items.map(::expr) })
         val onExprs = v["distinctClause"]?.items?.filter { it is Json.Obj && it.fields.isNotEmpty() }?.map(::expr) ?: emptyList()
         val distinct = v["distinctClause"] != null && onExprs.isEmpty()
-        if (v["limitOption"]?.str == "LIMIT_OPTION_WITH_TIES") unsupported("FETCH ... WITH TIES", v)
+        val withTies = v["limitOption"]?.str == "LIMIT_OPTION_WITH_TIES"
         val from = foldLateral(v["fromClause"]?.items?.map(::fromItem) ?: emptyList())
         val order = v["sortClause"]?.items?.map { s ->
             val sb = s["SortBy"]!!
@@ -782,7 +785,7 @@ internal object AstBuilder {
                 val c = lc["LockingClause"]!!
                 LockClause(when (c["strength"]!!.str) { "LCS_FORKEYSHARE" -> LockStrength.KEY_SHARE; "LCS_FORSHARE" -> LockStrength.SHARE; "LCS_FORNOKEYUPDATE" -> LockStrength.NO_KEY_UPDATE; else -> LockStrength.UPDATE },
                     c["lockedRels"]?.items?.map { it["RangeVar"]!!["relname"]!!.str!! } ?: emptyList(), when (c["waitPolicy"]?.str) { "LockWaitError" -> LockWait.NOWAIT; "LockWaitSkip" -> LockWait.SKIP_LOCKED; else -> LockWait.WAIT })
-            } ?: emptyList(), distinctOn = onExprs)
+            } ?: emptyList(), distinctOn = onExprs, withTies = withTies)
     }
 
     /** `FROM a, LATERAL (...) x` (and a table function reading columns of an earlier item) is a join whose right side sees the left: written as one, so the planner needs one rule. */

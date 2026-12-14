@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-127 corpora, 7736 statements.
+129 corpora, 7834 statements.
 
 | Area | Statements |
 |---|---|
@@ -47,6 +47,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | evidence medium fixes | 88 |
 | evidence quick fixes | 186 |
 | exclusion constraints | 80 |
+| fetch with ties | 24 |
 | fk deferrable cascade | 12 |
 | for update skip locked | 8 |
 | from forms | 61 |
@@ -126,6 +127,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | sequence defaults | 36 |
 | settings | 179 |
 | sql gaps | 58 |
+| sql prepare execute | 74 |
 | statistics | 31 |
 | string functions | 8 |
 | strings bytea dates | 75 |
@@ -243,10 +245,11 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * DROP TYPE ... CASCADE is not supported yet
 * exclusion constraints with access method \
 * extension \
-* FETCH ... WITH TIES
+* FETCH FIRST ... WITH TIES on a grouped DISTINCT query is not supported yet
 * field access
 * field access after .*
 * FOR ... IN EXECUTE
+* FOR UPDATE/SHARE cannot be used with FETCH FIRST ... WITH TIES
 * foreign keys referencing partitioned tables are not supported yet
 * formatting field \
 * frame end
