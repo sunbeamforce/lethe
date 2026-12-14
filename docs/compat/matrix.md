@@ -190,6 +190,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 Lethe never answers these wrongly: it fails with the message below. Some entries are errors PostgreSQL itself raises with this SQLSTATE (for example `cannot truncate a table referenced in a foreign key constraint`); the others are features not built yet. Names inside messages are left out.
 
+* %TYPE here (it is accepted as the return type of a function)
 * * outside a select list
 * a function body that is a link symbol
 * aggregate ORDER BY is not implemented for window functions
@@ -206,10 +207,10 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * cannot alter type of a column used by a view or rule
 * cannot alter type of a column used in a policy definition
 * cannot input a value of type void
+* cannot print a record whose row type is not known
 * cannot truncate a table referenced in a foreign key constraint
 * COLLATE on a domain
 * column definition list of a table function
-* column definitions in CREATE TABLE ... PARTITION OF are not supported yet
 * constant kind
 * COPY ... WHERE
 * COPY binary format is not supported yet
@@ -222,6 +223,8 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * COPY force quote available only in CSV mode
 * COPY is only supported with the simple query protocol
 * COPY null representation cannot use newline or carriage return
+* COPY query must be a SELECT, INSERT, UPDATE, DELETE or MERGE
+* COPY query must have a RETURNING clause
 * COPY quote available only in CSV mode
 * CREATE DATABASE needs a server
 * CREATE SCHEMA with embedded statements
@@ -251,7 +254,9 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * FULL JOIN ... USING is not supported yet
 * functions returning record are not supported yet
 * functions with several OUT parameters are not supported yet
+* GRANT and REVOKE on large objects
 * grantor must be current user
+* identity columns are not supported on partitions
 * index collation
 * inherited tables
 * input of anonymous composite types is not implemented
@@ -263,6 +268,9 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * MERGE ... WHEN NOT MATCHED BY SOURCE
 * MERGE action
 * NATURAL JOIN
+* NOT NULL ... NO INHERIT
+* NOT NULL ... NOT VALID
+* NOT NULL on a column the table does not define
 * ON CONFLICT expression target
 * ON CONFLICT target form
 * only CHECK constraints can be added in CREATE TABLE ... PARTITION OF
@@ -270,21 +278,26 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * ORDER BY, LIMIT or OFFSET on a recursive WITH query is not supported yet
 * OVERRIDING
 * partition keys that are expressions
+* partitioned tables cannot be unlogged
 * RANGE with offset PRECEDING/FOLLOWING is only supported for numeric ordering columns here
 * record binary input is not supported
 * record binary output is not supported
+* REFERENCES in a column option of CREATE TABLE ... PARTITION OF is not supported yet
 * regclass lookup outside a statement
 * renaming a column used in this kind of expression is not supported yet
+* REPACK
 * RETURN NEXT here
 * RETURN NEXT without a value
 * RETURN QUERY EXECUTE of a statement without rows
 * RETURN QUERY here
+* RETURNING WITH (OLD AS ..., NEW AS ...)
 * SEARCH or CYCLE on a CTE that is not UNION of a base and a recursive step
 * SEARCH or CYCLE on a CTE whose columns are unnamed
 * SEARCH or CYCLE on a CTE whose terms are not plain SELECTs
 * SEARCH or CYCLE with a column count mismatch
 * SET value
 * SET with a non-constant value
+* set-returning functions in the arguments of a set-returning function are not supported yet
 * set-returning functions together with window functions are not supported yet
 * slices of fixed-length arrays not implemented
 * subqueries are not supported in this context
