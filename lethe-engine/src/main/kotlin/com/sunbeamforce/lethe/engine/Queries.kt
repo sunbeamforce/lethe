@@ -124,7 +124,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         try { from.forEach { collect(it, true) } } catch (e: PgException) { return emptyMap() }
         if (!simple || bases.size < 2) return emptyMap()
         val offsets = ArrayList<Int>(); val cols = ArrayList<ScopeColumn>(); var width = 0
-        for ((alias, rp) in bases) { offsets += width; cols += rp.first.columns.mapIndexed { i, c -> ScopeColumn(alias, c.name, c.type, width + i) }; width += rp.first.columns.size }
+        for ((alias, rp) in bases) { offsets += width; cols += rp.first.columns.mapIndexed { i, c -> ScopeColumn(alias, c.name, c.type, width + i, collation = c.collation) }; width += rp.first.columns.size }
         val scope = Scope(cols)
         val aliases = bases.keys.toList()
         val out = LinkedHashMap<String, MutableList<Expr>>()
@@ -245,7 +245,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             }
         }
         val qualifier = item.alias ?: def.name
-        return FromPlan(Scope(cols.mapIndexed { i, c -> ScopeColumn(qualifier, def.columnNames.getOrNull(i) ?: c.name, if (c.type === UnknownType) Text else c.type, i) }), null, run)
+        return FromPlan(Scope(cols.mapIndexed { i, c -> ScopeColumn(qualifier, def.columnNames.getOrNull(i) ?: c.name, if (c.type === UnknownType) Text else c.type, i, collation = c.collation) }), null, run)
     }
 
     /** A partitioned table is read as the union of its leaf partitions, each planned like an ordinary table under the same alias (so the WHERE conjuncts and indexes apply to each). */
@@ -255,7 +255,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val leaves = rel.leaves()
         if (leaves.isEmpty()) return FromPlan(scopeOf(rel, alias)) { _, _ -> emptyList() }
         val plans = leaves.map { leaf -> partitionLeaves++; try { planFrom(TableRef(QName(leaf.schema, leaf.name), alias), a) } finally { partitionLeaves-- } }
-        return FromPlan(Scope(plans[0].scope.columns.map { ScopeColumn(alias, it.name, it.type, it.index, it.hidden) })) { ctx, snap -> plans.flatMap { it.rows(ctx, snap) } }
+        return FromPlan(Scope(plans[0].scope.columns.map { ScopeColumn(alias, it.name, it.type, it.index, it.hidden, collation = it.collation) })) { ctx, snap -> plans.flatMap { it.rows(ctx, snap) } }
     }
 
     /** `TABLESAMPLE SYSTEM|BERNOULLI (percent) [REPEATABLE (seed)]`: SYSTEM keeps or drops whole blocks of rows, BERNOULLI each row; a seed makes the choice repeat. */
@@ -286,7 +286,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val plan = planFromNamed(item0, a)
         if (bindingColumns.isEmpty() || item0 !is TableRef) return plan
         val names = bindingScope?.get(item0.name.schema to item0.name.name)?.let { bindingColumns[it] } ?: return plan
-        return FromPlan(Scope(plan.scope.columns.map { c -> names[c.name]?.let { ScopeColumn(c.qualifier, it, c.type, c.index, c.hidden) } ?: c }), plan.base, plan.rows)
+        return FromPlan(Scope(plan.scope.columns.map { c -> names[c.name]?.let { ScopeColumn(c.qualifier, it, c.type, c.index, c.hidden, collation = c.collation) } ?: c }), plan.base, plan.rows)
     }
 
     /** A table read under row level security: its rows are filtered by the policies of the role that reads. */
@@ -295,7 +295,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         if (partitionLeaves > 0) return plan
         if (item !is TableRef || (item.name.schema == null && ctes.containsKey(item.name.name))) return plan
         val rel = try { relationNamed(item.name) } catch (e: PgException) { return plan } as? Table ?: return plan
-        val own = Scope(plan.scope.columns.map { ScopeColumn(rel.name, it.name, it.type, it.index, it.hidden) })          // policies may name the table's columns with its own name
+        val own = Scope(plan.scope.columns.map { ScopeColumn(rel.name, it.name, it.type, it.index, it.hidden, collation = it.collation) })          // policies may name the table's columns with its own name
         val pred = s.rls.bound(rel, "SELECT", false, a, own) ?: return plan
         return FromPlan(plan.scope, null) { ctx, snap -> plan.rows(ctx, snap).filter { pred.eval(it, ctx) == true } }
     }
@@ -330,7 +330,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
     private fun planSubSelect(item: SubSelect, a: Analyzer, outer: Scope?): FromPlan {
         val plan = planSelect(item.query, Analyzer(s.session, a.paramTypes), outer)
         val names = plan.columns.mapIndexed { i, c -> item.columnAliases.getOrNull(i) ?: c.name }
-        return FromPlan(Scope(plan.columns.mapIndexed { i, c -> ScopeColumn(item.alias, names[i], c.type, i) })) { ctx, snap -> plan.run(ctx, snap) }
+        return FromPlan(Scope(plan.columns.mapIndexed { i, c -> ScopeColumn(item.alias, names[i], c.type, i, collation = c.collation) })) { ctx, snap -> plan.run(ctx, snap) }
     }
 
     /** A table scan whose rows also carry the system columns, found by name but not part of `*`: `ctid`, `tableoid`, `xmin`, `xmax`, `cmin`, `cmax`. */
@@ -354,7 +354,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val parts = f.rowsFrom.map { c -> planFunction0(FunctionRef(c, null, emptyList(), f.lateral), a, outer) }
             val q = f.alias ?: f.rowsFrom.first().name.name
             val names = parts.flatMap { p -> p.scope.columns.map { it.name } }
-            val cols = parts.flatMap { p -> p.scope.columns }.mapIndexed { i, c -> ScopeColumn(q, f.columnAliases.getOrNull(i) ?: names[i], c.type, i) }
+            val cols = parts.flatMap { p -> p.scope.columns }.mapIndexed { i, c -> ScopeColumn(q, f.columnAliases.getOrNull(i) ?: names[i], c.type, i, collation = c.collation) }
             val widths = parts.map { it.scope.columns.size }
             FromPlan(Scope(cols)) { ctx, snap ->
                 val results = parts.map { it.rows(ctx, snap) }
@@ -480,7 +480,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         }
         val r = rPlan ?: if (!rightLateral) planFrom(j.right, a) else when (val rt = j.right) { is SubSelect -> planSubSelect(rt, a, leftScope); is FunctionRef -> planFunction(rt, a, leftScope); is XmlTableRef -> XmlTables.plan(this, rt, a, leftScope); else -> planFrom(rt, a) }
         val lw = l.scope.columns.size; val rw = r.scope.columns.size
-        var cols = l.scope.columns + r.scope.columns.map { ScopeColumn(it.qualifier, it.name, it.type, it.index + lw, it.hidden) }
+        var cols = l.scope.columns + r.scope.columns.map { ScopeColumn(it.qualifier, it.name, it.type, it.index + lw, it.hidden, collation = it.collation) }
         var on: Bound? = null
         if (j.using.isNotEmpty()) {
             if (j.type == JoinType.FULL) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "FULL JOIN ... USING is not supported yet")
@@ -488,14 +488,14 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                 val lc = l.scope.columns.filter { it.name == n && !it.hidden }.also { if (it.size != 1) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"$n\" specified in USING clause does not exist in left table") }[0]
                 val rc = r.scope.columns.filter { it.name == n && !it.hidden }.also { if (it.size != 1) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"$n\" specified in USING clause does not exist in right table") }[0]
                 val hideRight = j.type != JoinType.RIGHT
-                cols = cols.map { c -> if ((hideRight && c.index == rc.index + lw) || (!hideRight && c.index == lc.index)) ScopeColumn(c.qualifier, c.name, c.type, c.index, hidden = true) else c }
+                cols = cols.map { c -> if ((hideRight && c.index == rc.index + lw) || (!hideRight && c.index == lc.index)) ScopeColumn(c.qualifier, c.name, c.type, c.index, hidden = true, collation = c.collation) else c }
                 Expr.Binary("=", Expr.ColumnRef(lc.qualifier, lc.name), Expr.ColumnRef(rc.qualifier, rc.name))
             }
-            val tmp = Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index, hidden = false) })
+            val tmp = Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index, hidden = false, collation = it.collation) })
             on = a.boolean(a.bind(if (conds.size == 1) conds[0] else Expr.And(conds), tmp))
         }
         val scope = Scope(cols)
-        val onScope = Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index) })
+        val onScope = Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index, collation = it.collation) })
         if (j.on != null) on = a.boolean(a.bind(j.on!!, onScope))
         val cond = on
         val type = j.type
@@ -518,7 +518,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val conjuncts: List<Expr> = when { j.on != null -> splitAnd(j.on!!); j.using.isNotEmpty() -> j.using.map { n ->
                 val lc = l.scope.columns.first { it.name == n && !it.hidden }; val rc = r.scope.columns.first { it.name == n && !it.hidden }
                 Expr.Binary("=", Expr.ColumnRef(lc.qualifier, lc.name), Expr.ColumnRef(rc.qualifier, rc.name)) }; else -> emptyList() }
-            val tmpScope = if (j.using.isNotEmpty()) Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index, hidden = false) }) else onScope
+            val tmpScope = if (j.using.isNotEmpty()) Scope(cols.map { ScopeColumn(it.qualifier, it.name, it.type, it.index, hidden = false, collation = it.collation) }) else onScope
             for (c in conjuncts) {
                 var done = false
                 if (c is Expr.Binary && c.op == "=") {
@@ -976,7 +976,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
 
     private fun planPlain0(st: S.Select, a: Analyzer, scope: Scope, input: (EvalContext, Snapshot) -> List<Array<Any?>>, limit: Bound?, offset: Bound?): QueryPlan {
         val targets = expandItems(st.items, scope, a)
-        val columns = targets.map { ColumnInfo(it.first, it.second.type, (it.second as? BConst)?.untyped == true) }
+        val columns = targets.map { ColumnInfo(it.first, it.second.type, (it.second as? BConst)?.untyped == true, it.second.collation) }
         val projections = targets.map { it.second }
         if (st.distinct) targets.forEach { requireEquality(it.second.type) }
         if (st.distinct) {
@@ -1091,7 +1091,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                 }
                 Triple(b, ob.descending, ob.nullsFirst ?: ob.descending)
             }
-            val columns = items.map { ColumnInfo(it.first, it.second.type, (it.second as? BConst)?.untyped == true) }
+            val columns = items.map { ColumnInfo(it.first, it.second.type, (it.second as? BConst)?.untyped == true, it.second.collation) }
             val projections = items.map { it.second }
             val aggs = g.aggs.toList(); val groupCount = groupBound.size
             wctx.inputWidth = groupCount + aggs.size

@@ -13,11 +13,19 @@ import java.util.Locale
 internal object TextCollation {
     private val bytewise = setOf("C", "POSIX", "ucs_basic")
 
-    /** The default collation's name: `en_US`, or `C` when `-Dlethe.collation=C` (read at each use so a test can switch it). */
-    val defaultName: String get() = System.getProperty("lethe.collation")?.takeIf { it.isNotBlank() } ?: "en_US"
+    /** `-Dlethe.collation`, read once: it is a setting of the JVM, like `lethe.postgres.version`. */
+    private val configured: String = System.getProperty("lethe.collation")?.takeIf { it.isNotBlank() } ?: "en_US"
+    @Volatile private var forced: String? = null
+    @Volatile private var defaultBytewise: Boolean = configured in bytewise
+
+    /** The default collation's name: `en_US`, or `C` when started with `-Dlethe.collation=C`. */
+    val defaultName: String get() = forced ?: configured
+
+    /** For tests of both settings in one JVM: replaces the configured default until called again with null. */
+    fun overrideForTests(name: String?) { forced = name; defaultBytewise = defaultName in bytewise }
 
     /** True when [collation] (null or `default` meaning the database default) orders text by code point. */
-    fun isBytewise(collation: String?): Boolean = (if (collation == null || collation == "default") defaultName else collation).let { it in bytewise }
+    fun isBytewise(collation: String?): Boolean = if (collation == null || collation == "default") defaultBytewise else collation in bytewise
 
     private val collator = ThreadLocal.withInitial {
         Collator.getInstance(Locale.US).apply { strength = Collator.TERTIARY; decomposition = Collator.CANONICAL_DECOMPOSITION }

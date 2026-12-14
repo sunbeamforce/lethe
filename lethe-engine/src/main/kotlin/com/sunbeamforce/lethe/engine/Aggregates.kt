@@ -111,7 +111,7 @@ internal object Aggregates {
                 if (args.size != 1) noFunction(name, args)
                 val x = a.defaultType(args[0])
                 if (!minMaxType(x.type)) noFunction(name, args)
-                return AggSpec(name, listOf(x), distinct, x.type) { MinMax(name == "max") }
+                return AggSpec(name, listOf(x), distinct, x.type) { MinMax(name == "max", x.collation) }
             }
             "range_agg", "range_intersect_agg" -> {
                 if (args.size != 1) noFunction(name, args)
@@ -221,9 +221,9 @@ internal object Aggregates {
         override fun result(): Any? = if (n == 0L) null else sum / n
     }
 
-    private class MinMax(val max: Boolean) : Accumulator {
+    private class MinMax(val max: Boolean, val collation: String? = null) : Accumulator {
         var best: Any? = null
-        override fun add(args: Array<Any?>) { val v = args[0] ?: return; val b = best; if (b == null || (TypeSupport.compare(v, b).let { if (max) it > 0 else it < 0 })) best = v }
+        override fun add(args: Array<Any?>) { val v = args[0] ?: return; val b = best; if (b == null || (TypeSupport.compare(v, b, collation).let { if (max) it > 0 else it < 0 })) best = v }
         override fun result() = best
     }
 

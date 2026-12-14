@@ -561,7 +561,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 if (own && !explicit) beginImplicit(true)           // a COMMIT inside ended the block; the next statement starts a new one
                 onResult(execute(bindStatement(stmt, Analyzer(session), sql), emptyList()))
             }
-        } catch (e: Throwable) { if (own) endImplicit(false); throw crashSafe(e) }
+        } catch (e: Throwable) { val converted = crashSafe(e); try { if (own) endImplicit(false) } catch (again: StackOverflowError) { if (converted !is PgException) throw again }; throw converted }
         if (own) endImplicit(true)?.let { throw it }
     }
 
@@ -746,8 +746,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         val auto = !explicit
         if (auto) { xid = mgr.begin(); family.clear(); family += xid; txStart = engine.nowMicros(); xactStartMicros = txStart }
         val r = try { body() } catch (e: Throwable) {
-            if (auto) finish(false) else abortCurrentLevel()
-            throw crashSafe(e)
+            // convert first: a stack overflow is reported as an error of the statement, and the rollback below may itself run out of stack at this depth, in which
+            // case the outer levels (shallower) finish the job when they see the converted error
+            val converted = crashSafe(e)
+            try { if (auto) finish(false) else abortCurrentLevel() } catch (again: StackOverflowError) { if (converted !is PgException) throw again }
+            throw converted
         }
         if (auto) finish(true)          // a deferred check that fails here rolls the statement back and raises its error
         return r

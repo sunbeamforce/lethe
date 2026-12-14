@@ -76,6 +76,17 @@ internal abstract class Bound(@JvmField val type: PgType) {
     open val constant: Boolean get() = false
     /** The collation text from this expression is ordered by: an explicit `COLLATE`, a column's own, `C` for `name` values, or null for the database default. */
     open val collation: String? get() = if (TypeSupport.unwrap(type) === Name) "C" else null
+    /** True when [collation] was written with COLLATE (an explicit collation beats an implicit one, the column's own or the default). */
+    open val explicitCollation: Boolean get() = false
+}
+
+/** The collation a comparison of [xs] uses: an explicit COLLATE wins over any implicit one, and two different explicit ones are an error (`42P21`), as in PostgreSQL. */
+internal fun collationOf(vararg xs: Bound): String? = collationOf(xs.asList())
+
+internal fun collationOf(xs: List<Bound>): String? {
+    val explicit = xs.filter { it.explicitCollation }.mapNotNull { it.collation }.distinct()
+    if (explicit.size > 1) throw PgException("42P21", "collation mismatch between explicit collations \"${explicit[0]}\" and \"${explicit[1]}\"")
+    return explicit.firstOrNull() ?: xs.firstNotNullOfOrNull { it.collation }
 }
 
 /** `expr COLLATE name`: the same value, ordered by that collation. */
@@ -83,6 +94,7 @@ internal class BCollate(val arg: Bound, private val name: String) : Bound(arg.ty
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? = arg.eval(row, ctx)
     override val constant: Boolean get() = arg.constant
     override val collation: String? get() = name
+    override val explicitCollation: Boolean get() = true
 }
 
 internal class EvalContext(val params: Array<Any?>, val env: EvalEnv, val outer: List<Array<Any?>> = emptyList(), val cteRows: MutableMap<Any, List<Array<Any?>>> = HashMap()) {
@@ -108,7 +120,7 @@ internal class BAnyAll(val left: Bound, val array: Bound, val op: String, val al
             val hit = when (op) {
                 "~~", "~~*", "!~~", "!~~*" -> Like.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
                 "~", "~*", "!~", "!~*" -> Regex.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
-                else -> { val c = TypeSupport.compare(x, y, left.collation ?: array.collation); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
+                else -> { val c = TypeSupport.compare(x, y, collationOf(left, array)); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
             }
             if (!all && hit) return true
             if (all && !hit) return false
@@ -188,7 +200,8 @@ internal class BParam(val number: Int, type: PgType) : Bound(type) {
 
 internal class BCall(type: PgType, val args: List<Bound>, private val strict: Boolean, val name: String, private val impl: (Array<Any?>, EvalContext) -> Any?) : Bound(type) {
     /** A text result takes the collation of its arguments (an explicit one first), as PostgreSQL derives it. */
-    override val collation: String? get() = if (TypeSupport.isTextLike(type)) args.firstNotNullOfOrNull { it.collation } ?: super.collation else super.collation
+    override val collation: String? get() = if (TypeSupport.isTextLike(type)) collationOf(args) ?: super.collation else super.collation
+    override val explicitCollation: Boolean get() = TypeSupport.isTextLike(type) && args.any { it.explicitCollation }
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val a = arrayOfNulls<Any?>(args.size)
         for (i in args.indices) { a[i] = args[i].eval(row, ctx); if (strict && a[i] == null) return null }
@@ -199,6 +212,7 @@ internal class BCall(type: PgType, val args: List<Bound>, private val strict: Bo
 
 internal class BCast(val arg: Bound, private val from: PgType, type: PgType, private val assignment: Boolean = false) : Bound(type) {
     override val collation: String? get() = if (TypeSupport.isTextLike(type)) arg.collation ?: super.collation else super.collation
+    override val explicitCollation: Boolean get() = TypeSupport.isTextLike(type) && arg.explicitCollation
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val v = arg.eval(row, ctx) ?: return null
         return convert(v, from, type, assignment, ctx.env.session)
@@ -242,7 +256,7 @@ internal class BIn(val arg: Bound, val values: List<Bound>, val negated: Boolean
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val x = arg.eval(row, ctx) ?: return null
         var sawNull = false
-        for (v in values) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y, arg.collation ?: v.collation) == 0) return !negated }
+        for (v in values) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y, collationOf(arg, v)) == 0) return !negated }
         return if (sawNull) null else negated
     }
 }

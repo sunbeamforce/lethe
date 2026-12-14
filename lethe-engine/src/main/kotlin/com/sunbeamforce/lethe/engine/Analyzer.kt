@@ -427,7 +427,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
                 val common = TypeSupport.commonType(l0.type, r0.type) ?: noOperator(op, l0.type, r0.type)
                 if (common === Xml || common is SnapshotType || (common === Xid && op != "=" && op != "<>" && op != "!=")) noOperator(op, l0.type, r0.type)
                 val l = coerce(l0, common); val r = coerce(r0, common)
-                val coll = l0.collation ?: r0.collation          // an explicit COLLATE, a column's own, or C for names; null is the database default
+                val coll = collationOf(l0, r0)          // an explicit COLLATE, else a column's own, or C for names; null is the database default
                 return fold(BCall(Bool, listOf(l, r), true, op) { v, _ ->
                     val c = TypeSupport.compare(v[0]!!, v[1]!!, coll)
                     when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 }

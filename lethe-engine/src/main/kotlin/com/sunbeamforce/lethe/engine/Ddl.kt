@@ -537,7 +537,7 @@ internal class Ddl(private val s: EngineSession) {
         s.queries.dependencies = deps; s.queries.bindingRecorder = bindings
         val plan = try { s.queries.planSelect(st.query, Analyzer(s.session), null) } finally { s.queries.dependencies = null; s.queries.bindingRecorder = null }
         if (st.columnNames.size > plan.columns.size) throw PgException(SqlState.SYNTAX_ERROR, "CREATE VIEW specifies more column names than columns")
-        val cols = plan.columns.mapIndexed { i, ci -> Column(st.columnNames.getOrNull(i) ?: ci.name, if (ci.type === UnknownType) Text else ci.type, false, null) }
+        val cols = plan.columns.mapIndexed { i, ci -> Column(st.columnNames.getOrNull(i) ?: ci.name, if (ci.type === UnknownType) Text else ci.type, false, null, collation = ci.collation) }          // a view column keeps the collation of the column it shows
         cols.groupBy { it.name }.filter { it.value.size > 1 }.keys.firstOrNull()?.let { throw PgException(SqlState.DUPLICATE_COLUMN, "column \"$it\" specified more than once") }
         // a view over a temporary relation is itself temporary (the server says so in a notice); one named in a permanent schema is refused
         if (!isTempSchema(schema) && deps.any { isTempSchema(it.schema) }) {
@@ -1030,8 +1030,10 @@ internal class Ddl(private val s: EngineSession) {
             val i = childColumns.indexOfFirst { it.name == d.name }
             if (i < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${d.name}\" does not exist")
             if (d.identity != null) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "identity columns are not supported on partitions")
+            if (d.references != null) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "REFERENCES in a column option of CREATE TABLE ... PARTITION OF is not supported yet")
+            val collation = d.collation?.let { n -> Collations.canonical(n) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "collation \"$n\" for encoding \"UTF8\" does not exist") }
             if (d.generated != null && childColumns[i].generated == null) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "child column \"${d.name}\" specifies generation expression").also { it.hint = "A child table column cannot be generated unless its parent column is." }
-            childColumns[i] = childColumns[i].copy(notNull = childColumns[i].notNull || d.notNull || d.primaryKey, default = d.default ?: childColumns[i].default)
+            childColumns[i] = childColumns[i].copy(notNull = childColumns[i].notNull || d.notNull || d.primaryKey, default = d.default ?: childColumns[i].default, collation = collation ?: childColumns[i].collation)
         }
         val child = Table(schema, st.name.name, childColumns, ArrayList())
         if (isTempSchema(schema)) child.onCommit = st.onCommit ?: "PRESERVE"

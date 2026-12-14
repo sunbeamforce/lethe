@@ -4,6 +4,7 @@ package com.sunbeamforce.lethe.server
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import com.sunbeamforce.lethe.engine.types.TextCollation
 import org.junit.jupiter.api.Test
 import java.sql.Connection
 import java.sql.DriverManager
@@ -283,9 +284,7 @@ class DefaultCollationTest {
         c.createStatement().use { st -> st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
 
     private fun withDefault(name: String?, body: () -> Unit) {
-        val old = System.getProperty("lethe.collation")
-        try { if (name == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", name); body() }
-        finally { if (old == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", old) }
+        try { TextCollation.overrideForTests(name ?: "en_US"); body() } finally { TextCollation.overrideForTests(null) }
     }
 
     @Test fun enUsIsTheDefaultAndCIsOneProperty() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
@@ -330,8 +329,8 @@ class CollationAgainstGlibcTest {
     }
 
     @Test fun orderingAgreesWithGlibcEnUs() {
-        val old = System.getProperty("lethe.collation"); System.clearProperty("lethe.collation")
         try {
+            TextCollation.overrideForTests("en_US")
             LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
                 val ours = lethesOrder(c)
                 assertEquals(expected.size, ours.size)
@@ -342,16 +341,72 @@ class CollationAgainstGlibcTest {
                 val all = agreement(ours, expected) { true }
                 org.junit.jupiter.api.Assertions.assertTrue(all >= 0.94, "pairwise agreement with glibc on punctuation-heavy text is $all (ADR 0023: about 95%)")
             } }
-        } finally { if (old != null) System.setProperty("lethe.collation", old) }
+        } finally { TextCollation.overrideForTests(null) }
     }
 
     @Test fun databaseReportsItsCollation() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
-        val old = System.getProperty("lethe.collation")
         try {
-            System.clearProperty("lethe.collation")
+            TextCollation.overrideForTests("en_US")
             assertEquals("en_US.utf8", c.createStatement().use { st -> st.executeQuery("select datcollate from pg_database where datname = current_database()").use { rs -> rs.next(); rs.getString(1) } })
-            System.setProperty("lethe.collation", "C")
+            TextCollation.overrideForTests("C")
             assertEquals("C", c.createStatement().use { st -> st.executeQuery("select datcollate from pg_database where datname = current_database()").use { rs -> rs.next(); rs.getString(1) } })
-        } finally { if (old == null) System.clearProperty("lethe.collation") else System.setProperty("lethe.collation", old) }
+        } finally { TextCollation.overrideForTests(null) }
+    } }
+}
+
+/** One test per finding of the review of the 0.2 work. */
+class ReviewFindingsTest {
+    private fun rows(c: Connection, sql: String): List<String> = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+
+    @Test fun collationRules() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        try {
+            TextCollation.overrideForTests("en_US")
+            c.createStatement().use { st ->
+                st.execute("create table t (a text collate \"C\", id int)")
+                st.execute("insert into t values ('a', 1), ('B', 2)")
+                st.execute("create view v as select a from t")
+                st.execute("create table u (id int, b text)")
+                st.execute("insert into u values (1, 'x'), (2, 'y')")
+            }
+            // an explicit COLLATE beats the column's own; two different explicit ones are an error
+            assertEquals(listOf("t"), rows(c, "select a > 'b' collate \"en_US\" from t where id = 2"))          // 'B' > 'b' only in en_US (in C it is false)
+            assertEquals("42P21", state(c, "select 'a' collate \"C\" < 'b' collate \"en_US\""))
+            // the column's collation survives a view, a subquery, a CTE and a join
+            val bytewise = listOf("B", "a")
+            assertEquals(bytewise, rows(c, "select a from t order by a"))
+            assertEquals(bytewise, rows(c, "select a from v order by a"))
+            assertEquals(bytewise, rows(c, "select a from (select a from t) s order by a"))
+            assertEquals(bytewise, rows(c, "with w as (select a from t) select a from w order by a"))
+            assertEquals(bytewise, rows(c, "select t.a from t join u on u.id = t.id order by t.a"))
+            // min and max use it too
+            assertEquals(listOf("a"), rows(c, "select max(a) from t"))
+            assertEquals(listOf("B"), rows(c, "select min(a) from t"))
+            assertEquals(listOf("B"), rows(c, "select max(a collate \"en_US\") from t"))
+        } finally { TextCollation.overrideForTests(null) }
+    } }
+
+    @Test fun partitionOfOptionsAreNotDroppedSilently() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st -> st.execute("create table other (id int primary key)"); st.execute("create table pp (a int, b int) partition by list (a)") }
+        assertEquals("0A000", state(c, "create table pp1 partition of pp (b references other (id)) for values in (1)"))
+        assertEquals(null, state(c, "create table pp2 partition of pp (b collate \"C\") for values in (2)"))
+    } }
+
+    @Test fun percentTypeIsOnlyAcceptedAsAReturnType() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { it.execute("create table tt (col int)") }
+        assertEquals("42601", state(c, "create table t2 (a tt.col%type)"))          // PostgreSQL too: %TYPE is not allowed in a column definition
+        assertEquals("0A000", state(c, "create function f(x tt.col%type) returns int language sql as 'select 1'"))
+    } }
+
+    @Test fun deepRecursionIsReportedAndTheSessionSurvives() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create table r (x int)")
+            st.execute("create function rec() returns int as 'select rec()' language sql")
+        }
+        c.autoCommit = false
+        assertEquals("54001", state(c, "select rec()"))
+        c.rollback()
+        c.autoCommit = true
+        assertEquals(listOf("1"), rows(c, "select 1"))
     } }
 }

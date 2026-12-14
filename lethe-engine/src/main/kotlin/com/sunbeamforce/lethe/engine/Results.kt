@@ -5,7 +5,7 @@ package com.sunbeamforce.lethe.engine
 import com.sunbeamforce.lethe.engine.types.PgType
 
 /** [untyped]: the column is an untyped literal that was given the type text only because nothing else decided it (a set operation may still choose another type). */
-internal class ColumnInfo(public val name: String, public val type: PgType, public val untyped: Boolean = false)
+internal class ColumnInfo(public val name: String, public val type: PgType, public val untyped: Boolean = false, /** The collation text in this output column is ordered by (see [Bound.collation]); null for the database default. */ public val collation: String? = null)
 
 /** The outcome of one statement. [tag] is the pgwire CommandComplete tag (`INSERT 0 1`, `SELECT 3`, `CREATE TABLE`). */
 internal sealed class Result(public val tag: String) {

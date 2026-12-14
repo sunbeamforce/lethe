@@ -195,10 +195,11 @@ internal object AstBuilder {
 
     private fun qname(rel: Json): QName = QName(rel["schemaname"]?.str, rel["relname"]!!.str!!)
 
-    private fun typeRef(t: Json): TypeRef {
+    private fun typeRef(t: Json, allowPercentType: Boolean = false): TypeRef {
         var names = strings(t["names"])
         if (names.size == 2 && names[0] == "pg_catalog") names = listOf(names[1])
         val pct = t["pct_type"]?.let { it is Json.Bool && it.value } == true          // `table.column%TYPE`: the name is kept with a marker and resolved against the catalog
+        if (pct && !allowPercentType) unsupported("%TYPE here (it is accepted as the return type of a function)", t)
         if (names.size !in 1..(if (pct) 3 else 2)) unsupported("type ${names.joinToString(".")}", t)
         val mods = t["typmods"]?.items?.map { m -> m["A_Const"]?.let { c -> if (c["ival"] == null) 0 else c["ival"]?.get("ival")?.let { (it as Json.Num).int } ?: (if (c["ival"] is Json.Obj && (c["ival"] as Json.Obj).fields.isEmpty()) 0 else null) } ?: unsupported("type modifier", t) } ?: emptyList()
         return TypeRef(names.joinToString(".").lowercase() + (if (pct) "%type" else ""), mods, t["arrayBounds"] != null)
@@ -427,7 +428,7 @@ internal object AstBuilder {
         }
         val rt = v["returnType"]
         val names = names(rt)
-        return CreateFunction(QName(if (strings(v["funcname"]).size == 2) strings(v["funcname"])[0] else null, strings(v["funcname"]).last()), params, rt?.let(::typeRef), rt?.get("setof")?.let { it is Json.Bool && it.value } ?: false,
+        return CreateFunction(QName(if (strings(v["funcname"]).size == 2) strings(v["funcname"])[0] else null, strings(v["funcname"]).last()), params, rt?.let { typeRef(it, allowPercentType = true) }, rt?.get("setof")?.let { it is Json.Bool && it.value } ?: false,
             language, body ?: "", v["replace"]?.let { it is Json.Bool && it.value } ?: false, procedure, strict, volatility, atomic, securityDefiner, config)
     }
 
