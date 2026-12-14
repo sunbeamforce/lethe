@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-129 corpora, 7834 statements.
+130 corpora, 7851 statements.
 
 | Area | Statements |
 |---|---|
@@ -76,6 +76,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | m25b misc | 76 |
 | math functions | 58 |
 | merge privileges | 51 |
+| merge returning | 17 |
 | merge | 60 |
 | missing schema errors | 31 |
 | mixed case identifiers | 7 |
@@ -267,7 +268,6 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * interval
 * locking on a set operation
 * MATCH FULL
-* MERGE ... RETURNING
 * MERGE ... WHEN NOT MATCHED BY SOURCE
 * MERGE action
 * NATURAL JOIN

@@ -14,7 +14,6 @@ ddl-create-rule
 ddl-create-statistics
 ddl-table-inheritance
 ddl-text-search-config
-dml-merge-returning-pg17
 program-event-trigger
 program-plpython-pl-language
 program-procedure-with-transaction-control

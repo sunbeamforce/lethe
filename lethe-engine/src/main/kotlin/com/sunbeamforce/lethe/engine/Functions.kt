@@ -156,6 +156,9 @@ internal object Functions {
                 else BCall(Text, listOf(a.coerce(args[0], Oid), a.coerce(args[1], Int4)), false, name) { v, _ -> if (v[0] == null) null else formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1) } }
             "pg_table_is_visible" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> c.env.relationVisible(v[0] as Long) } }
             "pg_type_is_visible", "pg_function_is_visible" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { _, _ -> true } }
+            "merge_action" -> if (PostgresVersion.default.major < 17) throw PgException(SqlState.UNDEFINED_FUNCTION, "function merge_action() does not exist") else { arity(0)
+                val holder = a.mergeAction ?: throw PgException(SqlState.SYNTAX_ERROR, "MERGE_ACTION() can only be used in the RETURNING list of a MERGE command")
+                BCall(Text, emptyList(), false, name) { _, _ -> holder[0] } }
             "pg_get_userbyid" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> if ((v[0] as Long) == 10L) c.env.userName else "unknown (OID=${v[0]})" } }
             "obj_description", "col_description", "shobj_description" -> BCall(Text, args.map { if (it.type === UnknownType) a.coerce(it, Text) else it }, false, name) { _, _ -> null }
             "has_table_privilege", "has_schema_privilege", "has_database_privilege", "has_column_privilege", "has_sequence_privilege", "has_function_privilege", "has_any_column_privilege", "has_type_privilege", "has_language_privilege" ->

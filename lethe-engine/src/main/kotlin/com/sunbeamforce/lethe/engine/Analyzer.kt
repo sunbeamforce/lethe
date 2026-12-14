@@ -289,6 +289,9 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
      * [deferDomainChecks]: the value is assigned to a table column of a domain type and the row is validated afterwards, in column order, by `insertRow` (PostgreSQL
      * evaluates the domain constraints of a row in column order, not "supplied columns first"), so the cast must not run the checks on its own.
      */
+    /** Set while the RETURNING list of a MERGE is bound: where `merge_action()` finds the action of the row being returned. */
+    var mergeAction: Array<String?>? = null
+
     fun coerce(b: Bound, target: PgType, assignment: Boolean = false, what: String? = null, deferDomainChecks: Boolean = false): Bound {
         if (deferDomainChecks && target is DomainType) return coerce(b, target.base, assignment, what)
         val from = b.type

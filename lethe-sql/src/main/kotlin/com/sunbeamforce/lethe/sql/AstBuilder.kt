@@ -713,7 +713,7 @@ internal object AstBuilder {
             val q = cq["SelectStmt"]
             if (q != null) Cte(d["ctename"]!!.str!!, strings(d["aliascolnames"]), select(q)).let { cte -> if (d["search_clause"] != null || d["cycle_clause"] != null) searchCycle(d, cte) else cte }
             else {
-                val m: Statement = cq["InsertStmt"]?.let(::insert) ?: cq["UpdateStmt"]?.let(::update) ?: cq["DeleteStmt"]?.let(::delete) ?: unsupported("this kind of statement in WITH", d)
+                val m: Statement = cq["InsertStmt"]?.let(::insert) ?: cq["UpdateStmt"]?.let(::update) ?: cq["DeleteStmt"]?.let(::delete) ?: cq["MergeStmt"]?.let(::merge) ?: unsupported("this kind of statement in WITH", d)
                 Cte(d["ctename"]!!.str!!, strings(d["aliascolnames"]), Select(emptyList(), emptyList(), null, emptyList(), null, null), m)
             }
         }
@@ -884,7 +884,6 @@ internal object AstBuilder {
     }
 
     private fun merge(v: Json): Merge {
-        if (returning(v) != null) unsupported("MERGE ... RETURNING", v)
         val (wc, wr) = v["withClause"]?.let(::withClause) ?: (emptyList<Cte>() to false)
         val clauses = v["mergeWhenClauses"]!!.items.map { c0 ->
             val c = c0["MergeWhenClause"]!!
@@ -904,7 +903,7 @@ internal object AstBuilder {
                 else -> unsupported("MERGE action", c)
             }
         }
-        return Merge(tableRef(v["relation"]!!), fromItem(v["sourceRelation"]!!), expr(v["joinCondition"]!!), clauses, wc, wr)
+        return Merge(tableRef(v["relation"]!!), fromItem(v["sourceRelation"]!!), expr(v["joinCondition"]!!), clauses, wc, wr, resTargets(returning(v)))
     }
 
     private fun delete(v: Json): Delete {
@@ -1049,6 +1048,7 @@ internal object AstBuilder {
                     else -> unsupported("subquery form ${v["subLinkType"]!!.str}", v)
                 }
             }
+            "MergeSupportFunc" -> Expr.Call(QName(null, "merge_action"), emptyList())          // 17 and later parse merge_action() as a node of its own
             "SQLValueFunction" -> Expr.Call(QName(null, when (val op = v["op"]!!.str) {
                 "SVFOP_CURRENT_DATE" -> "current_date"; "SVFOP_CURRENT_TIME", "SVFOP_CURRENT_TIME_N" -> "current_time"
                 "SVFOP_CURRENT_TIMESTAMP", "SVFOP_CURRENT_TIMESTAMP_N" -> "now"; "SVFOP_LOCALTIME", "SVFOP_LOCALTIME_N" -> "localtime"

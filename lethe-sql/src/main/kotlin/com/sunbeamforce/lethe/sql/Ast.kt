@@ -228,7 +228,7 @@ internal sealed interface Statement {
     data class Explain(val query: Statement, val options: Map<String, String>) : Statement
     /** One `WHEN [NOT] MATCHED [AND condition] THEN ...` clause of a `MERGE`; [kind] is UPDATE, DELETE, INSERT or NOTHING. */
     data class MergeClause(val matched: Boolean, val condition: Expr?, val kind: String, val set: List<Assignment> = emptyList(), val columns: List<String>? = null, val values: List<Expr>? = null, val overriding: String? = null)
-    data class Merge(val table: TableRef, val source: FromItem, val on: Expr, val clauses: List<MergeClause>, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false) : Statement
+    data class Merge(val table: TableRef, val source: FromItem, val on: Expr, val clauses: List<MergeClause>, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returning: List<SelectItem> = emptyList()) : Statement
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO } }

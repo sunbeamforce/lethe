@@ -450,13 +450,20 @@ internal class Dml(private val s: EngineSession) {
         if ("UPDATE" in kinds) s.enforce.requireWrite(t, 'w', updateCols)
         if ("DELETE" in kinds) s.enforce.requireWrite(t, 'd')
         if ("INSERT" in kinds) s.enforce.requireWrite(t, 'a', st.clauses.filter { it.kind == "INSERT" }.flatMap { c -> c.columns ?: t.columns.filter { it.generated == null && it.identity != S.IdentityKind.ALWAYS }.map { it.name } })
-        s.enforce.requireReadColumns(t, s.enforce.columnsMentioned(t, st.on, st.clauses.map { it.condition }, st.clauses.flatMap { c -> c.set.map { it.value } }))
+        s.enforce.requireReadColumns(t, s.enforce.columnsMentioned(t, st.on, st.clauses.map { it.condition }, st.clauses.flatMap { c -> c.set.map { it.value } }, st.returning))
         val from = Queries(s, this).planFromList(listOf(st.source), a)!!
         val width = t.columns.size
         val scope = joinedScope(t, st.table.alias, from)
         val srcOnly = Scope(from.scope.columns.map { ScopeColumn(it.qualifier, it.name, it.type, it.index + width, it.hidden) })          // WHEN NOT MATCHED cannot name the target
         val on = a.boolean(a.bind(st.on, scope))
         val defaults: List<Bound?> = t.columns.map { c -> if (c.generated != null) null else c.effectiveDefault?.let { a.coerce(a.bind(it, Scope.EMPTY), c.type, assignment = true, deferDomainChecks = true) } }
+        val action = arrayOfNulls<String>(1)          // what merge_action() reports while RETURNING is evaluated: INSERT, UPDATE or DELETE
+        a.mergeAction = action
+        // `RETURNING *` of a MERGE lists the source's columns first, then the target's
+        val retScope = Scope(scope.columns.filter { it.index >= width } + scope.columns.filter { it.index < width })
+        val retTargets = if (st.returning.isEmpty()) null else Queries.expandItems(st.returning, retScope, a)
+        a.mergeAction = null
+        val retCols = retTargets?.map { ColumnInfo(it.first, it.second.type) }
         val acts = st.clauses.map { c ->
             val cond = c.condition?.let { a.boolean(a.bind(it, if (c.matched) scope else srcOnly)) }
             when (c.kind) {
@@ -495,6 +502,13 @@ internal class Dml(private val s: EngineSession) {
         fun twice(): PgException = PgException("21000", "MERGE command cannot affect row a second time").also { it.hint = "Ensure that not more than one source row matches any one target row." }
         val body: (EvalContext) -> Result = { ctx ->
             var n = 0L
+            val out = ArrayList<Array<Any?>>()
+            fun emit(kind: String, row: Array<Any?>, src: Array<Any?>) {
+                if (retTargets == null) return
+                action[0] = kind
+                val joinedRow = cat(row, src)
+                out += Array(retTargets.size) { retTargets[it].second.eval(joinedRow, ctx) }
+            }
             val srcRows = from.rows(ctx, s.snapshot())
             val targetRows = ArrayList<Pair<Table, RowVersion>>().also { l -> for (leaf in leaves) for (rv in matching(leaf, null, ctx, null)) if (rlsSel == null || rlsSel.eval(rv.values, ctx) == true) l += leaf to rv }
             val touched = java.util.IdentityHashMap<RowVersion, Boolean>()
@@ -523,6 +537,7 @@ internal class Dml(private val s: EngineSession) {
                             if (leaf.triggers.isNotEmpty() && !s.triggers.beforeDelete(leaf, old.values)) continue
                             touched[cand] = true
                             deleteEffects(leaf, old.values, ctx); s.triggers.afterDelete(leaf, old.values); n++
+                            emit("DELETE", old.values, sr)
                         }
                         "UPDATE" -> {
                             var vals = if (pre != null && old === cand && act === act0) pre else compute(act, old)
@@ -531,13 +546,14 @@ internal class Dml(private val s: EngineSession) {
                             if (rlsUpdCheck != null && rlsUpdCheck.eval(vals, ctx) != true) throw s.rls.violation(t)
                             if (t.partitionKey != null) {
                                 val dest = Partitions.route(t, vals) ?: throw noPartition(t, vals)
-                                if (dest !== leaf) { insertRow(dest, vals, ctx, checksFor(dest)); n++; continue }
+                                if (dest !== leaf) { insertRow(dest, vals, ctx, checksFor(dest)); n++; emit("UPDATE", vals, sr); continue }
                             }
                             val nv = insertRow(leaf, vals, ctx, checksFor(leaf), replacing = old)
                             old.next = nv
                             referencedKeyChanged(leaf, old.values, vals, ctx)
                             s.triggers.afterUpdate(leaf, old.values, vals, setColumns)
                             n++
+                            emit("UPDATE", nv.values, sr)
                         }
                     }
                 }
@@ -554,11 +570,12 @@ internal class Dml(private val s: EngineSession) {
                     val dest = if (t.partitionKey != null) Partitions.route(t, row) ?: throw noPartition(t, row) else t
                     if (dest !== t) row = s.triggers.beforeInsert(dest, row) ?: continue
                     insertRow(dest, row, ctx, checksFor(dest)); s.triggers.afterInsert(dest, row); n++
+                    emit("INSERT", row, sr)
                 }
             }
-            resultFor("MERGE $n", n, null, emptyList())
+            resultFor("MERGE $n", n, retCols, out)
         }
-        DmlPlan(null) { ctx ->
+        DmlPlan(retCols) { ctx ->
             var run: () -> Result = { body(ctx) }
             for (op in listOf("DELETE", "UPDATE", "INSERT")) if (op in kinds) { val inner = run; run = { s.triggers.withStatement(t, op, if (op == "UPDATE") setColumns else null) { inner() } } }
             run()
