@@ -1,0 +1,5 @@
+# The toolchain libpg_query's own extraction needs (Ruby with libclang bindings, bison, flex, perl). The old ffi-clang matches the script, which calls
+# Index.new(true, false); newer releases of the gem take keyword arguments.
+FROM ruby:3.3-bookworm
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bison flex libclang-dev clang make perl libreadline-dev zlib1g-dev git >/dev/null \
+ && gem install ffi-clang -v 0.13.0 --no-document -q

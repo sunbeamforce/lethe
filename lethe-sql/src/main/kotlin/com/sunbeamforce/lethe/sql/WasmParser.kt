@@ -68,7 +68,7 @@ internal object WasmParser : ParserBackend {
 
         init {
             val holder = try { Class.forName("com.sunbeamforce.lethe.sql.wasm.Pg${major}Parser") } catch (e: ClassNotFoundException) {
-                throw IllegalStateException("The WebAssembly parser for PostgreSQL $major is not part of this build (supported: 16 and 17).", e)
+                throw IllegalStateException("The WebAssembly parser for PostgreSQL $major is not part of this build (supported: 16, 17, 18 and 19).", e)
             }
             module = holder.getMethod("load").invoke(null) as WasmModule
             @Suppress("UNCHECKED_CAST")

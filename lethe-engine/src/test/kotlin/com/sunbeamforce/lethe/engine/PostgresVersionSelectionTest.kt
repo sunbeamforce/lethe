@@ -25,7 +25,7 @@ class PostgresVersionSelectionTest {
 
     @Test fun anUnknownMajorIsRefused() { assertThrows(IllegalArgumentException::class.java) { PostgresVersion.choose("15", emptyList()) } }
 
-    @Test fun profilesWithoutOwnParserUseTheNewestGrammarThereIs() {
-        assertEquals(listOf(16, 17, 17, 17), PostgresVersion.supported.map { it.parserMajor })
+    @Test fun everyProfileHasItsOwnGrammar() {
+        assertEquals(listOf(16, 17, 18, 19), PostgresVersion.supported.map { it.parserMajor })
     }
 }

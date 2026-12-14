@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Upstream's patch 04 of pganalyze/libpg_query (commit c55d8c6b, branch 18-latest), with one change: the third hunk of scan.l no longer lists the two
+# assignments of escape_string_warning and standard_conforming_strings that PostgreSQL 19 removed from scanner_init. Everything else is upstream's.
+commit 17aa7e51f4a3bf12d4662720ef39f6f60336dc83
+Author: Lukas Fittl <lukas@fittl.com>
+Date:   Sun Jan 3 16:01:44 2021 -0800
+
+    pg_query: Optionally return comments as tokens from the lexer
+
+    For syntax highlighting and extracting comments from a query, its very
+    helpful to know the exact locations of a comment in the query string.
+
+    Previously the lexer discarded all comments as whitespace, making it
+    impossible to determine where they are located in the query string. With
+    this change, the lexer returns them as SQL_COMMENT/C_COMMENT tokens when
+    return_comments is set in core_yy_extra_type (as done by pg_query_scan).
+
+    By default (e.g. when called from the parser) comments continue to be
+    ignored like whitespace, so parsing behaves the same as upstream Postgres.
+    Comments are always treated as whitespace within {quotecontinue}.
+
+diff --git a/src/backend/parser/gram.y b/src/backend/parser/gram.y
+--- a/src/backend/parser/gram.y
++++ b/src/backend/parser/gram.y
+@@ -690,6 +690,7 @@ static Node *makeRecursiveViewSelect(char *relname, List *aliases, Node *query);
+ %token <ival>	ICONST PARAM
+ %token			TYPECAST DOT_DOT COLON_EQUALS EQUALS_GREATER
+ %token			LESS_EQUALS GREATER_EQUALS NOT_EQUALS
++%token			SQL_COMMENT C_COMMENT
+ 
+ /*
+  * If you want to make any keyword changes, update the keyword table in
+diff --git a/src/backend/parser/scan.l b/src/backend/parser/scan.l
+--- a/src/backend/parser/scan.l
++++ b/src/backend/parser/scan.l
+@@ -440,10 +440,19 @@ other			.
+ 
+ %%
+ 
+-{whitespace}	{
++{space}+	{
+ 					/* ignore */
+ 				}
+ 
++{comment}	{
++					/* ignore, unless comments were requested as tokens */
++					if (yyextra->return_comments)
++					{
++						SET_YYLLOC();
++						return SQL_COMMENT;
++					}
++				}
++
+ {xcstart}		{
+ 					/* Set location in case of syntax error in comment */
+ 					SET_YYLLOC();
+@@ -462,7 +471,14 @@ other			.
+ 
+ {xcstop}		{
+ 					if (yyextra->xcdepth <= 0)
++					{
+ 						BEGIN(INITIAL);
++						if (yyextra->return_comments)
++						{
++							yyextra->yyllocend = yytext - yyextra->scanbuf + yyleng;
++							return C_COMMENT;
++						}
++					}
+ 					else
+ 						(yyextra->xcdepth)--;
+ 				}
+@@ -1263,4 +1279,5 @@ scanner_init(const char *str,
+ 	yyext->backslash_quote = backslash_quote;
++	yyext->return_comments = false;
+ 
+ 	/*
+ 	 * Make a scan buffer with special termination needed by flex.
+diff --git a/src/include/parser/scanner.h b/src/include/parser/scanner.h
+--- a/src/include/parser/scanner.h
++++ b/src/include/parser/scanner.h
+@@ -115,6 +115,9 @@ typedef struct core_yy_extra_type
+ 	bool		saw_non_ascii;
+ 
+ 	int yyllocend;
++
++	/* return comments as SQL_COMMENT/C_COMMENT tokens, instead of ignoring */
++	bool		return_comments;
+ } core_yy_extra_type;
+ 
+ /*
+diff --git a/src/pl/plpgsql/src/pl_gram.y b/src/pl/plpgsql/src/pl_gram.y
+--- a/src/pl/plpgsql/src/pl_gram.y
++++ b/src/pl/plpgsql/src/pl_gram.y
+@@ -247,6 +247,7 @@ static	void			check_raise_parameters(PLpgSQL_stmt_raise *stmt);
+ %token <ival>	ICONST PARAM
+ %token			TYPECAST DOT_DOT COLON_EQUALS EQUALS_GREATER
+ %token			LESS_EQUALS GREATER_EQUALS NOT_EQUALS
++%token			SQL_COMMENT C_COMMENT
+ 
+ /*
+  * Other tokens recognized by plpgsql's lexer interface layer (pl_scanner.c).

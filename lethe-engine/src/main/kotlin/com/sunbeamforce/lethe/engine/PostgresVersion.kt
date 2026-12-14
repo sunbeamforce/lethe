@@ -14,10 +14,10 @@ internal data class PostgresVersion(val major: Int, val minor: Int) {
     val isAtLeast17: Boolean get() = major >= 17
 
     /**
-     * The parser grammar this profile uses: PostgreSQL's own parser compiled per major. Upstream libpg_query has no 18 or 19 release yet (ADR 0024), so until the
-     * 18 module is built these profiles parse with the 17 grammar; SQL that is new in 18 or 19 then fails with a syntax error.
+     * The parser grammar this profile uses: PostgreSQL's own parser compiled per major (tools/wasm). Upstream libpg_query has no release for 18 and none at all for
+     * 19; those two modules are built by tools/wasm/build-wasm.sh from the pinned 18-latest commit and, for 19, from the PostgreSQL 19.0 source (ADR 0026).
      */
-    val parserMajor: Int get() = minOf(major, 17)
+    val parserMajor: Int get() = major
 
     companion object {
         val V16 = PostgresVersion(16, 16)

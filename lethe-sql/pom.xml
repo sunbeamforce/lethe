@@ -111,6 +111,24 @@
               <interpreterFallback>FAIL</interpreterFallback>
             </configuration>
           </execution>
+          <execution>
+            <id>pg18</id>
+            <goals><goal>compile</goal></goals>
+            <configuration>
+              <name>com.sunbeamforce.lethe.sql.wasm.Pg18Parser</name>
+              <wasmFile>src/main/resources/lethe/wasm/pg18.wasm</wasmFile>
+              <interpreterFallback>FAIL</interpreterFallback>
+            </configuration>
+          </execution>
+          <execution>
+            <id>pg19</id>
+            <goals><goal>compile</goal></goals>
+            <configuration>
+              <name>com.sunbeamforce.lethe.sql.wasm.Pg19Parser</name>
+              <wasmFile>src/main/resources/lethe/wasm/pg19.wasm</wasmFile>
+              <interpreterFallback>FAIL</interpreterFallback>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
       <plugin>

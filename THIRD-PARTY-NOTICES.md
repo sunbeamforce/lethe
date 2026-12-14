@@ -3,7 +3,7 @@
 Lethe is licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`). The artifacts below are included in, or built into, the released jars. Everything else Lethe depends on at run time is listed with its licence in the generated licence report (`target/licenses`, see `docs/RELEASING.md`). The texts below were copied from the upstream sources named in each section (libpg_query 16-5.2.0 and 17-6.2.5, emscripten 3.1.74) and from https://www.postgresql.org/about/licence/ (checked 2026-12-09).
 
 ## libpg_query (the PostgreSQL parser) in `lethe-sql` (as WebAssembly) and `lethe-parser-native` (as native libraries)
-Source: https://github.com/pganalyze/libpg_query, tags 16-5.2.0 and 17-6.2.5 (commits recorded in `lethe-sql/src/main/resources/lethe/wasm/MANIFEST.txt`). Per its README, the PostgreSQL server source it contains is used under the PostgreSQL licence and all other parts under the 3-clause BSD licence. Lethe's build applies one mechanical patch to the generated parser (`tools/wasm/splitgram.py`: splits the action switch into functions) and one constant (`FETCH_ALL`), see `tools/wasm/build-wasm.sh`.
+Source: https://github.com/pganalyze/libpg_query, tags 16-5.2.0 and 17-6.2.5, and for PostgreSQL 18 the branch 18-latest at the commit recorded in the manifest (upstream has no 18 tag yet); the PostgreSQL 19 module is built with libpg_query's own extraction method from the PostgreSQL 19.0 source tarball (`tools/wasm/pg19`, ADR 0026), because upstream has no 19 release. Commits and checksums are recorded in `lethe-sql/src/main/resources/lethe/wasm/MANIFEST.txt`. Per its README, the PostgreSQL server source it contains is used under the PostgreSQL licence and all other parts under the 3-clause BSD licence. Lethe's build applies one mechanical patch to the generated parser (`tools/wasm/splitgram.py`: splits the action switch into functions) and one constant (`FETCH_ALL`), see `tools/wasm/build-wasm.sh`.
 
 ### libpg_query's own licence (3-clause BSD)
 ```
@@ -39,7 +39,7 @@ POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### PostgreSQL licence (the PostgreSQL server source contained in libpg_query)
-Portions Copyright (c) 1996-2023, The PostgreSQL Global Development Group; Portions Copyright (c) 1994, The Regents of the University of California.
+Portions Copyright (c) 1996-2026, The PostgreSQL Global Development Group; Portions Copyright (c) 1994, The Regents of the University of California.
 ```
 Permission to use, copy, modify, and distribute this software and its documentation for any purpose, without fee, and without a written agreement is hereby granted, provided that the above copyright notice and this paragraph and the following two paragraphs appear in all copies.
 

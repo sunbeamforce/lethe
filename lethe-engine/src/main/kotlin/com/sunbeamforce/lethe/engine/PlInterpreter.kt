@@ -316,7 +316,7 @@ internal class PlInterpreter(private val s: EngineSession) {
             "PLpgSQL_stmt_fors" -> execFors(f, v, line)
             "PLpgSQL_stmt_foreach_a" -> execForeach(f, v, line)
             "PLpgSQL_stmt_exit" -> if (v["cond"] == null || cond(f, v["cond"]!!, line)) (if (v["is_exit"]?.let { it is Json.Bool && it.value } == true) Ctl.Exit(v["label"]?.str) else Ctl.Cont(v["label"]?.str)) else Ctl.Next
-            "PLpgSQL_stmt_return" -> if (v["expr"] == null && f.fn?.let { outSlot(it) }?.let { it >= 0 } == true) Ctl.Ret(f.values[outSlot(f.fn!!)]) else if (v["expr"] == null && f.fn?.returnKind == ReturnKind.SCALAR) throw PgException("2F005", "control reached end of function without RETURN") else if (v["expr"] == null && f.trigger != null) throw PgException("2F005", "control reached end of trigger procedure without RETURN") else Ctl.Ret(v["expr"]?.let { e -> val (value, t) = evalExpr(f, e, line); f.fn?.returnType?.takeIf { f.fn.returnKind == ReturnKind.SCALAR }?.let { coerce(value, t, it) } ?: value })
+            "PLpgSQL_stmt_return" -> if (v["expr"] == null && returnedVariable(v) != null) Ctl.Ret(f.values[returnedVariable(v)!!]) else if (v["expr"] == null && f.fn?.let { outSlot(it) }?.let { it >= 0 } == true) Ctl.Ret(f.values[outSlot(f.fn!!)]) else if (v["expr"] == null && f.fn?.returnKind == ReturnKind.SCALAR) throw PgException("2F005", "control reached end of function without RETURN") else if (v["expr"] == null && f.trigger != null) throw PgException("2F005", "control reached end of trigger procedure without RETURN") else Ctl.Ret(v["expr"]?.let { e -> val (value, t) = evalExpr(f, e, line); f.fn?.returnType?.takeIf { f.fn.returnKind == ReturnKind.SCALAR }?.let { coerce(value, t, it) } ?: value })
             "PLpgSQL_stmt_return_next" -> { returnNext(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_return_query" -> { returnQuery(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_raise" -> { raise(f, v, line); Ctl.Next }
@@ -639,28 +639,20 @@ internal class PlInterpreter(private val s: EngineSession) {
         if (into && r is Result.Rows) intoTarget(f, v, r.columns, r.rows) else setFound(f, f.rowCount > 0)
     }
 
-    private val returnNextName = Regex("""(?i)\breturn\s+next\s+([A-Za-z_][A-Za-z0-9_]*)\s*;""")
-
-    /** The datum a valueless `RETURN NEXT name;` on [line] of the function body names, or null when the line does not say. */
-    private fun returnNextVariable(f: PlFrame, line: Int): Int? {
-        val text = f.fn?.body?.lines()?.getOrNull(line - 1) ?: return null
-        val name = returnNextName.find(text)?.groupValues?.get(1)?.lowercase() ?: return null
-        return f.program.datums.indexOfLast { it.name?.lowercase() == name && it.kind != PlDatum.Kind.RECFIELD }.takeIf { it >= 0 }
-    }
+    /** The datum a `RETURN` or `RETURN NEXT` names when it returns a variable (the parser leaves out a zero: no variable, or FOUND, which is never returned). */
+    private fun returnedVariable(v: Json): Int? = (v["retvarno"] as? Json.Num)?.int?.takeIf { it > 0 }
 
     private fun returnNext(f: PlFrame, v: Json, line: Int) {
         val fn = f.fn ?: unsupported("RETURN NEXT here")
         val e = v["expr"]
         if (fn.returnKind == ReturnKind.SET_SCALAR) {
             val (x, t) = if (e != null) evalExpr(f, e, line)
-                else (returnNextVariable(f, line) ?: unsupported("RETURN NEXT without a value")).let { slot -> f.values[slot] to (f.program.datums[slot].type ?: fn.returnType!!) }
+                else (returnedVariable(v) ?: unsupported("RETURN NEXT without a value")).let { slot -> f.values[slot] to (f.program.datums[slot].type ?: fn.returnType!!) }
             if (fn.returnType is RecordType) { f.resultRows += ((recordResult(fn, x) as List<*>?) ?: throw PgException("42804", "RETURN NEXT needs a record here")).toTypedArray(); return }
             f.resultRows += arrayOf(coerce(x, t, fn.returnType!!)); return
         }
-        // `RETURN NEXT rec` of a record or row variable: libpg_query leaves the variable out of its JSON (its `retvarno` dump is commented out), so the name is
-        // read from the statement's own line of the function body; only valid where the function has no OUT/TABLE columns to return instead
-        val recVar = if (e == null && fn.returnKind != ReturnKind.SET_SCALAR && fn.params.none { it.mode == "TABLE" || it.mode == "OUT" || it.mode == "INOUT" })
-            returnNextVariable(f, line) else null
+        // `RETURN NEXT rec` of a record or row variable names the variable instead of carrying an expression
+        val recVar = if (e == null && fn.returnKind != ReturnKind.SET_SCALAR && fn.params.none { it.mode == "TABLE" || it.mode == "OUT" || it.mode == "INOUT" }) returnedVariable(v) else null
         if (recVar != null) {
             val x = f.values[recVar]
             f.resultRows += (x as? PlRecord)?.values?.copyOf() ?: (x as? List<*>)?.toTypedArray() ?: throw PgException("42804", "RETURN NEXT needs a record here")

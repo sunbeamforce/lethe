@@ -7,7 +7,7 @@ a=t.index("  switch (yyn)\n    {\n")
 body_start=a+len("  switch (yyn)\n    {\n")
 b=t.index("      default: break;\n    }\n",body_start)
 body=t[body_start:b]
-parts=re.split(r'(?m)^\s*case (\d+):\n',body)
+parts=re.split(r'(?m)^\s*case (\d+):[^\n]*\n',body)          # bison 3.x writes a comment after the colon, older bison does not
 pre=parts[0]; assert pre.strip()=="",pre[:100]
 cases=[(int(parts[i]),parts[i+1]) for i in range(1,len(parts),2)]
 groups=[cases[i:i+per] for i in range(0,len(cases),per)]
