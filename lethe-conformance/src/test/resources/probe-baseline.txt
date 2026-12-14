@@ -7,7 +7,6 @@ admin-extension-tablefunc
 admin-foreign-data-wrapper
 admin-pg-get-viewdef-ruledef
 admin-publication
-ddl-create-aggregate
 ddl-create-cast
 ddl-create-collation
 ddl-create-operator

@@ -1065,6 +1065,8 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropPolicy -> prepared(null) { checkWritable("DROP POLICY"); schemaChanged { ddl.dropPolicy(stmt) } }
             is S.RenamePolicy -> prepared(null) { checkWritable("ALTER POLICY"); schemaChanged { ddl.renamePolicy(stmt) } }
             is S.CreateFunction -> prepared(null) { checkWritable("CREATE FUNCTION"); schemaChanged { ddl.createFunction(stmt) } }
+            is S.CreateAggregate -> prepared(null) { checkWritable("CREATE AGGREGATE"); schemaChanged { ddl.createAggregate(stmt) } }
+            is S.DropAggregate -> prepared(null) { checkWritable("DROP AGGREGATE"); schemaChanged { ddl.dropAggregate(stmt) } }
             is S.DropFunction -> prepared(null) { checkWritable("DROP FUNCTION"); schemaChanged { ddl.dropFunction(stmt) } }
             is S.Do -> prepared(null) {
                 if (stmt.language != "plpgsql") throw PgException(SqlState.UNDEFINED_OBJECT, "language \"${stmt.language}\" does not exist")

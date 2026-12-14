@@ -198,6 +198,24 @@ internal object AstBuilder {
             "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::commentNames) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second) }
             "DiscardStmt" -> Discard(when (v["target"]!!.str) { "DISCARD_ALL" -> "ALL"; "DISCARD_PLANS" -> "PLANS"; "DISCARD_SEQUENCES" -> "SEQUENCES"; "DISCARD_TEMP" -> "TEMP"; else -> unsupported("DISCARD", v) })
             "DeallocateStmt" -> Deallocate(v["name"]?.str)
+            "DefineStmt" -> {
+                if (v["kind"]?.str != "OBJECT_AGGREGATE") unsupported(k, v)
+                val parts = strings(v["defnames"])
+                val args = v["args"]?.items?.firstOrNull()?.get("List")?.get("items")?.items?.map { typeRef(it["FunctionParameter"]!!["argType"]!!) } ?: emptyList()
+                val opts = LinkedHashMap<String, String>()
+                for (d in v["definition"]?.items ?: emptyList()) {
+                    val e = d["DefElem"]!!; val name = e["defname"]!!.str!!.lowercase()
+                    val arg = e["arg"]
+                    opts[name] = when {
+                        arg == null -> "true"
+                        arg["TypeName"] != null -> strings(arg["TypeName"]!!["names"]).last() + (if (arg["TypeName"]!!["arrayBounds"] != null) "[]" else "")
+                        arg["String"] != null -> arg["String"]!!["sval"]!!.str!!
+                        arg["Integer"] != null -> (arg["Integer"]!!["ival"] as? Json.Num)?.text ?: "0"
+                        else -> unsupported("aggregate option $name", e)
+                    }
+                }
+                CreateAggregate(QName(if (parts.size == 2) parts[0] else null, parts.last()), args, opts, v["replace"]?.let { it is Json.Bool && it.value } ?: false)
+            }
             "PrepareStmt" -> Prepare(v["name"]!!.str!!, v["argtypes"]?.items?.map { typeRef(it["TypeName"]!!) } ?: emptyList(), statement(v["query"]!!))
             "ExecuteStmt" -> ExecutePrepared(v["name"]!!.str!!, v["params"]?.items?.map(::expr) ?: emptyList())
             "ListenStmt" -> Listen(v["conditionname"]!!.str!!)
@@ -542,11 +560,18 @@ internal object AstBuilder {
 
     private fun drop(v: Json): Statement {
         val cascade = v["behavior"]?.str == "DROP_CASCADE"
-        if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
+        if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
         if (v["removeType"]!!.str == "OBJECT_TRIGGER") {
             if (cascade) unsupported("DROP TRIGGER ... CASCADE", v)
             val parts = strings(v["objects"]!!.items.single()["List"]!!["items"])          // [schema.]table.trigger
             return DropTrigger(parts.last(), QName(if (parts.size == 3) parts[0] else null, parts[parts.size - 2]), v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+        }
+        if (v["removeType"]!!.str == "OBJECT_AGGREGATE") {
+            val targets = v["objects"]!!.items.map { o ->
+                val w = o["ObjectWithArgs"]!!; val parts = strings(w["objname"])
+                QName(if (parts.size == 2) parts[0] else null, parts.last()) to (w["objargs"]?.items?.map { typeRef(it["TypeName"] ?: it) } ?: emptyList())
+            }
+            return DropAggregate(targets, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         }
         if (v["removeType"]!!.str == "OBJECT_FUNCTION" || v["removeType"]!!.str == "OBJECT_PROCEDURE") {
             val targets = v["objects"]!!.items.map { o ->

@@ -328,6 +328,9 @@ internal class Table(override var schema: String, name: String, columns: List<Co
 }
 
 /** One database: schemas of tables and sequences, and the transaction manager they share. DDL takes effect immediately and is undone if its transaction aborts. */
+/** A user-defined aggregate: the transition function [sfunc] folds each input row into a value of [stateType] (starting from [initcond], which may be NULL), [finalfunc] turns the last state into the result. */
+internal class UserAggregate(val schema: String, val name: String, val argTypes: List<PgType>, val sfunc: String, val stateType: PgType, val initcond: String?, val finalfunc: String?)
+
 internal class Database(public val name: String = "lethe") {
     /** Roles created with CREATE ROLE (privileges are not enforced) and installed extensions with their versions (plpgsql ships with every database). */
     internal val roles: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -515,6 +518,12 @@ internal class Database(public val name: String = "lethe") {
     internal fun allFunctions(): List<UserFunction> = functions.values.flatten().filter { creatorCommittedOrMine(it.createdBy) { it.createdBy = 0 } }
     internal fun addFunction(f: UserFunction) { oidOf(f); if (f.owner.isEmpty()) { f.owner = creatingRole(); f.acl = initialAcl('f', f.owner, f.schema) }; functions.computeIfAbsent(f.schema to f.name) { java.util.concurrent.CopyOnWriteArrayList() } += f }
     internal fun removeFunction(f: UserFunction) { functions[f.schema to f.name]?.remove(f) }
+    /** User-defined aggregates (`CREATE AGGREGATE`), by schema and name. */
+    private val aggregates = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, java.util.concurrent.CopyOnWriteArrayList<UserAggregate>>()
+    internal fun aggregatesNamed(schema: String, name: String): List<UserAggregate> = aggregates[schema to name].orEmpty()
+    internal fun anyAggregateNamed(name: String): Boolean = aggregates.keys.any { it.second == name && aggregates[it]?.isNotEmpty() == true }
+    internal fun addAggregate(a: UserAggregate) { aggregates.computeIfAbsent(a.schema to a.name) { java.util.concurrent.CopyOnWriteArrayList() } += a }
+    internal fun removeAggregate(a: UserAggregate) { aggregates[a.schema to a.name]?.remove(a) }
     internal fun replaceFunction(old: UserFunction, new: UserFunction) { new.owner = old.owner; val l = functions[old.schema to old.name]; if (l != null) { val i = l.indexOf(old); if (i >= 0) l[i] = new else l += new } else addFunction(new) }
     internal fun view(schema: String, name: String): View? = visible(views[schema to name])
     internal fun allViews(): List<View> = views.values.mapNotNull { visible(it) }

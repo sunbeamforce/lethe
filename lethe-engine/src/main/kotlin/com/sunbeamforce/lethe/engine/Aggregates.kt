@@ -67,7 +67,7 @@ internal object Aggregates {
         else -> false
     }
 
-    fun isAggregate(name: String) = name in names
+    fun isAggregate(name: String) = name in names || PlScopes.session.get()?.db?.anyAggregateNamed(name) == true
 
     /**
      * An ordered-set or hypothetical-set aggregate called without WITHIN GROUP: the server finds the aggregate by its signature and says so (42809); a call that fits no
@@ -82,6 +82,7 @@ internal object Aggregates {
         throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
 
     fun resolve(a: Analyzer, name: String, args: List<Bound>, star: Boolean, distinct: Boolean): AggSpec {
+        UserAggregates.resolve(a, name, args, star, distinct)?.let { return it }
         requireWithinGroup(name, args.size)          // only calls without WITHIN GROUP get here
         if (distinct) args.forEach { requireEquality(it.type) }
         if (name == "count") {

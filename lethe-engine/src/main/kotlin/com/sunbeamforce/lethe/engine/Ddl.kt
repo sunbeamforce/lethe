@@ -448,6 +448,39 @@ internal class Ddl(private val s: EngineSession) {
         return Result.Command(if (st.procedure) "CREATE PROCEDURE" else "CREATE FUNCTION")
     }
 
+    fun createAggregate(st: S.CreateAggregate): Result {
+        val schema = s.createSchemaOf(st.name)
+        val unknown = st.options.keys - setOf("sfunc", "stype", "initcond", "finalfunc")
+        unknown.firstOrNull()?.let { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "aggregate option \"$it\" is not supported yet") }
+        val sfunc = st.options["sfunc"] ?: throw PgException("42P13", "aggregate sfunc must be specified")
+        val stypeName = st.options["stype"] ?: throw PgException("42P13", "aggregate stype must be specified")
+        val args = st.args.map { TypeSupport.unwrap(TypeSupport.resolve(it)) }
+        val stype = TypeSupport.unwrap(TypeSupport.resolve(com.sunbeamforce.lethe.sql.TypeRef(stypeName.removeSuffix("[]"), isArray = stypeName.endsWith("[]"))))
+        val agg = UserAggregate(schema, st.name.name, args, sfunc, stype, st.options["initcond"], st.options["finalfunc"])
+        UserAggregates.check(s, agg)          // the functions must exist and fit
+        val existing = db.aggregatesNamed(schema, st.name.name).firstOrNull { e -> e.argTypes.map { it.oid } == args.map { it.oid } }
+        if (existing != null) {
+            if (!st.replace) throw PgException("42723", "function \"${st.name.name}\"(${args.joinToString(", ") { TypeSupport.display(it) }}) already exists")
+            db.removeAggregate(existing); s.undo += { db.addAggregate(existing) }
+        }
+        db.addAggregate(agg); s.undo += { db.removeAggregate(agg) }
+        return Result.Command("CREATE AGGREGATE")
+    }
+
+    fun dropAggregate(st: S.DropAggregate): Result {
+        for ((qn, types) in st.targets) {
+            val schema = s.schemaOf(qn)
+            val resolved = types.map { TypeSupport.unwrap(TypeSupport.resolve(it)) }
+            val agg = db.aggregatesNamed(schema, qn.name).firstOrNull { e -> e.argTypes.map { it.oid } == resolved.map { it.oid } }
+            if (agg == null) {
+                if (st.ifExists) continue
+                throw PgException(SqlState.UNDEFINED_FUNCTION, "aggregate ${qn.name}(${if (resolved.isEmpty()) "*" else resolved.joinToString(",") { TypeSupport.display(it) }}) does not exist")
+            }
+            db.removeAggregate(agg); s.undo += { db.addAggregate(agg) }
+        }
+        return Result.Command("DROP AGGREGATE")
+    }
+
     fun dropFunction(st: S.DropFunction): Result {
         for ((qn, types) in st.targets) {
             val schema = s.schemaOf(qn)

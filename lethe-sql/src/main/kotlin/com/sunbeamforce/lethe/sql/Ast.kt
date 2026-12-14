@@ -347,6 +347,9 @@ internal sealed interface Statement {
         val procedure: Boolean, val strict: Boolean, val volatility: String,
         /** The statements of a `BEGIN ATOMIC ... END` or `RETURN expr` body, already parsed; [body] is empty then. */ val sqlBody: List<Statement>? = null, val securityDefiner: Boolean = false, val config: List<FnConfig> = emptyList()) : Statement
     /** `DROP FUNCTION|PROCEDURE name[(argument types)]`; [argTypes] is null when the argument list was left out. */
+    /** `CREATE [OR REPLACE] AGGREGATE name (argument types) (sfunc = ..., stype = ..., ...)`; [options] hold the definition values as text (type and function names as written). */
+    data class CreateAggregate(val name: QName, val args: List<TypeRef>, val options: Map<String, String>, val replace: Boolean) : Statement
+    data class DropAggregate(val targets: List<Pair<QName, List<TypeRef>>>, val ifExists: Boolean, val cascade: Boolean = false) : Statement
     data class DropFunction(val targets: List<Pair<QName, List<TypeRef>?>>, val ifExists: Boolean, val procedure: Boolean, val cascade: Boolean = false) : Statement
     /** `DO $$ ... $$` (an anonymous PL/pgSQL block). */
     data class Do(val language: String, val body: String) : Statement
