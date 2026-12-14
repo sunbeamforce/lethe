@@ -208,6 +208,18 @@ internal object ArrayFunctions {
                 val keep = (first - n) * (l.size / first)
                 ArrayValues.make(intArrayOf(first - n) + d.copyOfRange(1, d.size), ArrayValues.lowers(l), l.subList(0, keep).toList())
             } }
+            "array_sort" -> { if (PostgresVersion.default.major < 18) noFn(name, args); arity(1, 3); arr(0)
+                BCall(args[0].type, listOf(args[0]) + (if (args.size >= 2) listOf(a.coerce(args[1], Bool)) else emptyList()) + (if (args.size == 3) listOf(a.coerce(args[2], Bool)) else emptyList()), false, name) { v, _ ->
+                    val l = list(v[0]) ?: return@BCall null
+                    val descending = (v.getOrNull(1) as Boolean?) ?: false
+                    val nullsFirst = (v.getOrNull(2) as Boolean?) ?: descending          // nulls sort as the largest values unless asked otherwise
+                    if (l.isEmpty()) return@BCall l
+                    val elements = Comparator<Any?> { x, y -> when { x == null && y == null -> 0; x == null -> if (nullsFirst) -1 else 1; y == null -> if (nullsFirst) 1 else -1
+                        else -> TypeSupport.compare(x, y, args[0].collation).let { if (descending) -it else it } } }
+                    val dims = ArrayValues.dims(l)
+                    if (dims.size <= 1) ArrayValues.make(dims, ArrayValues.lowers(l), l.sortedWith(elements))
+                    else ArrayValues.make(dims, ArrayValues.lowers(l), l.chunked(l.size / dims[0]).sortedWith { x, y -> var r = 0; for (i in x.indices) { r = elements.compare(x[i], y[i]); if (r != 0) break }; r }.flatten())          // a multidimensional array sorts its first dimension
+                } }
             "array_position", "array_positions" -> { arity(2, 3); val t = arr(0); if (name == "array_positions" && args.size == 3) noFn(name, args)
                 val bound = listOf(args[0], a.coerce(args[1], t.element)) + (if (args.size == 3) listOf(int(2)) else emptyList())
                 BCall(if (name == "array_position") Int4 else ArrayType(Int4), bound, false, name) { v, _ ->

@@ -178,8 +178,23 @@ internal object Catalogs {
                 relOid(s, fk.refTable), action(fk.onUpdate), action(fk.onDelete), "s", true, 0, true, fk.columns.map { (it + 1).toShort() }, fk.refColumns.map { (it + 1).toShort() }, null, null, null, null, null, null)
             for (d in t.triggers.filter { it.constraint }) out += arrayOf<Any?>(s.db.oidOf(d.constraintKey), d.name, namespaceOid(t.schema), "t", d.deferrable, d.initiallyDeferred, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, null)
             for (ck in t.checks) out += arrayOf<Any?>(s.db.oidOf(ck), ck.name, namespaceOid(t.schema), "c", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, Deparse.expr(ck.expr))
+            if (s.engine.version.major >= 18) for ((column, cname) in t.notNullNames) {          // every NOT NULL is a constraint row from 18 on
+                val i = t.columnIndex(column); if (i < 0) continue
+                val inherited = t.partitionParent?.columns?.any { it.name == column && it.notNull } == true
+                out += arrayOf<Any?>(s.db.oidOf(Pair(t, "not null $column")), cname, namespaceOid(t.schema), "n", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", !inherited, if (inherited) 1 else 0, false,
+                    listOf((i + 1).toShort()), null, null, null, null, null, null, null)
+            }
         }
         out
+    }
+
+    init {          // PostgreSQL 18: pg_class gains relallfrozen, pg_constraint conenforced and conperiod, pg_attribute loses attcacheoff
+        fun insertAfter(cols: List<Column>, after: String, vararg add: Column) = cols.flatMap { if (it.name == after) listOf(it) + add else listOf(it) }
+        classes.from18({ insertAfter(it, "relallvisible", col("relallfrozen", Int4)) }) { r -> r.toMutableList().also { m -> m.add(classes.baseColumns.indexOfFirst { it.name == "relallvisible" } + 1, 0) } }
+        constraints.from18({ insertAfter(insertAfter(it, "condeferred", col("conenforced", Bool)), "connoinherit", col("conperiod", Bool)) }) { r ->
+            r.toMutableList().also { m -> m.add(6, true); m.add(19, false) }          // after condeferred; after connoinherit (which moved one place to the right)
+        }
+        attributes.from18({ cols -> cols.filter { it.name != "attcacheoff" } }) { r -> r.toMutableList().also { m -> m.removeAt(attributes.baseColumns.indexOfFirst { it.name == "attcacheoff" }) } }
     }
 
     /** User triggers (the server also lists the internal triggers behind foreign keys; Lethe has none). */
@@ -302,7 +317,7 @@ internal object Catalogs {
     private fun grantName(r: String) = if (r.isEmpty()) "PUBLIC" else r
     private val privilegeNames = mapOf('a' to "INSERT", 'r' to "SELECT", 'w' to "UPDATE", 'd' to "DELETE", 'D' to "TRUNCATE", 'x' to "REFERENCES", 't' to "TRIGGER", 'm' to "MAINTAIN", 'U' to "USAGE", 'X' to "EXECUTE", 'C' to "CREATE")
 
-    private fun info(name: String, cols: List<Column>, rows: (EngineSession) -> List<Array<Any?>>) = VirtualRelation("information_schema", name, cols, rows)
+    private fun info(name: String, cols: List<Column>, rows: (EngineSession) -> List<Array<Any?>>) = VirtualRelation("information_schema", name, cols, source = rows)
 
     private val infoTables = info("tables", listOf("table_catalog", "table_schema", "table_name", "table_type", "self_referencing_column_name", "reference_generation", "user_defined_type_catalog", "user_defined_type_schema", "user_defined_type_name",
         "is_insertable_into", "is_typed", "commit_action").map { col(it) }) { s ->
@@ -362,7 +377,7 @@ internal object Catalogs {
 
     private val pgAvailableExtensionVersions = VirtualRelation("pg_catalog", "pg_available_extension_versions", listOf(col("name", Name), col("version"), col("installed", Bool), col("superuser", Bool), col("trusted", Bool),
         col("relocatable", Bool), col("schema", Name), col("requires", ArrayType(Name)), col("comment"))) { s ->
-        Extras.available.entries.sortedBy { it.key }.map { (n, v) -> arrayOf<Any?>(n, v.first, s.db.extensions[n] == v.first, false, true, false, null, null, v.second) }
+        Extras.available.entries.sortedBy { it.key }.flatMap { (n, v) -> Extras.versionsOf(n, v.first).map { ver -> arrayOf<Any?>(n, ver, s.db.extensions[n] == ver, false, true, false, null, null, v.second) } }
     }
 
     private val pgTables = VirtualRelation("pg_catalog", "pg_tables", listOf(col("schemaname", Name), col("tablename", Name), col("tableowner", Name), col("tablespace", Name), col("hasindexes", Bool), col("hasrules", Bool), col("hastriggers", Bool), col("rowsecurity", Bool))) { s ->
@@ -518,7 +533,8 @@ internal object Catalogs {
         s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
             t.constraints.filter { !it.isIndex }.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, if (it.primary) "PRIMARY KEY" else "UNIQUE", yesNo(it.deferrable), yesNo(it.deferrable && it.initiallyDeferred), "YES") } +
             t.foreignKeys.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, "FOREIGN KEY", yesNo(it.deferrable), yesNo(it.deferrable && it.initiallyDeferred), "YES") } +
-            t.checks.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, "CHECK", "NO", "NO", "YES") }
+            t.checks.map { arrayOf<Any?>(s.databaseName, t.schema, it.name, s.databaseName, t.schema, t.name, "CHECK", "NO", "NO", "YES") } +
+            (if (s.engine.version.major >= 18) t.notNullNames.values.map { arrayOf<Any?>(s.databaseName, t.schema, it, s.databaseName, t.schema, t.name, "CHECK", "NO", "NO", "YES") } else emptyList())
         }
     }
 
@@ -537,7 +553,8 @@ internal object Catalogs {
         s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t ->
             t.constraints.filter { !it.isIndex }.flatMap { c -> c.columns.map { ci -> arrayOf<Any?>(s.databaseName, t.schema, t.name, t.columns[ci].name, s.databaseName, t.schema, c.name) } } +
             t.foreignKeys.flatMap { fk -> fk.refColumns.map { ci -> arrayOf<Any?>(s.databaseName, fk.refTable.schema, fk.refTable.name, fk.refTable.columns[ci].name, s.databaseName, t.schema, fk.name) } } +
-            t.checks.flatMap { ck -> (s.queries.columnRefs(ck.expr, Queries.scopeOf(t, null)) ?: emptySet()).sorted().map { ci -> arrayOf<Any?>(s.databaseName, t.schema, t.name, t.columns[ci].name, s.databaseName, t.schema, ck.name) } }
+            t.checks.flatMap { ck -> (s.queries.columnRefs(ck.expr, Queries.scopeOf(t, null)) ?: emptySet()).sorted().map { ci -> arrayOf<Any?>(s.databaseName, t.schema, t.name, t.columns[ci].name, s.databaseName, t.schema, ck.name) } } +
+            (if (s.engine.version.major >= 18) t.notNullNames.map { (column, cname) -> arrayOf<Any?>(s.databaseName, t.schema, t.name, column, s.databaseName, t.schema, cname) } else emptyList())
         }
     }
 
@@ -555,7 +572,8 @@ internal object Catalogs {
     }
 
     private val infoCheckConstraints = info("check_constraints", listOf("constraint_catalog", "constraint_schema", "constraint_name", "check_clause").map { col(it) }) { s ->
-        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t -> t.checks.map { ck -> arrayOf<Any?>(s.databaseName, t.schema, ck.name, Deparse.expr(ck.expr).let { d -> if (s.engine.version.isAtLeast17) d else "($d)" }) } }
+        s.db.allTables().filter { !s.isOtherTemp(it.schema) }.flatMap { t -> t.checks.map { ck -> arrayOf<Any?>(s.databaseName, t.schema, ck.name, Deparse.expr(ck.expr).let { d -> if (s.engine.version.isAtLeast17) d else "($d)" }) } +
+            (if (s.engine.version.major >= 18) t.notNullNames.map { (column, cname) -> arrayOf<Any?>(s.databaseName, t.schema, cname, "${Library.quoteIdent(column)} IS NOT NULL") } else emptyList()) }
     }
 
     private val infoViewTables = info("view_table_usage", listOf("view_catalog", "view_schema", "view_name", "table_catalog", "table_schema", "table_name").map { col(it) }) { s ->

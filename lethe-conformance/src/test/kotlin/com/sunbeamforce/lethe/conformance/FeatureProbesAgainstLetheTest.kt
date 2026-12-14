@@ -19,7 +19,10 @@ import java.io.File
  */
 class FeatureProbesAgainstLetheTest {
     private val dir = listOf("lethe-bench/corpus", "../lethe-bench/corpus", "corpus").map(::File).first { it.exists() }.resolve("probes")
-    private val baselineFile = listOf("lethe-conformance/src/test/resources", "src/test/resources").map { File(it, "probe-baseline.txt") }.first { it.parentFile.exists() }
+    /** The differing probes of each profile are a ratchet of their own: `probe-baseline.txt` is PostgreSQL 16's, `probe-baseline-17.txt`, `-18.txt` and `-19.txt` the others'. */
+    private val baselineFile = (System.getProperty("lethe.postgres.version")?.substringBefore('.')?.toIntOrNull() ?: 16).let { major ->
+        listOf("lethe-conformance/src/test/resources", "src/test/resources").map { File(it, if (major == 16) "probe-baseline.txt" else "probe-baseline-$major.txt") }.first { it.parentFile.exists() }
+    }
 
     private fun json(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "").replace("\t", " ") + "\""
 
@@ -60,6 +63,7 @@ class FeatureProbesAgainstLetheTest {
             append("]}")
         })
         if (System.getProperty("lethe.probes.update") != null) { baselineFile.writeText(differing.joinToString("\n", postfix = "\n")); println("PROBES baseline rewritten: ${differing.size} differing probes"); return }
+        if (!baselineFile.exists()) throw AssertionError("no baseline ${baselineFile.name} for this profile: create it with -Dlethe.probes.update=true; the differing probes are ${differing}")
         val expected = baselineFile.readLines().filter { it.isNotBlank() }.sorted()
         assertEquals(expected, differing, "the probes that differ from PostgreSQL changed: a new entry is a regression; a missing entry means a gap closed (update probe-baseline.txt with -Dlethe.probes.update=true and regenerate docs/compat/known-gaps.md with tools/known-gaps.py)")
     }

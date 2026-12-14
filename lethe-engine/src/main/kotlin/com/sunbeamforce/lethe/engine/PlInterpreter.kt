@@ -63,6 +63,12 @@ internal class PlInterpreter(private val s: EngineSession) {
         return "create function lethe_fn($sig) returns $ret language plpgsql as \$lethe\$$body\$lethe\$"
     }
 
+    /** `declare r x%type` where `x` is a parameter: the declared type of that parameter (for a polymorphic one, the pseudo type: the value keeps the type it has). */
+    private fun percentTypeOfParameter(fn: UserFunction, typname: String?): PgType? {
+        val name = typname?.let { Regex("(?i)^([a-z_][a-z0-9_]*)%type$").matchEntire(it.trim())?.groupValues?.get(1) } ?: return null
+        return fn.params.firstOrNull { it.name.equals(name, ignoreCase = true) }?.type
+    }
+
     /** PostgreSQL 18 and later name a variable's type as the catalog does (`_int4`, `bool`), earlier majors as it was written (`int[]`); an array's catalog name is `_` and its element's. */
     private fun typeOf(typname: String): PgType? {
         val name = typname.trim()
@@ -83,7 +89,10 @@ internal class PlInterpreter(private val s: EngineSession) {
         val datums = f["datums"]!!.items.map { d ->
             val (k, v) = (d as Json.Obj).fields.entries.first()
             when (k) {
-                "PLpgSQL_var" -> PlDatum(PlDatum.Kind.VAR, if (v["promise"] != null) null else v["refname"]?.str, typeOf(v["datatype"]?.get("PLpgSQL_type")?.get("typname")?.str ?: "text") ?: Text, (v["lineno"] as? Json.Num)?.int ?: 0,
+                "PLpgSQL_var" -> PlDatum(PlDatum.Kind.VAR, if (v["promise"] != null) null else v["refname"]?.str,
+                    // 18 and later compile a polymorphic function for a concrete type of their own choosing; its parameters keep the declared (polymorphic) type
+                    (if (fn.polymorphic) fn.params.firstOrNull { p -> p.name != null && p.name == v["refname"]?.str }?.type else null)
+                        ?: percentTypeOfParameter(fn, v["datatype"]?.get("PLpgSQL_type")?.get("typname")?.str) ?: typeOf(v["datatype"]?.get("PLpgSQL_type")?.get("typname")?.str ?: "text") ?: Text, (v["lineno"] as? Json.Num)?.int ?: 0,
                     v["default_val"]?.get("PLpgSQL_expr")?.get("query")?.str, v["isconst"]?.let { it is Json.Bool && it.value } ?: false, -1, null, emptyList(),
                     v["cursor_explicit_expr"]?.get("PLpgSQL_expr")?.get("query")?.str, (v["cursor_explicit_argrow"] as? Json.Num)?.int ?: -1, (v["cursor_options"] as? Json.Num)?.int ?: 0)
                 "PLpgSQL_rec" -> PlDatum(PlDatum.Kind.REC, v["refname"]?.str, v["refname"]?.str?.let { composites[it.lowercase()] } ?: fn.params.firstOrNull { p -> p.name == v["refname"]?.str }?.type as? RecordType, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, emptyList())

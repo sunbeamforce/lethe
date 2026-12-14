@@ -64,7 +64,7 @@ internal object XmlFunctions {
                 override fun getPrefixes(uri: String): Iterator<String> = map.entries.filter { it.value == uri }.map { it.key }.iterator()
             }
         }
-        val compiled = try { xp.compile(path) } catch (e: Exception) { throw PgException("XX000", "invalid XPath expression") }
+        val compiled = try { xp.compile(path) } catch (e: Exception) { throw PgException(if (PostgresVersion.default.major >= 18) "10608" else "XX000", "invalid XPath expression") }
         return try {
             val nodes = compiled.evaluate(doc, XPathConstants.NODESET) as org.w3c.dom.NodeList
             List(nodes.length) { serialize(nodes.item(it)) }
@@ -109,7 +109,7 @@ internal object XmlFunctions {
                     PgXml("<!--$s-->") } }
             "xmlpi" -> {
                 val n = constText(args[0])
-                if (n.equals("xml", true)) throw PgException(SqlState.SYNTAX_ERROR, "invalid XML processing instruction")
+                if (n.equals("xml", true)) throw PgException(if (PostgresVersion.default.major >= 18) "2200T" else SqlState.SYNTAX_ERROR, "invalid XML processing instruction")
                 BCall(Xml, args.drop(1).map { a.coerce(it, Text) }, false, name) { v, _ ->
                     val body = v.getOrNull(0) as String?
                     if (body != null && body.contains("?>")) throw PgException("2200T", "invalid XML processing instruction")
@@ -135,7 +135,7 @@ internal object XmlFunctions {
             "xmlexists" -> { if (args.size != 2) noFn(name, args)
                 BCall(Bool, listOf(a.coerce(args[0], Text), xmlArg(1)), true, name) { v, _ ->
                     val dom = XmlCodec.document(XmlCodec.stripDeclaration((v[1] as PgXml).text)) ?: throw PgException("2200M", "could not parse XML document")
-                    val compiled = try { XPathFactory.newInstance().newXPath().compile(v[0] as String) } catch (e: Exception) { throw PgException("XX000", "invalid XPath expression") }
+                    val compiled = try { XPathFactory.newInstance().newXPath().compile(v[0] as String) } catch (e: Exception) { throw PgException(if (PostgresVersion.default.major >= 18) "10608" else "XX000", "invalid XPath expression") }
                     try { (compiled.evaluate(dom, XPathConstants.NODESET) as org.w3c.dom.NodeList).length > 0 } catch (e: Exception) { compiled.evaluate(dom, XPathConstants.BOOLEAN) as Boolean }
                 } }
             "xpath_exists" -> { if (args.size !in 2..3) noFn(name, args)

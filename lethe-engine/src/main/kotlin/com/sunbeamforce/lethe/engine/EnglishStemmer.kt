@@ -72,7 +72,8 @@ internal object EnglishStemmer {
                 if (hasVowel(sb.length - suf.length)) {
                     cut(suf.length)
                     if (ends("at") || ends("bl") || ends("iz")) sb.append('e')
-                    else if (doubles.any { ends(it) }) cut(1)
+                    // PostgreSQL 18's Snowball keeps the double letter of a three letter stem that starts with a, e or o (add, ebb, egg, err, odd, app): observed against 18.7
+                    else if (doubles.any { ends(it) }) { if (!(PostgresVersion.default.major >= 18 && sb.length == 3 && sb[0] in "aeo")) cut(1) }
                     else if (isShort()) sb.append('e')
                 }
             }

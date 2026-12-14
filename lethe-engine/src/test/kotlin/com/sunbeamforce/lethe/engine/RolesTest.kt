@@ -119,7 +119,7 @@ class RolesTest {
         s.execute("grant select on t to a2"); s.execute("grant a1 to a2")
         s.execute("alter role a1 rename to b1")
         assertEquals("b1", one(s, "select tableowner from pg_tables where tablename = 't'"))
-        assertEquals(if ((System.getProperty("lethe.postgres.version") ?: "16").startsWith("17")) "{b1=arwdDxtm/b1,a2=r/b1}" else "{b1=arwdDxt/b1,a2=r/b1}", one(s, "select relacl::text from pg_class where relname = 't'"))
+        assertEquals(if (((System.getProperty("lethe.postgres.version") ?: "16").substringBefore('.').toIntOrNull() ?: 16) >= 17) "{b1=arwdDxtm/b1,a2=r/b1}" else "{b1=arwdDxt/b1,a2=r/b1}", one(s, "select relacl::text from pg_class where relname = 't'"))
         assertEquals("b1", one(s, "select roleid::regrole::text from pg_auth_members where member = 'a2'::regrole"))
     }
 

@@ -61,6 +61,7 @@ internal object Aggregates {
         t is ArrayType -> minMaxType(t.element)
         t is EnumType -> true
         t === Inet || t === Cidr -> true
+        (t === Bytea || t is RecordType) && PostgresVersion.default.major >= 18 -> true          // min and max of bytea and of a composite value are new in PostgreSQL 18
         TypeSupport.isNumberLike(t) || TypeSupport.isTextLike(t) -> true
         t === Date || t === Time || t === TimeTz || t === Money || t === PgLsn || t === Xid8 || t === Timestamp || t === Timestamptz || t === Interval || t === Oid || t === RegClass -> true
         else -> false

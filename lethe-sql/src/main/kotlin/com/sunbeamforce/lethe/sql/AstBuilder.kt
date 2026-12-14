@@ -227,6 +227,11 @@ internal object AstBuilder {
                 else -> unsupported("table element $k", c)
             }
         }
+        for (nn in cons.filterIsInstance<TableConstraint.NotNull>()) {          // a table-level NOT NULL is the same as one written on the column
+            val i = cols.indexOfFirst { it.name == nn.column }.also { if (it < 0) unsupported("NOT NULL on a column the table does not define", v) }
+            cols[i] = cols[i].copy(notNull = true, notNullName = nn.name ?: cols[i].notNullName)
+        }
+        cons.removeAll { it is TableConstraint.NotNull }
         return CreateTable(qname(v["relation"]!!), cols, cons, v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, partitionBy, partitionOf, bound, persistence, onCommitOf(v["oncommit"]), likes)
     }
 
@@ -236,13 +241,13 @@ internal object AstBuilder {
 
     private fun columnDef(c: Json): ColumnDef {
         var notNull = false; var default: Expr? = null; var pk = false; var unique = false; var identity: Identity? = null; var fk: TableConstraint.ForeignKey? = null; var check: Expr? = null; var generated: Expr? = null
-        var pkName: String? = null; var uniqueName: String? = null; var checkName: String? = null
+        var pkName: String? = null; var uniqueName: String? = null; var checkName: String? = null; var notNullName: String? = null
         var last = ""; var fkDeferrable = false; var fkDeferred = false; var keyDeferrable = false; var keyDeferred = false
         val colName = c["colname"]!!.str!!
         for (con in c["constraints"]?.items ?: emptyList()) {
             val k = con["Constraint"]!!
             when (k["contype"]!!.str) {
-                "CONSTR_NOTNULL" -> notNull = true
+                "CONSTR_NOTNULL" -> { notNull = true; notNullName = k["conname"]?.str; if (flag(k, "is_no_inherit")) unsupported("NOT NULL ... NO INHERIT", k); if (flag(k, "skip_validation")) unsupported("NOT NULL ... NOT VALID", k) }
                 "CONSTR_NULL" -> {}
                 "CONSTR_DEFAULT" -> default = expr(k["raw_expr"]!!)
                 "CONSTR_PRIMARY" -> { pk = true; pkName = k["conname"]?.str; last = "key" }
@@ -264,7 +269,7 @@ internal object AstBuilder {
             }
         }
         val collation = c["collClause"]?.let { strings(it["collname"]).lastOrNull() }
-        return ColumnDef(colName, c["typeName"]?.let { typeRef(it) } ?: TypeRef(""), notNull || pk || identity != null, default, pk, unique, identity, fk?.copy(deferrable = fkDeferrable, initiallyDeferred = fkDeferred), check, generated, keyDeferrable, keyDeferred, pkName, uniqueName, checkName, collation)
+        return ColumnDef(colName, c["typeName"]?.let { typeRef(it) } ?: TypeRef(""), notNull || pk || identity != null, default, pk, unique, identity, fk?.copy(deferrable = fkDeferrable, initiallyDeferred = fkDeferred), check, generated, keyDeferrable, keyDeferred, pkName, uniqueName, checkName, collation, notNullName)
     }
 
     private fun tableConstraint(k: Json): TableConstraint = when (k["contype"]!!.str) {
@@ -272,6 +277,7 @@ internal object AstBuilder {
         "CONSTR_UNIQUE" -> TableConstraint.Unique(strings(k["keys"]), k["conname"]?.str, flag(k, "deferrable"), flag(k, "initdeferred"), k["indexname"]?.str)
         "CONSTR_FOREIGN" -> foreignKey(k, strings(k["fk_attrs"]))
         "CONSTR_CHECK" -> TableConstraint.Check(expr(k["raw_expr"]!!), k["conname"]?.str)
+        "CONSTR_NOTNULL" -> { if (flag(k, "is_no_inherit")) unsupported("NOT NULL ... NO INHERIT", k); if (flag(k, "skip_validation")) unsupported("NOT NULL ... NOT VALID", k); TableConstraint.NotNull(strings(k["keys"]).single(), k["conname"]?.str) }
         "CONSTR_EXCLUSION" -> TableConstraint.Exclusion(k["exclusions"]!!.items.map { ex ->
             val parts = ex["List"]!!["items"]!!.items
             val el = parts[0]["IndexElem"]!!

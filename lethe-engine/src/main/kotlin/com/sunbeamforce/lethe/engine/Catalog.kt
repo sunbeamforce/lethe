@@ -197,14 +197,31 @@ internal class View(override var schema: String, override var name: String, over
 }
 
 /** A catalog relation (`pg_catalog.pg_settings`, ...) whose rows are computed from engine state on every scan. */
-internal class VirtualRelation(override val schema: String, override val name: String, override val columns: List<Column>, private val source: (EngineSession) -> List<Array<Any?>>) : Relation {
-    override fun rows(session: EngineSession, snapshot: com.sunbeamforce.lethe.engine.storage.Snapshot) = source(session)
+internal class VirtualRelation(
+    override val schema: String, override val name: String, private val base: List<Column>,
+    /** How PostgreSQL 18 and later differ: the columns, and each row to match them (null when the relation is the same); see [from18]. */
+    private var since18: Pair<(List<Column>) -> List<Column>, (List<Any?>) -> List<Any?>>? = null,
+    private val source: (EngineSession) -> List<Array<Any?>>,
+) : Relation {
+    /** Declares how PostgreSQL 18 and later change this relation: [columns] edits the column list and [row] each row, to match. */
+    fun from18(columns: (List<Column>) -> List<Column>, row: (List<Any?>) -> List<Any?>): VirtualRelation { since18 = columns to row; return this }
+    /** The columns before PostgreSQL 18's changes (row adapters index into the rows the source produces, which have these). */
+    val baseColumns: List<Column> get() = base
+    private val adapted: List<Column> by lazy { since18?.first?.invoke(base) ?: base }
+    override val columns: List<Column> get() = if (since18 != null && PostgresVersion.default.major >= 18) adapted else base
+    override fun rows(session: EngineSession, snapshot: com.sunbeamforce.lethe.engine.storage.Snapshot): List<Array<Any?>> {
+        val out = source(session)
+        val change = since18
+        return if (change != null && PostgresVersion.default.major >= 18) out.map { change.second(it.asList()).toTypedArray() } else out
+    }
 }
 
 internal class Table(override var schema: String, name: String, columns: List<Column>, val constraints: MutableList<UniqueConstraint>) : Relation, AclHolder {
     /** Held while a row version claims its unique keys: the check for a conflicting key and the entry of the new version into the key lists are one step (two sessions must not both see "no conflict"). */
     internal val uniqueLock = Any()
     val exclusions = java.util.concurrent.CopyOnWriteArrayList<ExclusionConstraint>()
+    /** PostgreSQL 18 and later: the name of the constraint behind each NOT NULL column (`t_col_not_null`), by column name; empty in earlier profiles. */
+    val notNullNames = LinkedHashMap<String, String>()
     override var name: String = name
     override var columns: List<Column> = columns
     /** Privileges granted on single columns (`GRANT SELECT (a) ON t`), by column name. */
@@ -561,7 +578,7 @@ internal class Database(public val name: String = "lethe") {
     }
     internal companion object {
         internal val PREDEFINED_ROLES = linkedMapOf("pg_monitor" to 3373L, "pg_read_all_settings" to 3374L, "pg_read_all_stats" to 3375L, "pg_stat_scan_tables" to 3377L, "pg_signal_backend" to 4200L, "pg_checkpoint" to 4544L, "pg_use_reserved_connections" to 4550L,
-            "pg_read_server_files" to 4569L, "pg_write_server_files" to 4570L, "pg_execute_server_program" to 4571L, "pg_database_owner" to 6171L, "pg_read_all_data" to 6181L, "pg_write_all_data" to 6182L, "pg_create_subscription" to 6304L).also { if (PostgresVersion.default.isAtLeast17) it["pg_maintain"] = 6337L }
+            "pg_read_server_files" to 4569L, "pg_write_server_files" to 4570L, "pg_execute_server_program" to 4571L, "pg_database_owner" to 6171L, "pg_read_all_data" to 6181L, "pg_write_all_data" to 6182L, "pg_create_subscription" to 6304L).also { if (PostgresVersion.default.isAtLeast17) it["pg_maintain"] = 6337L; if (PostgresVersion.default.major >= 18) it["pg_signal_autovacuum_worker"] = 6392L }
     }
 }
 

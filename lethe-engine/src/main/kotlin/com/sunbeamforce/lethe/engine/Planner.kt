@@ -47,7 +47,9 @@ internal class Planner(private val s: EngineSession) {
             refs.firstNotNullOfOrNull { r -> val tb = runCatching { s.tableOf(r.name) }.getOrNull(); if (tb != null && (q == null || q == (r.alias ?: tb.name)) ) tb.columns.firstOrNull { c -> c.name == n }?.type else null }
         }, relation = { r ->
             if (r.sample != null) "TABLESAMPLE" else when (val rel = runCatching { s.relationOf(r.name) }.getOrNull()) {
-                is Table -> if (rel.partitions.isNotEmpty() || rel.partitionParent != null) "a partitioned table" else if (rel.rowSecurity) "a table with row level security" else null
+                is Table -> if (rel.partitions.isNotEmpty() || rel.partitionParent != null) "a partitioned table" else if (rel.rowSecurity) "a table with row level security"
+                    else if (s.engine.version.major >= 18 && rel.relTuples < 0f && rangeOnIndexedColumn(rel, conjuncts((folded as? S.Select)?.where))) "a range condition on an indexed column of a table that was never analyzed (PostgreSQL 18 sizes it from its pages)"
+                    else null
                 null -> null
                 else -> "a view or other non-table relation"
             } })
@@ -240,6 +242,12 @@ internal class Planner(private val s: EngineSession) {
     }
 
     private fun flip(op: String) = when (op) { "<" -> ">"; "<=" -> ">="; ">" -> "<"; ">=" -> "<="; else -> op }
+
+    /** True when one of [conds] compares a leading index column with `<`, `<=`, `>` or `>=`. */
+    private fun rangeOnIndexedColumn(t: Table, conds: List<Expr>): Boolean {
+        val leading = t.constraints.filter { !it.isIndex && it.keyExprs == null }.mapNotNull { it.columns.firstOrNull() }.toSet() + t.plainIndexes.values.mapNotNull { it.firstOrNull() }
+        return conds.any { c -> c is Expr.Binary && c.op in setOf("<", "<=", ">", ">=") && listOf(c.left, c.right).any { x -> x is Expr.ColumnRef && t.columnIndex(x.name).let { it >= 0 && it in leading } } }
+    }
 
     private fun conjuncts(e: Expr?): List<Expr> = when (e) { null -> emptyList(); is Expr.And -> e.args.flatMap { conjuncts(it) }; else -> listOf(e) }
 

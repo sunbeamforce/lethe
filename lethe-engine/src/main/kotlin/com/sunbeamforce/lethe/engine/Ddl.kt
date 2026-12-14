@@ -29,6 +29,7 @@ internal class Ddl(private val s: EngineSession) {
     // ---- CREATE TABLE -------------------------------------------------------------------------------------------------------------------
 
     fun createTable(st: S.CreateTable): Result {
+        if (st.partitionBy != null && st.persistence == 'u' && s.engine.version.major >= 18) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "partitioned tables cannot be unlogged")
         if (st.partitionOf != null) return createPartition(st)
         val schema = s.createSchemaOf(st.name, st.persistence)
         if (db.table(schema, st.name.name) != null) {
@@ -88,6 +89,11 @@ internal class Ddl(private val s: EngineSession) {
         table.createdBy = s.topXid
         seqs.forEach { it.createdBy = s.topXid }
         db.addTable(table)
+        st.columns.forEach { c -> c.notNullName?.let { n -> if (c.notNull) table.notNullNames[c.name] = n } }
+        if (keepsNotNullNames) for ((src, _, _) in likeSources) (src as? Table)?.notNullNames?.forEach { (column, name) ->          // LIKE copies a NOT NULL constraint with its name
+            if (table.columns.any { it.name == column && it.notNull } && !table.notNullNames.containsKey(column)) table.notNullNames[column] = name
+        }
+        syncNotNull(table)
         if (table.onCommit == "DELETE" || table.onCommit == "DROP") s.registerOnCommit(table)
         seqs.forEach { db.addSequence(schema, it); table.ownedSequences += it }
         s.undo += { db.dropTable(table); seqs.forEach { db.dropSequence(schema, it.name) } }
@@ -106,6 +112,34 @@ internal class Ddl(private val s: EngineSession) {
         is Expr.In -> columnsOf(e.arg) + e.values.flatMap(::columnsOf); is Expr.Like -> columnsOf(e.arg) + columnsOf(e.pattern)
         is Expr.Call -> e.args.flatMap(::columnsOf); is Expr.Coalesce -> e.args.flatMap(::columnsOf)
         else -> emptyList()
+    }
+
+    // ---- NOT NULL as a named constraint (PostgreSQL 18 and later) -------------------------------------------------------------------
+
+    private val keepsNotNullNames: Boolean get() = s.engine.version.major >= 18
+
+    /** True when a constraint called [name] exists on any table of [schema] (constraint names are unique within a schema's catalog scan, as ChooseConstraintName checks them). */
+    private fun constraintNameTaken(schema: String, name: String): Boolean = db.allTables().any { t ->
+        t.schema == schema && (t.constraints.any { !it.isIndex && it.name == name } || t.checks.any { it.name == name } || t.foreignKeys.any { it.name == name } ||
+            t.exclusions.any { it.name == name } || t.notNullNames.containsValue(name))
+    }
+
+    /**
+     * Gives every NOT NULL column of [t] its constraint name and drops the names of columns that are no longer NOT NULL. A new name is `table_column_not_null`, numbered
+     * when another constraint of the schema has it; a partition takes its parent's name for a column the parent has NOT NULL too.
+     */
+    internal fun syncNotNull(t: Table) {
+        if (!keepsNotNullNames) return
+        val before = LinkedHashMap(t.notNullNames)
+        t.notNullNames.keys.retainAll(t.columns.filter { it.notNull }.map { it.name }.toSet())
+        for (c in t.columns) if (c.notNull && c.name !in t.notNullNames) {
+            val inherited = t.partitionParent?.takeIf { p -> p.columns.any { it.name == c.name && it.notNull } }?.notNullNames?.get(c.name)
+            if (inherited != null) { t.notNullNames[c.name] = inherited; continue }
+            var n = 0; var name: String
+            do { name = makeObjectName(t.name, c.name, if (n == 0) "not_null" else "not_null$n"); n++ } while (constraintNameTaken(t.schema, name))
+            t.notNullNames[c.name] = name
+        }
+        if (t.notNullNames != before) s.undo += { t.notNullNames.clear(); t.notNullNames.putAll(before) }
     }
 
     private fun makeNotNull(t: Table, cols: List<Int>) { t.columns = t.columns.mapIndexed { i, c -> if (i in cols && !c.notNull) c.copy(notNull = true) else c } }
@@ -776,10 +810,11 @@ internal class Ddl(private val s: EngineSession) {
     /** Building an index leaves the table's page and row counts in `pg_class`, as the server's index build does. */
     fun noteIndexBuilt(t: Table) {
         val snap = s.snapshot()
-        t.relPages = t.data.layout.pageCount; t.relTuples = t.data.scan().count { it.visibleTo(snap) }.toFloat()
+        val live = t.data.scan().count { it.visibleTo(snap) }.toFloat()
+        if (s.engine.version.major < 18) { t.relPages = t.data.layout.pageCount; t.relTuples = live }          // 18 no longer touches the table's own counts when an index is built
         // an index built just now records its own size and row count
         val planner = Planner(s)
-        for (n in t.indexNames()) if (n !in t.indexRel) t.indexRel[n] = planner.indexPages(t, n) to t.relTuples
+        for (n in t.indexNames()) if (n !in t.indexRel) t.indexRel[n] = planner.indexPages(t, n) to live
     }
 
     private fun createIndex0(st: S.CreateIndex): Result {
@@ -874,14 +909,16 @@ internal class Ddl(private val s: EngineSession) {
         }
     }
 
-    private fun applyAlter(t: Table, cmd: S.AlterCommand) {
+    private fun applyAlter(t: Table, cmd: S.AlterCommand) { applyAlter0(t, cmd); syncNotNull(t) }
+
+    private fun applyAlter0(t: Table, cmd: S.AlterCommand) {
         when (cmd) {
             is S.AlterCommand.AddIdentity -> addIdentity(t, cmd)
             is S.AlterCommand.SetIdentity -> setIdentity(t, cmd)
             is S.AlterCommand.DropIdentity -> dropIdentity(t, cmd)
             is S.AlterCommand.AttachPartition -> attachPartition(t, cmd)
             is S.AlterCommand.DetachPartition -> detachPartition(t, cmd)
-            is S.AlterCommand.AddColumn -> addColumn(t, cmd)
+            is S.AlterCommand.AddColumn -> { addColumn(t, cmd); cmd.column.notNullName?.let { n -> if (cmd.column.notNull) t.notNullNames[cmd.column.name] = n } }
             is S.AlterCommand.DropColumn -> dropColumn(t, cmd)
             is S.AlterCommand.AddConstraint -> { val before = run { val sn = s.snapshot(); t.data.scan().any { it.visibleTo(sn) } }; addConstraint(t, cmd.constraint); if (cmd.constraint is S.TableConstraint.PrimaryKey || cmd.constraint is S.TableConstraint.Unique) { noteIndexBuilt(t); if (before) t.constraints.lastOrNull()?.let { t.bulkBuilt += it.name } } }
             is S.AlterCommand.DropConstraint -> dropConstraint(t, cmd)
@@ -1068,6 +1105,7 @@ internal class Ddl(private val s: EngineSession) {
         child.createdBy = s.topXid
         db.addTable(child); s.undo += { db.dropTable(child) }
         link(parent, child, bound)
+        syncNotNull(child)          // after the link: a partition takes its parent's constraint names
         return Result.Command("CREATE TABLE")
     }
 
@@ -1232,6 +1270,14 @@ internal class Ddl(private val s: EngineSession) {
     private fun addConstraint(t: Table, c: S.TableConstraint) {
         when (c) {
             is S.TableConstraint.Exclusion -> addExclusion(t, c)
+            is S.TableConstraint.NotNull -> {
+                val i = col(t, c.column)
+                if (!t.columns[i].notNull) setNotNull(t, c.column, true)
+                if (keepsNotNullNames && c.name != null && t.notNullNames[c.column] != c.name) {
+                    if (constraintNameTaken(t.schema, c.name)) throw PgException("42710", "constraint \"${c.name}\" for relation \"${t.name}\" already exists")
+                    val before = LinkedHashMap(t.notNullNames); t.notNullNames[c.column] = c.name; s.undo += { t.notNullNames.clear(); t.notNullNames.putAll(before) }
+                }
+            }
             is S.TableConstraint.PrimaryKey -> {
                 c.usingIndex?.let { useIndex(t, it, c.name, true, c.deferrable, c.initiallyDeferred); return }
                 if (t.constraints.any { it.primary }) throw PgException(SqlState.INVALID_TABLE_DEFINITION, "multiple primary keys for table \"${t.name}\" are not allowed")
@@ -1253,6 +1299,7 @@ internal class Ddl(private val s: EngineSession) {
     }
 
     private fun dropConstraint(t: Table, cmd: S.AlterCommand.DropConstraint) {
+        t.notNullNames.entries.firstOrNull { it.value == cmd.name }?.let { (column, _) -> setNotNull(t, column, false); return }          // dropping the constraint makes the column nullable
         t.constraints.firstOrNull { it.name == cmd.name && !it.isIndex }?.let { c ->
             if (s.db.allTables().any { o -> o.foreignKeys.any { it.refTable === t && it.refColumns == c.columns } }) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop constraint ${cmd.name} on table ${t.name} because other objects depend on it")
             t.constraints.remove(c); s.undo += { t.constraints += c }; return
@@ -1377,6 +1424,10 @@ internal class Ddl(private val s: EngineSession) {
         val before = t.columns
         t.columns = t.columns.mapIndexed { j, c -> if (j == i) c.copy(name = cmd.to) else c }
         s.undo += { t.columns = before }
+        if (t.notNullNames.containsKey(cmd.from)) {          // the constraint keeps its name; only the column it is on is called something else
+            val names = LinkedHashMap(t.notNullNames); t.notNullNames.clear(); names.forEach { (k, v) -> t.notNullNames[if (k == cmd.from) cmd.to else k] = v }
+            s.undo += { t.notNullNames.clear(); t.notNullNames.putAll(names) }
+        }
         // what is stored as an expression and reads the column follows it: CHECK constraints, index expressions and predicates, generated columns, policies
         fun rw(e: Expr): Expr = try { ExprRewrite.renameColumn(e, cmd.from, cmd.to, t.name) } catch (x: IllegalStateException) { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "renaming a column used in this kind of expression is not supported yet") }
         val oldExclusions = t.exclusions.map { Triple(it, it.elements, it.where) }

@@ -26,7 +26,7 @@ internal object Cloning {
             n.owner = t.owner
             n.ownedSequences += t.ownedSequences.map { seqMap[it] ?: it }
             n.checks += t.checks; n.plainIndexes.putAll(t.plainIndexes); n.unlogged = t.unlogged
-            tableMap[t] = n; copy.addTable(n); n.acl = t.acl; n.columnAcls.putAll(t.columnAcls)
+            tableMap[t] = n; n.notNullNames.putAll(t.notNullNames); copy.addTable(n); n.acl = t.acl; n.columnAcls.putAll(t.columnAcls)
         }
         for (t in template.allTables().filter { !isTempSchema(it.schema) }) {          // partition structure: keys, partitions with their bounds, parents
             val n = tableMap[t]!!

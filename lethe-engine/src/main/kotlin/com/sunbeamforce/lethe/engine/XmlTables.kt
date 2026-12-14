@@ -35,7 +35,7 @@ internal object XmlTables {
             val path = rowPath.eval(emptyArray(), ctx) as String? ?: return@FromPlan emptyList()
             val dom = XmlCodec.document(XmlCodec.stripDeclaration(text.text)) ?: throw PgException("2200M", "could not parse XML document")
             val xp = xpath(namespaces)
-            val rows = try { xp.compile(path).evaluate(dom, XPathConstants.NODESET) as NodeList } catch (e: XPathExpressionException) { throw PgException(SqlState.SYNTAX_ERROR, "invalid XPath expression") }
+            val rows = try { xp.compile(path).evaluate(dom, XPathConstants.NODESET) as NodeList } catch (e: XPathExpressionException) { throw PgException(if (PostgresVersion.default.major >= 18) "10608" else SqlState.SYNTAX_ERROR, "invalid XPath expression") }          // 18 reports every invalid XPath as 10608
             val out = ArrayList<Array<Any?>>()
             for (r in 0 until rows.length) {
                 ctx.env.tick()
@@ -66,7 +66,7 @@ internal object XmlTables {
 
     /** The column's value for [node], or null when the path finds nothing. */
     private fun value(xp: XPath, node: Node, path: String, type: PgType, session: Session): Any? {
-        val compiled = try { xp.compile(path) } catch (e: XPathExpressionException) { throw PgException("22000", "invalid XPath expression") }
+        val compiled = try { xp.compile(path) } catch (e: XPathExpressionException) { throw PgException(if (PostgresVersion.default.major >= 18) "10608" else "22000", "invalid XPath expression") }
         val found: Any = try { compiled.evaluate(node, XPathConstants.NODESET) as NodeList } catch (e: XPathExpressionException) { compiled.evaluate(node, XPathConstants.STRING) as String }
         val text: String
         if (found is NodeList) {

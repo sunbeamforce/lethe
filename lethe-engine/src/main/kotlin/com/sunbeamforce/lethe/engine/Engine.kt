@@ -664,6 +664,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             for (fk in t.foreignKeys) if (db.oidOf(fk) == oid) return "FOREIGN KEY (${fk.columns.joinToString(", ") { t.columns[it].name }}) REFERENCES ${fk.refTable.name}(${fk.refColumns.joinToString(", ") { fk.refTable.columns[it].name }})" +
                 (if (fk.onDelete != FkAction.NO_ACTION) " ON DELETE " + fk.onDelete.name.replace('_', ' ') else "") + (if (fk.onUpdate != FkAction.NO_ACTION) " ON UPDATE " + fk.onUpdate.name.replace('_', ' ') else "")
             for (ck in t.checks) if (db.oidOf(ck) == oid) return "CHECK (" + Deparse.expr(ck.expr) + ")"
+            for (column in t.notNullNames.keys) if (db.oidOf(Pair(t, "not null $column")) == oid) return "NOT NULL " + Library.quoteIdent(column)
             for (ex in t.exclusions) if (db.oidOf(ex) == oid) return "EXCLUDE USING ${ex.method} (" + ex.elements.joinToString(", ") { it.display + " WITH " + it.op } + ")" +
                 (ex.where?.let { " WHERE (" + Deparse.expr(it) + ")" } ?: "") + (if (ex.deferrable) " DEFERRABLE" + (if (ex.initiallyDeferred) " INITIALLY DEFERRED" else "") else "")
         }

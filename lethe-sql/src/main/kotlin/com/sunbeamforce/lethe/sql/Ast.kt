@@ -136,7 +136,8 @@ internal sealed interface Statement {
                          val identity: Identity? = null, val references: TableConstraint.ForeignKey? = null, val check: Expr? = null, val generated: Expr? = null,
                          /** DEFERRABLE / INITIALLY DEFERRED written after this column's PRIMARY KEY or UNIQUE. */ val keyDeferrable: Boolean = false, val keyInitiallyDeferred: Boolean = false,
                          /** The names written with `CONSTRAINT name` before this column's PRIMARY KEY, UNIQUE and CHECK. */ val pkName: String? = null, val uniqueName: String? = null, val checkName: String? = null,
-                         /** `COLLATE name` written on the column. */ val collation: String? = null)
+                         /** `COLLATE name` written on the column. */ val collation: String? = null,
+                         /** `CONSTRAINT name NOT NULL` written on the column (PostgreSQL 18 keeps the name). */ val notNullName: String? = null)
     enum class FkAction { NO_ACTION, RESTRICT, CASCADE, SET_NULL, SET_DEFAULT }
     data class ExclusionElem(val expr: Expr, val op: String)
 
@@ -145,6 +146,8 @@ internal sealed interface Statement {
         data class Unique(val columns: List<String>, val name: String?, val deferrable: Boolean = false, val initiallyDeferred: Boolean = false, /** `USING INDEX name` */ val usingIndex: String? = null) : TableConstraint
         data class ForeignKey(val columns: List<String>, val refTable: QName, val refColumns: List<String>, val onDelete: FkAction, val onUpdate: FkAction, val name: String?, val deferrable: Boolean = false, val initiallyDeferred: Boolean = false) : TableConstraint
         data class Check(val expr: Expr, val name: String?) : TableConstraint
+        /** `[CONSTRAINT name] NOT NULL column` as a table constraint (PostgreSQL 18). */
+        data class NotNull(val column: String, val name: String?) : TableConstraint
         /** `EXCLUDE USING method (element WITH operator, ...) [WHERE (...)]`. */
         data class Exclusion(val elements: List<ExclusionElem>, val method: String, val where: Expr?, val name: String?, val deferrable: Boolean = false, val initiallyDeferred: Boolean = false) : TableConstraint
     }
