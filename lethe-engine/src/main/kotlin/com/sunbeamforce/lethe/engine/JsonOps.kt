@@ -454,6 +454,41 @@ internal object JsonOps {
                 }
             }
             "to_jsonb", "to_json" -> { arity(1); val t = args[0].type.let { if (it === UnknownType) Text else it }; BCall(jsonResult, listOf(a.coerce(args[0], t)), true, name) { v, c -> if (jsonResult === JsonType && t is ArrayType) arrayJson(v[0] as List<*>, t.element, c.env.session, false) else jOut(toJson(v[0], t, c.env.session)) } }
+            "jsonb_object", "json_object" -> {
+                arity(1, 2)
+                val texts = args.map { a.coerce(it, ArrayType(Text)) }
+                BCall(jsonResult, texts, true, name) { v, _ ->
+                    val m = LinkedHashMap<String, Json>()
+                    fun put(k: Any?, x: Any?) { m[(k ?: throw PgException("22004", "null value not allowed for object key")) as String] = if (x == null) Json.Null else Json.Str(x as String) }
+                    val first = v[0] as List<*>
+                    if (args.size == 2) {
+                        val vals = v[1] as List<*>
+                        if (first.size != vals.size) throw PgException("22023", "mismatched array dimensions")
+                        for (i in first.indices) put(first[i], vals[i])
+                    } else {
+                        val dims = ArrayValues.dims(first)
+                        if (dims.size > 2) throw PgException("22023", "wrong number of array subscripts")
+                        if (dims.size == 2) { if (dims[1] != 2) throw PgException("22023", "wrong number of array subscripts"); for (i in 0 until dims[0]) put(first[2 * i], first[2 * i + 1]) }
+                        else { if (first.size % 2 != 0) throw PgException("22023", "array must have even number of elements"); for (i in first.indices step 2) put(first[i], first[i + 1]) }
+                    }
+                    jOut(Json.Obj(m)) }
+            }
+            "jsonb_set_lax" -> { arity(3, 5)
+                val extra = args.drop(3).mapIndexed { i, b -> if (i == 0) a.coerce(b, Bool) else a.coerce(b, Text) }
+                BCall(Jsonb, listOf(jsonArg(0), a.coerce(args[1], ArrayType(Text)), a.coerce(args[2], Jsonb)) + extra, false, name) { v, _ ->
+                    if (v[0] == null || v[1] == null) return@BCall null
+                    val create = v.getOrNull(3) as Boolean? ?: true; val treat = v.getOrNull(4) as String? ?: "use_json_null"
+                    if (v.size > 3 && (v[3] == null || (v.size > 4 && v[4] == null))) return@BCall null
+                    val target = parse(v[0]); val p = path(v[1]!!)
+                    if (v[2] != null) return@BCall jv(setPath(target, p, 0, parse(v[2]), create, false, false))
+                    when (treat) {
+                        "raise_exception" -> throw PgException("22004", "JSON value must not be null").also { it.detail = "Exception was raised because null_value_treatment is \"raise_exception\"."; it.hint = "To avoid, either change the null_value_treatment argument or ensure that an SQL NULL is not passed." }
+                        "use_json_null" -> jv(setPath(target, p, 0, Json.Null, create, false, false))
+                        "delete_key" -> jv(deletePath(target, p, 0) ?: target)
+                        "return_target" -> v[0]
+                        else -> throw PgException("22023", "null_value_treatment must be \"delete_key\", \"return_target\", \"use_json_null\", or \"raise_exception\"").also { it.hint = "Valid values are ..." }
+                    } } }
+            "jsonb_concat" -> { arity(2); BCall(Jsonb, listOf(jsonArg(0), jsonArg(1)), true, name) { v, _ -> jv(concat(parse(v[0]), parse(v[1]))) } }
             "jsonb_build_object", "json_build_object" -> {
                 if (args.size % 2 != 0) throw PgException("22023", "argument list must have even number of elements").also { it.hint = "The arguments of $name() must consist of alternating keys and values." }
                 val ts = args.map { if (it.type === UnknownType) Text else it.type }

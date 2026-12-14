@@ -352,6 +352,8 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     internal val loDescriptors = HashMap<Int, LoDescriptor>()
     internal var loLastSaved: LargeObject? = null; internal var loLastSavedUndoSize = -1
     private val lastSeq = HashMap<String, Long>()
+    private var lastNextval: Long? = null
+    override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
     private val ddl = Ddl(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
@@ -430,7 +432,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         if (parts.size >= 2) return db.sequence(schemaFor(parts[parts.size - 2]), n) ?: throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$name\" does not exist")
         return relationPath().firstNotNullOfOrNull { db.sequence(it, n) } ?: throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$name\" does not exist")
     }
-    override fun nextval(sequence: String): Long { val s = seq(sequence); enforce.requireSequence(s, s.name, 'U', 'w'); checkWritableSeq("nextval()", sequence); return s.next().also { lastSeq[s.name] = it } }
+    override fun nextval(sequence: String): Long { val s = seq(sequence); enforce.requireSequence(s, s.name, 'U', 'w'); checkWritableSeq("nextval()", sequence); return s.next().also { lastSeq[s.name] = it; lastNextval = it } }
     private fun checkWritableSeq(what: String, name: String) { if (readOnlyNow()) { val parts = QualifiedNames.parse(name); val sch = if (parts.size >= 2) schemaFor(parts[parts.size - 2]) else relationPath().firstOrNull { db.sequence(it, parts.last()) != null }; if (sch == null || !isTempSchema(sch)) checkWritable(what) } }
     override fun currval(sequence: String): Long { val s = seq(sequence); enforce.requireSequence(s, s.name, 'U', 'r'); return lastSeq[s.name] ?: throw PgException("55000", "currval of sequence \"${s.name}\" is not yet defined in this session") }
     override fun setval(sequence: String, value: Long): Long { checkWritableSeq("setval()", sequence); seq(sequence).also { enforce.requireSequence(it, it.name, 'w') }.set(value); return value }
@@ -941,11 +943,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             resetVariable(S.ResetVariable(null))
             unlisten(null)
             db.advisory.releaseAllSessionLevel(pid)
-            lastSeq.clear()
+            lastSeq.clear(); lastNextval = null
             cursors.open.clear()
             statementDeallocator?.invoke(null)
             sqlPrepared.clear()
-        } else if (what == "SEQUENCES") lastSeq.clear()
+        } else if (what == "SEQUENCES") { lastSeq.clear(); lastNextval = null }
         if (what == "ALL" || what == "TEMP") dropTempObjects()
         return Result.Command("DISCARD $what")
     }

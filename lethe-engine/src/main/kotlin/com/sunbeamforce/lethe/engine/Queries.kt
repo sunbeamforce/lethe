@@ -51,7 +51,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             if (it.isEmpty()) throw PgException(if (item.qualifier == null) SqlState.SYNTAX_ERROR else SqlState.UNDEFINED_TABLE, if (item.qualifier == null) "SELECT * with no tables specified is not valid" else "missing FROM-clause entry for table \"${item.qualifier}\"")
         }
 
-        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode") + JsonOps.srfNames
+        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts") + JsonOps.srfNames
         /** A call of a user-defined function that returns a set. */
         internal fun isUserSrf(e: Expr.Call): Boolean = e.over == null && (PlScopes.session.get()?.db?.functionsNamed(e.name.schema ?: "public", e.name.name)?.any { it.returnKind == ReturnKind.SET_SCALAR || it.returnKind == ReturnKind.SET_ROWS } ?: false)
         private fun containsSrf(e: Expr): Boolean = when (e) {
@@ -370,7 +370,8 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         return FromPlan(Scope(base.scope.columns + ScopeColumn(q, f.columnAliases.getOrNull(n) ?: "ordinality", Int8, n))) { ctx, snap -> base.rows(ctx, snap).mapIndexed { i, r -> r + (i + 1L) } }
     }
 
-    private fun planFunction0(f: FunctionRef, a: Analyzer, outer: Scope? = null): FromPlan {
+    private fun planFunction0(f0: FunctionRef, a: Analyzer, outer: Scope? = null): FromPlan {
+        val f = if (f0.call.name.name in SrfRewrites.names) f0.copy(call = SrfRewrites.rewrite(f0.call), alias = f0.alias ?: f0.call.name.name) else f0
         val name = f.call.name.name
         val argScope = if (outer == null) Scope.EMPTY else Scope.EMPTY.withParent(outer)
         s.db.functionsNamed(f.call.name.schema ?: "public", name).takeIf { it.isNotEmpty() }?.let { cands ->

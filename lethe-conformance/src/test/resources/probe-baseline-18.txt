@@ -14,6 +14,7 @@ ddl-create-rule
 ddl-create-statistics
 ddl-table-inheritance
 ddl-text-search-config
+function-long-tail-remaining
 program-event-trigger
 program-plpython-pl-language
 query-json-table-pg17

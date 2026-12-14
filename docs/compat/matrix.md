@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-137 corpora, 8880 statements.
+138 corpora, 9244 statements.
 
 | Area | Statements |
 |---|---|
@@ -53,6 +53,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | from forms | 61 |
 | function bodies | 27 |
 | function body checks | 97 |
+| functions long tail | 364 |
 | generate series | 3 |
 | generated columns | 5 |
 | geometric types | 44 |

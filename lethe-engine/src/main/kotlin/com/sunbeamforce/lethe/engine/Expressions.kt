@@ -34,6 +34,8 @@ internal interface EvalEnv {
     fun clockTime(): PgTimestamp
     fun nextval(sequence: String): Long
     fun currval(sequence: String): Long
+    /** `lastval()`: the value `nextval` last returned in this session. */
+    fun lastval(): Long = error("not constant")
     fun setval(sequence: String, value: Long): Long
     /** `setval(seq, value, is_called)`: with [isCalled] false the next `nextval` returns [value] itself. */
     fun setval(sequence: String, value: Long, isCalled: Boolean): Long

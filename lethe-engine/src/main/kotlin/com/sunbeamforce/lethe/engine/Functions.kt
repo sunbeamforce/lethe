@@ -216,7 +216,20 @@ internal object Functions {
                 BCall(t, args.map { a.coerce(it, t) }, false, name) { v, _ -> v.filterNotNull().let { l -> if (l.isEmpty()) null else if (name == "greatest") l.reduce { x, y -> if (TypeSupport.compare(x, y) >= 0) x else y } else l.reduce { x, y -> if (TypeSupport.compare(x, y) <= 0) x else y } } }
             }
             "replace" -> { arity(3); BCall(Text, listOf(text(0), text(1), text(2)), true, name) { v, _ -> if ((v[1] as String).isEmpty()) v[0] else (v[0] as String).replace(v[1] as String, v[2] as String) } }
-            "substring" -> if (args.size == 2 && (TypeSupport.isTextLike(args[1].type) || args[1].type === UnknownType)) {
+            "substring" -> if (args.size == 3 && args.all { TypeSupport.isTextLike(it.type) || it.type === UnknownType }) {
+                // substring(text similar pattern escape e): the part between the escape-and-quote markers, or the whole match without markers
+                val ta = args.map { a.coerce(it, Text) }
+                BCall(Text, ta, true, name) { v, _ ->
+                    val esc = (v[2] as String).firstOrNull() ?: '\\'
+                    var n = 0
+                    val marker = "$esc\""
+                    val marked = StringBuilder().also { sb -> var i = 0; val src = v[1] as String
+                        while (i < src.length) { if (src.startsWith(marker, i)) { sb.append(if (n++ % 2 == 0) '\u0001' else '\u0002'); i += marker.length } else { sb.append(src[i]); i++ } } }.toString()
+                    val regex = Library.similarToRegex(marked, v[2] as String).replace("\u0001", "(").replace("\u0002", ")")
+                    val m = java.util.regex.Pattern.compile(regex, java.util.regex.Pattern.DOTALL).matcher(v[0] as String)
+                    if (!m.find()) null else if (m.groupCount() >= 1) m.group(1) else m.group()
+                }
+            } else if (args.size == 2 && (TypeSupport.isTextLike(args[1].type) || args[1].type === UnknownType)) {
                 // substring(text from pattern): the first parenthesized group of the first match, or the whole match without a group
                 BCall(Text, listOf(text(0), text(1)), true, name) { v, _ -> val m = Regex.pattern(v[1] as String, false).matcher(v[0] as String); if (!m.find()) null else if (m.groupCount() >= 1) m.group(1) else m.group() }
             } else substrFn(a, name, args)
@@ -271,7 +284,7 @@ internal object Functions {
             "current_database" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.databaseName } }
             "current_user", "user", "current_role" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.currentUserName() } }
             "session_user" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.sessionUserName() } }
-            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: typeNamedCall(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: LongTailFunctions.call(a, name, args) ?: typeNamedCall(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
         }
     }
 

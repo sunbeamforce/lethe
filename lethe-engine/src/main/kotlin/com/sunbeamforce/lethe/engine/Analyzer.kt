@@ -410,7 +410,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         }
     }
 
-    private fun binary(op: String, l0: Bound, r0: Bound): Bound {
+    internal fun binary(op: String, l0: Bound, r0: Bound): Bound {
         BitFunctions.binary(this, op, l0, r0)?.let { return it }
         TimeTzFunctions.binary(this, op, l0, r0)?.let { return it }
         MoneyFunctions.binary(this, op, l0, r0)?.let { return it }
@@ -484,9 +484,10 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         }
     }
 
-    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode") + JsonOps.srfNames
+    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts") + JsonOps.srfNames
 
-    private fun srfCall(e: Expr.Call, scope: Scope): Bound {
+    private fun srfCall(e0: Expr.Call, scope: Scope): Bound {
+        val e = SrfRewrites.rewrite(e0)
         val ctx = srfs!!
         val callsBefore = ctx.calls.size
         val args = e.args.map { bind(it, scope) }
