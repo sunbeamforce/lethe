@@ -60,6 +60,7 @@ internal object Casts {
             if (c > BigDecimal(Long.MAX_VALUE) || c < BigDecimal(Long.MIN_VALUE)) throw PgException(SqlState.NUMERIC_VALUE_OUT_OF_RANGE, "money out of range")
             return c.toLong()
         }
+        if (from === Jsonb && (to is NumericType || to === Int2 || to === Int4 || to === Int8 || to === Float4 || to === Float8 || to === Bool)) return jsonbScalar(value as JsonbValue, to, session)
         if (to is LimitedText) return castToLimited(value, from, to, session)
         if (to is NumericType) return numericTarget(value, from, to)
         if (from === to) return value
@@ -81,6 +82,15 @@ internal object Casts {
             Date, Time, Timestamp, Timestamptz, Interval -> TemporalCasts.cast(value, from, to, session)
             else -> noCast(from, to)
         }
+    }
+
+    /** `jsonb` to a number or `boolean`: only a JSON number (or boolean) converts. */
+    private fun jsonbScalar(v: JsonbValue, to: PgType, session: Session): Any {
+        val j = v.json
+        fun bad(): Nothing = throw PgException("22023", "cannot cast jsonb ${when (j) { is com.sunbeamforce.lethe.sql.Json.Obj -> "object"; is com.sunbeamforce.lethe.sql.Json.Arr -> "array"; is com.sunbeamforce.lethe.sql.Json.Str -> "string"; is com.sunbeamforce.lethe.sql.Json.Num -> "numeric"; is com.sunbeamforce.lethe.sql.Json.Bool -> "boolean"; else -> "null" }} to type ${TypeSupport.display(to)}")
+        if (to === Bool) return (j as? com.sunbeamforce.lethe.sql.Json.Bool)?.value ?: bad()
+        val n = (j as? com.sunbeamforce.lethe.sql.Json.Num) ?: bad()
+        return cast(NumericType.parseText(n.text), NumericType.UNCONSTRAINED, to, session)!!
     }
 
     private fun noCast(from: PgType, to: PgType): Nothing = throw PgException(SqlState.CANNOT_COERCE, "cannot cast type ${from.name} to ${to.name}")

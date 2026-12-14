@@ -501,6 +501,10 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             } else SrfCall(bound, RecordType(fn.columns)) { row, c -> c.env.callSetFunction(fn, bound.map { it.eval(row, c) }).map { it.toList() } }
         } else when (e.name.name) {
             "generate_series" -> { val (t, gen) = TableFunctions.generateSeries(this, args); SrfCall(args, t) { row, c -> gen(row, c) } }
+            "jsonb_path_query", "jsonb_path_query_tz" -> {
+                val arr = JsonOps.pathQueryArray(this, e.name.name, args)
+                SrfCall(listOf(arr), Jsonb) { row, c -> arr.eval(row, c)?.let { v -> (JsonOps.parse(v) as com.sunbeamforce.lethe.sql.Json.Arr).elements.map { JsonbValue(Jsonb.normalize(it)) } } ?: emptyList() }
+            }
             in JsonOps.srfNames -> {
                 val f = JsonOps.setFunction(e.name.name)!!
                 if (args.size != 1 || !(args[0].type === Jsonb || args[0].type === JsonType || args[0].type === UnknownType)) throw PgException(SqlState.UNDEFINED_FUNCTION, "function ${e.name.name}(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")

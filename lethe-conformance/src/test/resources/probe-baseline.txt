@@ -17,7 +17,8 @@ ddl-table-inheritance
 ddl-text-search-config
 program-event-trigger
 program-plpython-pl-language
-query-jsonpath
+query-jsonpath-datetime
+query-jsonpath-keyvalue
 query-sql-json-json-array
 tx-two-phase-commit
 types-array-of-composite

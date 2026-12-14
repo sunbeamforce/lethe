@@ -426,6 +426,11 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val col = f.columnAliases.firstOrNull() ?: f.alias ?: name
             return FromPlan(Scope(listOf(ScopeColumn(f.alias ?: name, col, at.element, 0)))) { ctx, _ -> ((arg.eval(emptyArray(), ctx) as List<*>?) ?: emptyList<Any?>()).map { arrayOf(it) } }
         }
+        if (name == "jsonb_path_query" || name == "jsonb_path_query_tz") {
+            val arr = JsonOps.pathQueryArray(a, name, f.call.args.map { a.bind(it, argScope) })
+            val q = f.alias ?: name
+            return FromPlan(Scope(listOf(ScopeColumn(q, f.columnAliases.firstOrNull() ?: f.alias ?: name, Jsonb, 0)))) { ctx, _ -> arr.eval(emptyArray(), ctx)?.let { v -> (JsonOps.parse(v) as Json.Arr).elements.map { arrayOf<Any?>(JsonbValue(Jsonb.normalize(it))) } } ?: emptyList() }
+        }
         if (name in JsonOps.srfNames || name in JsonOps.eachNames) {
             if (f.call.args.size != 1) throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name does not exist")
             val arg0 = a.bind(f.call.args[0], argScope)
@@ -1081,6 +1086,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val groupBound0 = if (expansion != null) expansion.first.map { e -> e to a.defaultType(a.bind(e, scope)) } else st.groupBy.map { g -> val e = resolveItem(g); e to a.defaultType(a.bind(e, scope)) }
         // grouping by a table's whole primary key (or a unique key of not-null columns) makes its other columns dependent: they join the grouping as extra keys
         val dependents = if (usesSets) emptyList() else functionalDependents(st, scope, groupBound0.map { it.first })
+        groupBound0.forEach { requireEquality(it.second.type) }
         val groupBound = groupBound0 + dependents.map { it to a.defaultType(a.bind(it, scope)) } + (if (usesSets) listOf(Expr.Const(Expr.Const.Kind.STRING, "grouping set mask") to (BConst(0L, Int8) as Bound)) else emptyList())
         val g = Grouping(scope, groupBound.map { it.first }, groupBound.map { it.second.type })
         if (usesSets) g.setExprCount = groupBound0.size

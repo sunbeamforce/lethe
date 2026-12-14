@@ -30,7 +30,12 @@ internal object JsonOps {
 
     fun binary(a: Analyzer, op: String, l0: Bound, r0: Bound): Bound {
         val lt = l0.type
-        if (op == "@?" || op == "@@") throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "operator $op (jsonpath) is not supported yet")
+        if (op == "@?" || op == "@@") {
+            val target = if (lt === UnknownType) a.coerce(l0, Jsonb) else l0
+            if (target.type !== Jsonb) err(op, lt, r0.type)
+            val path = a.coerce(r0, JsonPathType)
+            return BCall(Bool, listOf(target, path), true, op) { v, _ -> pathResult(if (op == "@?") "jsonb_path_exists" else "jsonb_path_match", parse(v[0]), v[1] as JsonPathValue, null, true) }
+        }
         val left = if (lt === UnknownType) a.coerce(l0, Jsonb) else l0
         if (!isJson(left.type)) { if (op == "||" && r0.type === Jsonb) { /* text || jsonb falls through below */ } else err(op, lt, r0.type) }
         val raw = left.type === JsonType
@@ -236,6 +241,31 @@ internal object JsonOps {
         else -> Json.Str(type.format(v, session))
     }
 
+    /** `jsonb_path_exists`, `_match`, `_query_array` and `_query_first` on already evaluated arguments; null stands for SQL NULL (an error that `silent` hides). */
+    private fun pathResult(fn: String, target: Json, path: JsonPathValue, vars: Json?, silent: Boolean): Any? {
+        val items = try { JsonPaths.query(target, path, vars, silent) } catch (e: JsonPaths.JsonPathFailed) { return when (fn) { "jsonb_path_query_array" -> jv(Json.Arr(emptyList())); else -> null } }
+        return when (fn) {
+            "jsonb_path_exists" -> items.isNotEmpty()
+            "jsonb_path_match" -> if (items.size == 1 && items[0] is Json.Bool) (items[0] as Json.Bool).value else if (items.size == 1 && items[0] == Json.Null) null
+                else if (silent) null else throw PgException("22038", "single boolean result is expected")
+            "jsonb_path_query_array" -> jv(Json.Arr(items))
+            else -> items.firstOrNull()?.let { jv(it) }
+        }
+    }
+
+    /** `jsonb_path_*` arguments: (target jsonb, path jsonpath [, vars jsonb [, silent boolean]]). */
+    fun pathArguments(a: Analyzer, name: String, args: List<Bound>): List<Bound> {
+        if (args.size !in 2..4) throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+        if (args[1].type !== UnknownType && args[1].type !== JsonPathType) throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+        return listOfNotNull(a.coerce(args[0], Jsonb), a.coerce(args[1], JsonPathType), args.getOrNull(2)?.let { a.coerce(it, Jsonb) }, args.getOrNull(3)?.let { a.coerce(it, Bool) })
+    }
+
+    /** The items `jsonb_path_query` returns, as a jsonb array (the set-returning call unnests it). */
+    fun pathQueryArray(a: Analyzer, name: String, args: List<Bound>): Bound {
+        val bound = pathArguments(a, name, args)
+        return BCall(Jsonb, bound, true, name) { v, _ -> pathResult("jsonb_path_query_array", parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
+    }
+
     // ---- functions ----
     fun call(a: Analyzer, name: String, args: List<Bound>): Bound? {
         fun noFn(): Nothing = throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist").also { it.hint = "No function matches the given name and argument types. You might need to add explicit type casts." }
@@ -244,6 +274,12 @@ internal object JsonOps {
         fun jOut(j: Json): Any = if (jsonResult === JsonType) compactText(j) else jv(j)
         fun jsonArg(i: Int): Bound = if (isJson(args[i].type)) args[i] else if (args[i].type === UnknownType) a.coerce(args[i], Jsonb) else noFn()
         return when (name) {
+            "jsonb_path_exists", "jsonb_path_exists_tz", "jsonb_path_match", "jsonb_path_match_tz", "jsonb_path_query_array", "jsonb_path_query_array_tz", "jsonb_path_query_first", "jsonb_path_query_first_tz" -> {
+                val base = name.removeSuffix("_tz")
+                val bound = pathArguments(a, name, args)
+                BCall(if (base == "jsonb_path_exists" || base == "jsonb_path_match") Bool else Jsonb, bound, true, name) { v, _ ->
+                    pathResult(base, parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
+            }
             "jsonb_typeof", "json_typeof" -> { arity(1); BCall(Text, listOf(jsonArg(0)), true, name) { v, _ -> when (parse(v[0])) { is Json.Obj -> "object"; is Json.Arr -> "array"; is Json.Str -> "string"; is Json.Num -> "number"; is Json.Bool -> "boolean"; Json.Null -> "null" } } }
             "jsonb_array_length", "json_array_length" -> { arity(1); BCall(Int4, listOf(jsonArg(0)), true, name) { v, _ -> (parse(v[0]) as? Json.Arr)?.elements?.size ?: throw PgException("22023", "cannot get array length of a ${kind(parse(v[0]))}") } }
             "jsonb_pretty" -> { arity(1); BCall(Text, listOf(a.coerce(jsonArg(0), Jsonb)), true, name) { v, _ -> StringBuilder().also { pretty(parse(v[0]), 0, it) }.toString() } }
@@ -325,7 +361,7 @@ internal object JsonOps {
         "jsonb_object_keys", "json_object_keys" -> { j -> (j as? Json.Obj)?.let { o -> parse(jb(o)).let { (it as Json.Obj).fields.keys.toList() } } ?: throw PgException("22023", "cannot call $name on a ${kind(j)}") }
         else -> null
     }
-    val srfNames = setOf("jsonb_array_elements", "json_array_elements", "jsonb_array_elements_text", "json_array_elements_text", "jsonb_object_keys", "json_object_keys")
+    val srfNames = setOf("jsonb_array_elements", "json_array_elements", "jsonb_array_elements_text", "json_array_elements_text", "jsonb_object_keys", "json_object_keys", "jsonb_path_query", "jsonb_path_query_tz")
     val eachNames = setOf("jsonb_each", "json_each", "jsonb_each_text", "json_each_text")
     /** `jsonb_each` and friends: (key, value) rows, for FROM. */
     fun each(name: String, j: Json): List<Array<Any?>> {

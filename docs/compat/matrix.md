@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-132 corpora, 7935 statements.
+134 corpora, 8576 statements.
 
 | Area | Statements |
 |---|---|
@@ -64,6 +64,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | interval arithmetic | 5 |
 | jsonb functions | 65 |
 | jsonb operators | 9 |
+| jsonpath core | 380 |
+| jsonpath semantics | 261 |
 | key name collisions | 73 |
 | large objects | 48 |
 | lateral and unnest | 33 |

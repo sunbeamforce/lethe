@@ -16,7 +16,7 @@ internal object TextSearchSql {
     private fun defaultConfig(c: EvalContext): String = TextSearch.config((c.env as EngineSession).settingsSnapshot()["default_text_search_config"] ?: "english")
 
     fun handlesBinary(op: String, l: PgType, r: PgType): Boolean = when (op) {
-        "@@", "@@@" -> true
+        "@@", "@@@" -> l !== Jsonb          // jsonb @@ jsonpath is the SQL/JSON predicate check
         "||" -> (l === TsVectorType || l === TsQueryType) || (r === TsVectorType || r === TsQueryType)
         "&&", "<->" -> l === TsQueryType || r === TsQueryType
         "@>", "<@" -> l === TsQueryType || r === TsQueryType

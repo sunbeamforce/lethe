@@ -115,6 +115,7 @@ internal object TypeSupport {
             "regdictionary" -> RegObjType.RegDictionary
             "record" -> RecordType(emptyList())
             "jsonb" -> Jsonb
+            "jsonpath" -> JsonPathType
             "refcursor" -> Refcursor
             "tsvector" -> TsVectorType
             "tsquery" -> TsQueryType
@@ -185,6 +186,7 @@ internal object TypeSupport {
         is PgTimeTz -> a.compareTo(b as PgTimeTz)
         is PgPoint, is PgLine, is PgLseg, is PgBox, is PgPath, is PgPolygon, is PgCircle -> throw PgException(SqlState.UNDEFINED_FUNCTION, "could not identify an ordering operator for type ${ if (a is PgPoint) "point" else if (a is PgLine) "line" else if (a is PgLseg) "lseg" else if (a is PgBox) "box" else if (a is PgPath) "path" else if (a is PgPolygon) "polygon" else "circle" }")
         is PgXml -> throw PgException(SqlState.UNDEFINED_FUNCTION, "could not identify an ordering operator for type xml")
+        is JsonPathValue -> throw PgException(SqlState.UNDEFINED_FUNCTION, "could not identify an ordering operator for type jsonpath")
         is PgU64 -> a.compareTo(b as PgU64)
         is PgTid -> a.compareTo(b as PgTid)
         is PgReg -> a.compareTo(b as PgReg)

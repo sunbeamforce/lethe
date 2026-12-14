@@ -309,14 +309,14 @@ internal object Arithmetic {
     private fun special(x: PgNumeric, y: PgNumeric): PgNumeric =
         if (x === PgNumeric.NaN || y === PgNumeric.NaN) PgNumeric.NaN else throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "arithmetic on numeric infinity is not supported yet")
 
-    private fun numDiv(x: PgNumeric, y: PgNumeric): PgNumeric {
+    internal fun numDiv(x: PgNumeric, y: PgNumeric): PgNumeric {
         if (x !is PgNumeric.Finite || y !is PgNumeric.Finite) return special(x, y)
         if (y.value.signum() == 0) throw PgException.divisionByZero()
         if (x.value.signum() == 0) return PgNumeric.Finite(BigDecimal.ZERO.setScale(divScale(x.value, y.value)))
         return PgNumeric.Finite(x.value.divide(y.value, divScale(x.value, y.value), RoundingMode.HALF_UP))
     }
 
-    private fun numMod(x: PgNumeric, y: PgNumeric): PgNumeric {
+    internal fun numMod(x: PgNumeric, y: PgNumeric): PgNumeric {
         if (x !is PgNumeric.Finite || y !is PgNumeric.Finite) return special(x, y)
         if (y.value.signum() == 0) throw PgException.divisionByZero()
         return PgNumeric.Finite(x.value.remainder(y.value).let { if (it.scale() < maxOf(x.value.scale(), y.value.scale())) it.setScale(maxOf(x.value.scale(), y.value.scale())) else it })
