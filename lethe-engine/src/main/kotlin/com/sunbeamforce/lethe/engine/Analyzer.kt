@@ -397,7 +397,12 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
 
     // ---- operators ---------------------------------------------------------------------------------------------------------------------
 
-    private fun noOperator(op: String, l: PgType, r: PgType?): Nothing =
+    private fun noOperator(op: String, l: PgType, r: PgType?): Nothing {
+        // two untyped literals fit several arithmetic operators equally well: PostgreSQL calls that ambiguous, not missing
+        if (l === UnknownType && r === UnknownType && op in setOf("+", "-", "*", "/", "%", "^")) throw PgException("42725", "operator is not unique: unknown $op unknown").also { it.hint = "Could not choose a best candidate operator. You might need to add explicit type casts." }
+        noOperator0(op, l, r)
+    }
+    private fun noOperator0(op: String, l: PgType, r: PgType?): Nothing =
         throw PgException(SqlState.UNDEFINED_FUNCTION, if (r == null) "operator does not exist: $op ${TypeSupport.display(l)}" else "operator does not exist: ${TypeSupport.display(l)} $op ${TypeSupport.display(r)}")
 
     private fun unary(op: String, a: Bound): Bound {
@@ -424,6 +429,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         RangeFunctions.binary(this, op, l0, r0)?.let { return it }
         if (op in rowOps && (Rows.isRow(l0) || l0 is BRowSubquery) && (Rows.isRow(r0) || r0 is BRowSubquery)) return Rows.compare(this, op, Rows.fields(l0), Rows.fields(r0))
         if (op in rowOps && (l0.type is RecordType || r0.type is RecordType)) return recordCompare(op, l0, r0)
+        Trigrams.binary(this, op, l0, r0)?.let { return it }
         if (TextSearchSql.handlesBinary(op, l0.type, r0.type)) return TextSearchSql.binary(this, op, l0, r0)
         if (JsonOps.handlesBinary(op, l0.type, r0.type)) return JsonOps.binary(this, op, l0, r0)
         when (op) {

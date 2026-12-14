@@ -1,7 +1,6 @@
 admin-explain-analyze
 admin-extension-hstore
 admin-extension-ltree
-admin-extension-pg-trgm
 admin-extension-tablefunc
 admin-foreign-data-wrapper
 admin-pg-get-viewdef-ruledef
