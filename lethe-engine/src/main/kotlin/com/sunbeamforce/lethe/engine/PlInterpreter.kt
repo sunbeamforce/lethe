@@ -7,6 +7,9 @@ import com.sunbeamforce.lethe.sql.Json
 import com.sunbeamforce.lethe.sql.ParseOutcome
 import com.sunbeamforce.lethe.sql.PgQuery
 
+/** What a procedure with OUT or INOUT parameters hands back to CALL: the values of those parameters when it ended. */
+internal class ProcedureOut(val values: List<Any?>)
+
 /** Runs user-defined functions: PL/pgSQL by walking the parse tree libpg_query produces, SQL functions by executing their statements. */
 internal class PlInterpreter(private val s: EngineSession) {
     private sealed class Ctl {
@@ -55,8 +58,11 @@ internal class PlInterpreter(private val s: EngineSession) {
         val sig = ins.withIndex().joinToString(", ") { (i, p) -> (if (p.mode == "IN") "" else p.mode.lowercase() + " ") + (if ((p.type === Refcursor || (p.type is RecordType && (p.type as RecordType).typeName != null)) && p.name != null) "\"lethe_arg$i\" text" else (p.name?.let { n -> "\"" + n.replace("\"", "\"\"") + "\" " } ?: "") + render(p.type)) }
         val refcursors = ins.filter { (it.type === Refcursor || (it.type is RecordType && (it.type as RecordType).typeName != null)) && it.name != null }
         val body = if (refcursors.isEmpty()) body0 else "declare " + refcursors.joinToString(" ") { "\"" + it.name!!.replace("\"", "\"\"") + "\" " + (if (it.type === Refcursor) "refcursor" else "record") + ";" } + " begin " + body0.trimEnd().trimEnd(';') + "; end"
+        val outParams = fn.params.filter { it.mode == "OUT" || it.mode == "INOUT" }
         val ret = when (fn.returnKind) {
-            ReturnKind.VOID -> "void"; ReturnKind.TRIGGER -> "trigger"
+            // 18 and later compile that a function with OUT parameters returns their type; a procedure's result is its OUT values
+            ReturnKind.VOID -> if (fn.procedure && outParams.isNotEmpty() && s.engine.version.major >= 18) (if (outParams.size == 1) render(outParams[0].type) else "record") else "void"
+            ReturnKind.TRIGGER -> "trigger"
             ReturnKind.SCALAR -> render(fn.returnType!!); ReturnKind.SET_SCALAR -> "setof " + render(fn.returnType!!)
             ReturnKind.SET_ROWS -> if (fn.params.any { it.mode == "TABLE" }) "table(" + fn.params.filter { it.mode == "TABLE" }.joinToString(", ") { "\"" + (it.name ?: "column") + "\" " + render(it.type) } + ")" else "setof record"
         }
@@ -137,18 +143,20 @@ internal class PlInterpreter(private val s: EngineSession) {
     }
 
     /** Runs a scalar or void function and returns its value. */
-    fun call(fn: UserFunction, args: List<Any?>): Any? {
+    fun call(fn: UserFunction, args: List<Any?>, atomic: Boolean = !fn.procedure): Any? {
         if (fn.strict && args.any { it == null }) return null
         return when (fn.language) {
             "plpgsql" -> {
                 val prog = program(fn); val f = newFrame(fn, prog, args)
-                withFrame(f) {
+                val savedControl = s.txControlOk; if (atomic) s.txControlOk = false          // a function (unlike a procedure or a DO block) cannot end the transaction
+                try { withFrame(f) {
                     initDefaults(f, fn.params.size)
                     when (val c = execBlock(f, prog.action, true)) {
                         is Ctl.Ret -> c.value
                         else -> if (fn.returnKind == ReturnKind.VOID || fn.procedure) Unit else if (outSlot(fn) >= 0) f.values[outSlot(fn)] else throw PgException("2F005", "control reached end of function without RETURN")
                     }.let { if (fn.returnKind == ReturnKind.VOID) Unit else recordResult(fn, it) }
-                }
+                        .let { r -> if (fn.procedure) fn.params.indices.filter { fn.params[it].mode == "OUT" || fn.params[it].mode == "INOUT" }.takeIf { it.isNotEmpty() }?.let { idx -> ProcedureOut(idx.map { f.values[it] }) } ?: r else r }
+                } } finally { s.txControlOk = savedControl }
             }
             "sql" -> callSql(fn, args).let { rows -> if (fn.returnKind == ReturnKind.VOID) Unit else if (fn.returnType is RecordType) rows.firstOrNull()?.let { r -> recordResult(fn, r.toList()) } else rows.firstOrNull()?.firstOrNull() }
             else -> unsupported("language ${fn.language}")
@@ -176,13 +184,14 @@ internal class PlInterpreter(private val s: EngineSession) {
         if (prog.oldSlot >= 0) f.values[prog.oldSlot] = old?.let { PlRecord(cols, it.copyOf()) } ?: if (def.forEachRow) absent() else null
         val foundIdx = prog.datums.indexOfFirst { it.name == "found" && it.kind == PlDatum.Kind.VAR }
         if (foundIdx >= 0) f.values[foundIdx] = false
-        return withFrame(f) {
+        val savedControl = s.txControlOk; s.txControlOk = false
+        try { return withFrame(f) {
             initDefaults(f, 0)
             when (val c = execBlock(f, prog.action, true)) {
                 is Ctl.Ret -> c.value as? PlRecord
                 else -> throw PgException("2F005", "control reached end of trigger procedure without RETURN")
             }
-        }
+        } } finally { s.txControlOk = savedControl }
     }
 
     /** Runs a set-returning function and returns its rows. */
@@ -191,7 +200,8 @@ internal class PlInterpreter(private val s: EngineSession) {
         return when (fn.language) {
             "plpgsql" -> {
                 val prog = program(fn); val f = newFrame(fn, prog, args)
-                withFrame(f) { initDefaults(f, fn.params.size); execBlock(f, prog.action, true); f.resultRows }
+                val savedControl = s.txControlOk; s.txControlOk = false
+                try { withFrame(f) { initDefaults(f, fn.params.size); execBlock(f, prog.action, true); f.resultRows } } finally { s.txControlOk = savedControl }
             }
             "sql" -> callSql(fn, args).map { r -> r }
             else -> unsupported("language ${fn.language}")
@@ -263,7 +273,7 @@ internal class PlInterpreter(private val s: EngineSession) {
     /** Runs the body of `DO` once. */
     fun runDo(body: String) {
         val fn = UserFunction("public", "lethe_do", emptyList(), ReturnKind.VOID, null, emptyList(), "plpgsql", body, false, "volatile", false)
-        call(fn, emptyList())
+        call(fn, emptyList(), atomic = false)
     }
 
     private fun initDefaults(f: PlFrame, from: Int) {
@@ -343,7 +353,7 @@ internal class PlInterpreter(private val s: EngineSession) {
             "PLpgSQL_stmt_dynexecute" -> { execDynamic(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_call" -> { runStatementText(f, v["expr"]!!["PLpgSQL_expr"]!!["query"]!!.str!!, line); Ctl.Next }
             "PLpgSQL_stmt_getdiag" -> { getDiag(f, v); Ctl.Next }
-            "PLpgSQL_stmt_commit", "PLpgSQL_stmt_rollback" -> unsupported("transaction control (COMMIT, ROLLBACK)")
+            "PLpgSQL_stmt_commit", "PLpgSQL_stmt_rollback" -> { s.plEndTransaction(k == "PLpgSQL_stmt_commit", v["chain"]?.let { it is Json.Bool && it.value } == true); Ctl.Next }
             "PLpgSQL_stmt_open" -> { openCursor(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_fetch" -> { fetchCursor(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_close" -> { s.cursors.close(cursorName(f, v)); Ctl.Next }

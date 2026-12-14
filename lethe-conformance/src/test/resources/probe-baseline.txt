@@ -17,7 +17,6 @@ ddl-table-inheritance
 ddl-text-search-config
 program-event-trigger
 program-plpython-pl-language
-program-procedure-with-transaction-control
 query-jsonpath
 query-sql-json-json-array
 tx-two-phase-commit

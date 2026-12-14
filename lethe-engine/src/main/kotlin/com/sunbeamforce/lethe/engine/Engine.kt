@@ -148,9 +148,28 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     /**
      * Runs [body] as a sub-transaction: if it throws, everything it did is undone and the exception propagates (an EXCEPTION block catches it), as a savepoint would.
      */
+    /** True while procedures may end the transaction: a top-level `CALL` or `DO` outside a transaction block, reached only through procedures. */
+    internal var txControlOk = false
+    private var subtransactionDepth = 0
+    /** Not inside BEGIN ... COMMIT or a multi-statement query: the implicit transaction of a single statement does not count. */
+    private fun outsideTransactionBlock() = !explicit || (implicit && !implicitBlock)
+
+    /** `COMMIT` or `ROLLBACK` (optionally `AND CHAIN`) inside a procedure: ends the transaction the `CALL` runs in and starts the next one. */
+    internal fun plEndTransaction(commit: Boolean, chain: Boolean) {
+        if (subtransactionDepth > 0) throw PgException("2D000", "cannot ${if (commit) "commit" else "roll back"} while a subtransaction is active")
+        if (!txControlOk) throw PgException("2D000", "invalid transaction termination")
+        val iso = txIsolation; val ro = txReadOnly; val def = txDeferrable
+        try { finish(commit) }
+        finally {
+            xid = mgr.begin(); family.clear(); family += xid; txStart = engine.nowMicros(); xactStartMicros = txStart          // the statement goes on in a new transaction, as if it were a new autocommit statement
+            if (chain) { txIsolation = iso; txReadOnly = ro; txDeferrable = def }
+        }
+    }
+
     internal fun <T> subtransaction(body: () -> T): T {
         val familyIndex = family.size; val undoIndex = undo.size; val parentXid = xid
         xid = mgr.begin(family[0]); family += xid
+        subtransactionDepth++
         try { return body() }
         catch (e: PgException) {
             mgr.abortAll(family.subList(familyIndex, family.size).toList()); db.advisory.wakeAll(); db.tableLocks.wakeAll()
@@ -158,7 +177,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             while (undo.size > undoIndex) undo.removeAt(undo.size - 1).invoke()
             xid = mgr.begin(family[0]); family += xid
             throw e
-        }
+        } finally { subtransactionDepth-- }
     }
 
     private var viewDepth = 0
@@ -1047,12 +1066,18 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropFunction -> prepared(null) { checkWritable("DROP FUNCTION"); schemaChanged { ddl.dropFunction(stmt) } }
             is S.Do -> prepared(null) {
                 if (stmt.language != "plpgsql") throw PgException(SqlState.UNDEFINED_OBJECT, "language \"${stmt.language}\" does not exist")
-                pl.runDo(stmt.body); Result.Command("DO")
+                val saved = txControlOk; txControlOk = if (plFrames.isEmpty()) outsideTransactionBlock() else saved
+                try { pl.runDo(stmt.body) } finally { txControlOk = saved }
+                Result.Command("DO")
             }
             is S.Call -> {
                 val cands = db.functionsNamed(stmt.name.schema ?: "public", stmt.name.name).ifEmpty { throw PgException(SqlState.UNDEFINED_FUNCTION, "procedure ${stmt.name.name} does not exist") }
                 val (fn, bound) = UserFunctions.resolve(a, cands, stmt.args.map { a.bind(it, Scope.EMPTY) }) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "procedure ${stmt.name.name} does not exist")
-                prepared(null) { params -> val ctx = EvalContext(params.toTypedArray(), this); val callArgs = bound.map { it.eval(emptyArray(), ctx) }; enforce.invoke(fn) { pl.call(fn, callArgs) }; Result.Command("CALL") }
+                val outParams = fn.params.withIndex().filter { it.value.mode == "OUT" || it.value.mode == "INOUT" }
+                val outColumns = if (outParams.isEmpty()) null else outParams.map { (i, p) -> ColumnInfo(p.name ?: "column${i + 1}", p.type) }
+                prepared(outColumns) { params -> val ctx = EvalContext(params.toTypedArray(), this); val callArgs = bound.map { it.eval(emptyArray(), ctx) }; val saved = txControlOk; txControlOk = if (plFrames.isEmpty()) outsideTransactionBlock() else saved
+                    val result = try { enforce.invoke(fn) { pl.call(fn, callArgs) } } finally { txControlOk = saved }
+                    if (outColumns != null && result is ProcedureOut) Result.Rows(outColumns, listOf(result.values.toTypedArray()), "CALL") else Result.Command("CALL") }
             }
             is S.CreateRange -> prepared(null) { checkWritable("CREATE TYPE"); schemaChanged { ddl.createRange(stmt) } }
             is S.CreateComposite -> prepared(null) { checkWritable("CREATE TYPE"); schemaChanged { ddl.createComposite(stmt) } }

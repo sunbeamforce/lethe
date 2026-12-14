@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-131 corpora, 7885 statements.
+132 corpora, 7935 statements.
 
 | Area | Statements |
 |---|---|
@@ -107,6 +107,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | privileges leftovers | 118 |
 | privileges metadata | 68 |
 | privileges model | 251 |
+| procedure transaction control | 50 |
 | range operators | 41 |
 | ranges | 67 |
 | readonly temp writes | 89 |
@@ -313,7 +314,6 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * timestamp with time zone
 * timestamps cannot be binned into intervals containing months or years
 * to_char pattern \
-* transaction control (COMMIT, ROLLBACK)
 * transition tables
 * triggers on partitioned tables are not supported yet
 * TRUNCATE ... CASCADE is not supported yet
