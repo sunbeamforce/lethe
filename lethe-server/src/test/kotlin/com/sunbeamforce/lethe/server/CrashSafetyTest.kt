@@ -149,3 +149,18 @@ class PartitionOfColumnOptionsTest {
             .let { c.createStatement().use { st -> st.execute(it) }; "create table id_child partition of id_parent (f3 with options generated always as identity) for values from ('2016-07-01') to ('2016-08-01')" }))
     } }
 }
+
+class TidComparisonTest {
+    private fun ctids(c: Connection, where: String): List<String> =
+        c.createStatement().use { st -> st.executeQuery("select ctid::text from tidscan where $where order by ctid").use { rs -> buildList { while (rs.next()) add(rs.getString(1)) } } }
+
+    @Test fun ctidCanBeComparedAndFiltered() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { it.execute("create table tidscan (id int)"); it.execute("insert into tidscan values (1), (2), (3)") }
+        assertEquals(listOf("(0,1)"), ctids(c, "ctid = '(0,1)'"))
+        assertEquals(listOf("(0,1)"), ctids(c, "'(0,1)' = ctid"))
+        assertEquals(listOf("(0,1)", "(0,2)"), ctids(c, "ctid = any(array['(0,1)', '(0,2)']::tid[])"))
+        assertEquals(listOf("(0,2)", "(0,3)"), ctids(c, "ctid >= '(0,2)'"))
+        assertEquals(listOf("(0,1)", "(0,2)", "(0,3)"), ctids(c, "ctid < '(1,0)'"))
+        assertEquals(listOf("(0,1)", "(0,3)"), ctids(c, "(id = 3 and ctid in ('(0,2)', '(0,3)')) or (ctid = '(0,1)' and id = 1)"))
+    } }
+}
