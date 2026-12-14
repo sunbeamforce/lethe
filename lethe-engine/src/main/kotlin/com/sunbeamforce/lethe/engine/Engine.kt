@@ -891,6 +891,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 val t = tableOf(QName(if (st.names.size == 3) st.names[0] else null, st.names[st.names.size - 2]))
                 if (t.policies.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "policy \"${st.names.last()}\" for table \"${t.name}\" does not exist")
             }
+            "OBJECT_DOMCONSTRAINT" -> {
+                val domainName = st.names.dropLast(1).joinToString(".")
+                val d = db.domainType(domainName) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${st.names.dropLast(1).last()}\" does not exist")
+                if (d.checks.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "constraint \"${st.names.last()}\" for domain ${d.name} does not exist")
+            }
             "OBJECT_TABLE", "OBJECT_COLUMN" -> {
                 val tn = if (st.objectType == "OBJECT_TABLE") st.names else st.names.dropLast(1)
                 val t = tableOf(QName(if (tn.size == 2) tn[0] else null, tn.last()))

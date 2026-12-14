@@ -235,3 +235,15 @@ class TriggerRecordFormatTest {
         }
     } }
 }
+
+class CommentOnDomainConstraintTest {
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+
+    @Test fun commentOnConstraintOnDomain() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { it.execute("create domain d1 as int"); it.execute("alter domain d1 add constraint c1 check (value > 0)") }
+        assertEquals(null, state(c, "comment on constraint c1 on domain d1 is 'ok'"))
+        assertEquals("42704", state(c, "comment on constraint nope on domain d1 is 'x'"))
+        assertEquals("42704", state(c, "comment on constraint c1 on domain nodom is 'x'"))
+        assertEquals(null, state(c, "comment on constraint c1 on domain d1 is null"))
+    } }
+}

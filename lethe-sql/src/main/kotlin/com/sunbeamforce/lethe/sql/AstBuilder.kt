@@ -176,7 +176,7 @@ internal object AstBuilder {
             "CheckPointStmt" -> Utility("CHECKPOINT")
             "CreateTableSpaceStmt" -> Utility("CREATE TABLESPACE", name = v["tablespacename"]!!.str)
             "VacuumStmt" -> Maintenance(v["is_vacuumcmd"]?.let { it is Json.Bool && it.value } ?: false, v["rels"]?.items?.mapNotNull { r -> r["VacuumRelation"]?.get("relation")?.let(::qname) } ?: emptyList())
-            "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::strings) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second) }
+            "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::commentNames) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second) }
             "DiscardStmt" -> Discard(when (v["target"]!!.str) { "DISCARD_ALL" -> "ALL"; "DISCARD_PLANS" -> "PLANS"; "DISCARD_SEQUENCES" -> "SEQUENCES"; "DISCARD_TEMP" -> "TEMP"; else -> unsupported("DISCARD", v) })
             "DeallocateStmt" -> Deallocate(v["name"]?.str)
             "ListenStmt" -> Listen(v["conditionname"]!!.str!!)
@@ -187,6 +187,9 @@ internal object AstBuilder {
     }
 
     // ---- names and types -------------------------------------------------------------------------------------------------------------
+
+    /** The names in the object of COMMENT ON: strings, and for `CONSTRAINT c ON DOMAIN d` the domain's type name first. */
+    private fun commentNames(list: Json): List<String> = list.items.flatMap { it["String"]?.let { n -> listOf(n["sval"]!!.str!!) } ?: strings(it["TypeName"]?.get("names")) }
 
     private fun strings(list: Json?): List<String> = list?.items?.map { it["String"]!!["sval"]!!.str!! } ?: emptyList()
 
