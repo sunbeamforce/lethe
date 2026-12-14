@@ -63,7 +63,12 @@ internal class PlInterpreter(private val s: EngineSession) {
         return "create function lethe_fn($sig) returns $ret language plpgsql as \$lethe\$$body\$lethe\$"
     }
 
-    private fun typeOf(typname: String): PgType? = try { s.resolveTypeName(typname.trim()) } catch (e: PgException) { throw e } catch (e: Exception) { null }
+    /** PostgreSQL 18 and later name a variable's type as the catalog does (`_int4`, `bool`), earlier majors as it was written (`int[]`); an array's catalog name is `_` and its element's. */
+    private fun typeOf(typname: String): PgType? {
+        val name = typname.trim()
+        val array = name.length > 1 && name[0] == '_' && !name.contains('.') && !name.contains('"')
+        return try { s.resolveTypeName(if (array) name.substring(1) + "[]" else name) } catch (e: PgException) { throw e } catch (e: Exception) { null }
+    }
 
     fun program(fn: UserFunction): PlProgram {
         fn.program?.let { return it }
@@ -78,16 +83,16 @@ internal class PlInterpreter(private val s: EngineSession) {
         val datums = f["datums"]!!.items.map { d ->
             val (k, v) = (d as Json.Obj).fields.entries.first()
             when (k) {
-                "PLpgSQL_var" -> PlDatum(PlDatum.Kind.VAR, v["refname"]?.str, typeOf(v["datatype"]?.get("PLpgSQL_type")?.get("typname")?.str ?: "text") ?: Text, (v["lineno"] as? Json.Num)?.int ?: 0,
+                "PLpgSQL_var" -> PlDatum(PlDatum.Kind.VAR, if (v["promise"] != null) null else v["refname"]?.str, typeOf(v["datatype"]?.get("PLpgSQL_type")?.get("typname")?.str ?: "text") ?: Text, (v["lineno"] as? Json.Num)?.int ?: 0,
                     v["default_val"]?.get("PLpgSQL_expr")?.get("query")?.str, v["isconst"]?.let { it is Json.Bool && it.value } ?: false, -1, null, emptyList(),
                     v["cursor_explicit_expr"]?.get("PLpgSQL_expr")?.get("query")?.str, (v["cursor_explicit_argrow"] as? Json.Num)?.int ?: -1, (v["cursor_options"] as? Json.Num)?.int ?: 0)
                 "PLpgSQL_rec" -> PlDatum(PlDatum.Kind.REC, v["refname"]?.str, v["refname"]?.str?.let { composites[it.lowercase()] } ?: fn.params.firstOrNull { p -> p.name == v["refname"]?.str }?.type as? RecordType, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, emptyList())
                 "PLpgSQL_row" -> PlDatum(PlDatum.Kind.ROW, v["refname"]?.str, null, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, v["fields"]?.items?.map { it["name"]!!.str!! to ((it["varno"] as? Json.Num)?.int ?: 0) } ?: emptyList())
-                "PLpgSQL_recfield" -> PlDatum(PlDatum.Kind.RECFIELD, null, null, 0, null, false, (v["recparentno"] as Json.Num).int, v["fieldname"]?.str, emptyList())
+                "PLpgSQL_recfield" -> PlDatum(PlDatum.Kind.RECFIELD, null, null, 0, null, false, ((v["recparentno"] as? Json.Num)?.int ?: 0), v["fieldname"]?.str, emptyList())
                 else -> unsupported("datum $k")
             }
         }
-        return PlProgram(datums, f["action"]!!["PLpgSQL_stmt_block"]!!, (f["new_varno"] as? Json.Num)?.int ?: -1, (f["old_varno"] as? Json.Num)?.int ?: -1).also { it.composites = composites; fn.program = it }
+        return PlProgram(datums, f["action"]!!["PLpgSQL_stmt_block"]!!, (f["new_varno"] as? Json.Num)?.int ?: (if (f["old_varno"] != null) 0 else -1), (f["old_varno"] as? Json.Num)?.int ?: -1).also { it.composites = composites; fn.program = it }
     }
 
     // ---- calling -----------------------------------------------------------------------------------------------------------------------
@@ -400,7 +405,7 @@ internal class PlInterpreter(private val s: EngineSession) {
 
     // ---- cursors ---------------------------------------------------------------------------------------------------------------------
 
-    private fun cursorSlot(v: Json) = (v["curvar"] as Json.Num).int
+    private fun cursorSlot(v: Json) = (v["curvar"] as? Json.Num)?.int ?: 0
 
     /** The name a cursor variable holds (it must not be null). */
     private fun cursorName(f: PlFrame, v: Json): String {
@@ -501,7 +506,7 @@ internal class PlInterpreter(private val s: EngineSession) {
 
     // ---- expressions and SQL ---------------------------------------------------------------------------------------------------------------
 
-    private fun exprText(e: Json): Pair<String, Int> { val x = e["PLpgSQL_expr"]!!; return x["query"]!!.str!! to (x["parseMode"] as Json.Num).int }
+    private fun exprText(e: Json): Pair<String, Int> { val x = e["PLpgSQL_expr"]!!; return x["query"]!!.str!! to ((x["parseMode"] as? Json.Num)?.int ?: 0) }
 
     /** The SQL a PL/pgSQL expression stands for: `select <expr>`, or for an assignment the right-hand side. */
     private fun sqlOf(text: String, mode: Int): String = when (mode) {
@@ -596,7 +601,7 @@ internal class PlInterpreter(private val s: EngineSession) {
     private fun assignRow(f: PlFrame, target: Json, cols: List<ColumnInfo>, row: Array<Any?>?) {
         val (k, t) = (target as Json.Obj).fields.entries.first()
         when (k) {
-            "PLpgSQL_rec" -> { val slot = (t["dno"] as Json.Num).int; val declared = f.program.datums[slot].type as? RecordType
+            "PLpgSQL_rec" -> { val slot = (t["dno"] as? Json.Num)?.int ?: 0; val declared = f.program.datums[slot].type as? RecordType
                 setRecord(f, slot, row?.let { if (declared != null && declared.fields.isNotEmpty()) toPlRecord(PlRecord(cols.map { c -> c.name to c.type }, it.copyOf()), null, declared) else PlRecord(cols.map { c -> c.name to c.type }, it.copyOf()) }) }
             "PLpgSQL_row" -> {
                 val fields = t["fields"]!!.items
@@ -639,8 +644,14 @@ internal class PlInterpreter(private val s: EngineSession) {
         if (into && r is Result.Rows) intoTarget(f, v, r.columns, r.rows) else setFound(f, f.rowCount > 0)
     }
 
-    /** The datum a `RETURN` or `RETURN NEXT` names when it returns a variable (the parser leaves out a zero: no variable, or FOUND, which is never returned). */
-    private fun returnedVariable(v: Json): Int? = (v["retvarno"] as? Json.Num)?.int?.takeIf { it > 0 }
+    /**
+     * The datum a `RETURN` or `RETURN NEXT` names when it returns a variable: `retvarno`, which the parser leaves out when it is 0, and which is -1 when the
+     * statement returns an expression or nothing. So no `retvarno` and no expression means datum 0.
+     */
+    private fun returnedVariable(v: Json): Int? {
+        val n = (v["retvarno"] as? Json.Num)?.int
+        return if (n != null) n.takeIf { it >= 0 } else if (v["expr"] == null) 0 else null
+    }
 
     private fun returnNext(f: PlFrame, v: Json, line: Int) {
         val fn = f.fn ?: unsupported("RETURN NEXT here")
@@ -695,7 +706,7 @@ internal class PlInterpreter(private val s: EngineSession) {
         for (o in v["options"]?.items ?: emptyList()) {
             val ro = o["PLpgSQL_raise_option"]!!
             val value = evalExpr(f, ro["expr"]!!, line).first?.toString()
-            when ((ro["opt_type"] as Json.Num).int) {
+            when ((ro["opt_type"] as? Json.Num)?.int ?: 0) {
                 0 -> sqlstate = PlConditions.sqlStateOf(value ?: "") ?: value
                 1 -> message = value; 2 -> detail = value; 3 -> hint = value
                 4 -> column = value; 5 -> constraint = value; 7 -> table = value; 8 -> schema = value
