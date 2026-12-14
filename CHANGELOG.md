@@ -11,6 +11,14 @@ All notable changes to this project are documented here. The format follows [Kee
 * `docs/compat/version-gaps.md`: what the conformance suites report against PostgreSQL 18.7.0 and 19.0.0 with Lethe on its 17 profile (109 and 102 of 127 synthetic corpora match; `NOT NULL` as catalog rows, plans, new functions, `pg_lsn` formatting).
 * `tools/regress`: a baseline of PostgreSQL's own regression scripts run through `psql` against real PostgreSQL and Lethe (cascade classification, a written relevance filter, report with false accepts and internal errors).
 
+### Fixed (toward 0.2.0): no crashes, no internal errors
+Measured with PostgreSQL's own regression scripts run through `psql` (tools/regress): scripts that made Lethe lose the connection 5 -> 0, internal errors (`XX000`) 133 -> 2.
+* A stack or heap overflow is now an error of the statement (`54001` stack depth limit exceeded, `53200` out of memory) and the connection keeps working.
+* `COPY (INSERT|UPDATE|DELETE|MERGE ... RETURNING) TO STDOUT`; `CREATE TABLE ... PARTITION OF` with column options (`NOT NULL`, `DEFAULT`, `PRIMARY KEY`, `UNIQUE`, `CHECK`); `DROP COLUMN` keeps partition keys right; `COMMENT ON CONSTRAINT ... ON DOMAIN`; partition bounds that call `current_timestamp`.
+* `ctid` can be compared (`=`, `<`, `IN`, `ANY`); window `RANGE` frames over float and numeric keys handle infinities, NaN and offsets as PostgreSQL does.
+* PL/pgSQL: functions returning `setof` a table, `OUT` and `INOUT` results, `FOREACH ... SLICE`, `returns setof table.column%TYPE`, `RETURN NEXT` of a variable, `MOVE FORWARD ALL`, `format()` of a trigger's `OLD` and `NEW`.
+* Errors now carry PostgreSQL's SQLSTATE instead of an internal error: invalid JSON text, interval and timestamp overflow, numeric type modifiers (including negative scale), `regexp_instr`, `pg_size_bytes`, nested window calls. `GRANT ... ON LARGE OBJECT` and set-returning functions inside set-returning calls are refused by name (`0A000`).
+
 ### Changed (toward 0.2.0)
 * **Decided (ADR 0025), not yet implemented:** the default PostgreSQL profile becomes 19 (was 16), and a version is selected by a dependency: `lethe-profile-pg16`, `-pg17`, `-pg18` or `-pg19` on the test class path; `-Dlethe.postgres.version` still wins.
 * **Decided (ADR 0024), not yet implemented:** Lethe supports every PostgreSQL major the PostgreSQL project still supports that it has a profile for; 0.2.0 adds profiles for 18 and 19 to 16 and 17, and a major is dropped only after its end of life (16: end of 2028).
