@@ -17,6 +17,10 @@
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-parser-native</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-engine</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-server</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-profile-pg16</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-profile-pg17</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-profile-pg18</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-profile-pg19</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-junit</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-spring-test</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.sunbeamforce</groupId><artifactId>lethe-spring-boot-starter</artifactId><version>${project.version}</version></dependency>

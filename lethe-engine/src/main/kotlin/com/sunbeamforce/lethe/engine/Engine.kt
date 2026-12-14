@@ -617,7 +617,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     private fun parse(sql: String): List<S> = try {
-        when (val r = AstBuilder.parse(sql, engine.version.major)) {
+        when (val r = AstBuilder.parse(sql, engine.version.parserMajor)) {
             is ParseOutcome.Ok -> r.value
             is ParseOutcome.Failure -> throw PgException(if (Regex("^role name \".*\" is reserved$|cannot be used as a role name here$").containsMatchIn(r.failure.message)) "42939" else if (Regex("^frame (starting from|start|end)\\b").containsMatchIn(r.failure.message)) "42P20" else SqlState.SYNTAX_ERROR, r.failure.message).also { it.position = r.failure.cursorPosition }
         }

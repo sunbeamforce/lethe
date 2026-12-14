@@ -19,7 +19,7 @@ Thank you for helping. Lethe is a PostgreSQL-compatible in-memory database for a
 ## Build and test
 * JDK 21 builds everything (library modules compile for Java 17); Maven 3.9; Docker only for rebuilding the WebAssembly modules or the Linux native libraries.
 * `mvn -B verify -pl '!lethe-bench,!lethe-capture,!lethe-conformance'` runs the unit tests; no native library and no Docker needed.
-* The differential suites need a real PostgreSQL started from the zonky binaries: `mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance -Dtest='com.sunbeamforce.lethe.*.*Test' -DargLine="-Dlethe.oracle=zonky-c"` (add `-Dzonky.binaries.version=17.12.0 -DargLine="... -Dlethe.postgres.version=17"` for PostgreSQL 17). See `CLAUDE.md` for the details that save time (friend paths between modules, build order).
+* The differential suites need a real PostgreSQL started from the zonky binaries: `mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance -Dtest='com.sunbeamforce.lethe.*.*Test' -DargLine="-Dlethe.oracle=zonky-c"` (add `-Dzonky.binaries.version=17.12.0 -Dlethe.test.postgres.version=17` for PostgreSQL 17; the tests run as 16 otherwise). See `CLAUDE.md` for the details that save time (friend paths between modules, build order).
 * The parser is PostgreSQL's own, compiled to WebAssembly: `tools/wasm/build-wasm.sh` (Docker) rebuilds the modules and `--check` verifies they are byte-identical to the committed ones. Do not edit them by hand.
 
 ## Pull requests

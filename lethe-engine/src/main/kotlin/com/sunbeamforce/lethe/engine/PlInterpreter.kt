@@ -69,7 +69,7 @@ internal class PlInterpreter(private val s: EngineSession) {
         fn.program?.let { return it }
         val (body, composites) = rewriteComposites(fn.body)
         val text = synthetic(fn, body)
-        val json = when (val r = try { PgQuery.parsePlpgsql(text, s.engine.version.major) } catch (e: com.sunbeamforce.lethe.sql.ParserResourceException) {
+        val json = when (val r = try { PgQuery.parsePlpgsql(text, s.engine.version.parserMajor) } catch (e: com.sunbeamforce.lethe.sql.ParserResourceException) {
             throw when (e.kind) { com.sunbeamforce.lethe.sql.ParserResourceException.Kind.INTERRUPTED -> PgException("57014", "canceling statement due to user request"); com.sunbeamforce.lethe.sql.ParserResourceException.Kind.STACK_DEPTH -> PgException("54001", "stack depth limit exceeded"); else -> PgException("53200", e.message ?: "the SQL parser ran out of resources") } }) {
             is ParseOutcome.Ok -> r.value
             is ParseOutcome.Failure -> throw PgException(SqlState.SYNTAX_ERROR, r.failure.message).also { it.position = null }

@@ -124,7 +124,7 @@ jobs:
           -Dzonky.binaries.version=${{ matrix.binaries }}
           -Dtest='com.sunbeamforce.lethe.engine.*Test,com.sunbeamforce.lethe.server.*Test,com.sunbeamforce.lethe.sql.*Test,com.sunbeamforce.lethe.conformance.*Test'
           -Dsurefire.failIfNoSpecifiedTests=false
-          -DargLine="-Dlethe.oracle=zonky-c -Dlethe.postgres.version=${{ matrix.pg }}"
+          -Dlethe.test.postgres.version=${{ matrix.pg }} -DargLine="-Dlethe.oracle=zonky-c"
 
   # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
   differential-newest-minor:
@@ -146,7 +146,7 @@ jobs:
           -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || vars.PG17_LATEST }}
           -Dtest='com.sunbeamforce.lethe.conformance.*Test'
           -Dsurefire.failIfNoSpecifiedTests=false
-          -DargLine="-Dlethe.oracle=zonky-c -Dlethe.postgres.version=${{ matrix.pg }}"
+          -Dlethe.test.postgres.version=${{ matrix.pg }} -DargLine="-Dlethe.oracle=zonky-c"
 
   # macOS arm64 and Windows: smoke rows. The WebAssembly parser is claimed to work on every JDK 17+ platform; these rows keep that claim honest.
   smoke:

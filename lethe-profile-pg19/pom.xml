@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.sunbeamforce</groupId>
+    <artifactId>lethe-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>lethe-profile-pg19</artifactId>
+  <name>lethe-profile-pg19</name>
+  <description>Selects PostgreSQL 19 as the version Lethe behaves as: add this jar to the test class path (no code; one resource names the major). It is overridden by -Dlethe.postgres.version.</description>
+
+  <properties>
+    <java.version>17</java.version>
+    <maven.compiler.release>17</maven.compiler.release>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <archive>
+            <manifestEntries><Automatic-Module-Name>com.sunbeamforce.lethe.profile.pg19</Automatic-Module-Name></manifestEntries>
+          </archive>
+        </configuration>
+        <executions>
+          <!-- no code, so no generated documentation: Central still wants a javadoc jar, so it carries the README -->
+          <execution>
+            <id>readme-javadoc</id>
+            <phase>package</phase>
+            <goals><goal>jar</goal></goals>
+            <configuration><classifier>javadoc</classifier><classesDirectory>${project.basedir}/src/main/javadoc</classesDirectory></configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

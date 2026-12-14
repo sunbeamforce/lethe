@@ -13,13 +13,21 @@ internal data class PostgresVersion(val major: Int, val minor: Int) {
     val num: Int get() = major * 10000 + minor
     val isAtLeast17: Boolean get() = major >= 17
 
+    /**
+     * The parser grammar this profile uses: PostgreSQL's own parser compiled per major. Upstream libpg_query has no 18 or 19 release yet (ADR 0024), so until the
+     * 18 module is built these profiles parse with the 17 grammar; SQL that is new in 18 or 19 then fails with a syntax error.
+     */
+    val parserMajor: Int get() = minOf(major, 17)
+
     companion object {
         val V16 = PostgresVersion(16, 16)
         val V17 = PostgresVersion(17, 12)
+        val V18 = PostgresVersion(18, 7)
+        val V19 = PostgresVersion(19, 0)
         /** The versions this build knows. */
-        val supported: List<PostgresVersion> = listOf(V16, V17)
+        val supported: List<PostgresVersion> = listOf(V16, V17, V18, V19)
 
-        /** `16`, `17`, `16.16` or `17.12`; a bare major means the pinned minor. */
+        /** `16`, `17`, `18`, `19`, or with a minor (`17.12`); a bare major means the pinned minor. */
         fun parse(text: String): PostgresVersion {
             val parts = text.trim().split('.')
             val major = parts[0].toIntOrNull() ?: throw IllegalArgumentException("not a PostgreSQL version: $text")
@@ -27,7 +35,23 @@ internal data class PostgresVersion(val major: Int, val minor: Int) {
             return if (parts.size > 1) PostgresVersion(major, parts[1].toIntOrNull() ?: throw IllegalArgumentException("not a PostgreSQL version: $text")) else pinned
         }
 
-        /** `-Dlethe.postgres.version` for the whole JVM, else 16. */
-        val default: PostgresVersion get() = System.getProperty("lethe.postgres.version")?.let { parse(it) } ?: V16
+        /** Each profile artifact on the class path (`lethe-profile-pg16` to `pg19`: a jar with one resource naming its major), as (where, major). */
+        private val profilesOnClassPath: List<Pair<String, String>> by lazy {
+            PostgresVersion::class.java.classLoader.getResources("META-INF/lethe/postgres-version").toList().map { url ->
+                val text = url.openStream().use { it.readBytes().toString(Charsets.UTF_8) }
+                url.toString() to text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }.orEmpty()
+            }
+        }
+
+        /** The rule of ADR 0025: the system property wins, then a profile artifact (two different ones are an error naming both), then the newest supported major. */
+        internal fun choose(property: String?, profiles: List<Pair<String, String>>): PostgresVersion {
+            if (property != null) return parse(property)
+            val majors = profiles.map { it.second }.distinct()
+            if (majors.size > 1) throw IllegalStateException("more than one Lethe PostgreSQL profile on the class path: " + profiles.joinToString { "${it.first} (PostgreSQL ${it.second})" } + "; keep one lethe-profile-pg* dependency")
+            return majors.firstOrNull()?.let { parse(it) } ?: V19
+        }
+
+        /** What the JVM behaves as: `-Dlethe.postgres.version`, else the profile artifact on the class path, else the newest supported major (ADR 0025). */
+        val default: PostgresVersion get() = choose(System.getProperty("lethe.postgres.version"), profilesOnClassPath)
     }
 }

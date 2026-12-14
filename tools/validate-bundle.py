@@ -10,7 +10,7 @@ import xml.etree.ElementTree as ET
 args = [a for a in sys.argv[1:] if not a.startswith("--")]; signed = "--signed" in sys.argv
 root = args[0] if args else "target/staging-repo"
 NS = "{http://maven.apache.org/POM/4.0.0}"
-PUBLISHED = {"lethe-parent", "lethe-bom", "lethe-sql", "lethe-parser-native", "lethe-engine", "lethe-server", "lethe-junit", "lethe-spring-test", "lethe-spring-boot-starter", "lethe-spring-boot4-starter"}
+PUBLISHED = {"lethe-parent", "lethe-bom", "lethe-sql", "lethe-parser-native", "lethe-engine", "lethe-server", "lethe-profile-pg16", "lethe-profile-pg17", "lethe-profile-pg18", "lethe-profile-pg19", "lethe-junit", "lethe-spring-test", "lethe-spring-boot-starter", "lethe-spring-boot4-starter"}
 problems = []
 def bad(m): problems.append(m)
 def text(r, tag): return (r.findtext(NS + tag) or "").strip()

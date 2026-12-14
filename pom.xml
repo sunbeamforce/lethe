@@ -48,6 +48,10 @@
     <module>lethe-parser-native</module>
     <module>lethe-engine</module>
     <module>lethe-server</module>
+    <module>lethe-profile-pg16</module>
+    <module>lethe-profile-pg17</module>
+    <module>lethe-profile-pg18</module>
+    <module>lethe-profile-pg19</module>
     <module>lethe-junit</module>
     <module>lethe-spring-test</module>
     <module>lethe-spring-boot-starter</module>
@@ -60,6 +64,8 @@
   <properties>
     <!-- CI-friendly version: the release job passes -Drevision=0.1.0; flatten-maven-plugin writes it into the published POMs -->
     <revision>0.2.0-SNAPSHOT</revision>
+    <!-- The PostgreSQL profile the tests run as (and the version of the oracle they compare with): 16 unless a run says otherwise, -Dlethe.test.postgres.version=17|18|19. The engine default is 19 (ADR 0025). -->
+    <lethe.test.postgres.version>16</lethe.test.postgres.version>
     <chicory.version>1.7.5</chicory.version>
     <gpg.skip>true</gpg.skip>
     <project.build.outputTimestamp>2026-12-09T00:00:00Z</project.build.outputTimestamp>
@@ -160,7 +166,7 @@
           <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.2.5</version>
           <configuration>
             <!-- The differential suites compare with servers created with the C locale, and the engine tests expect byte order: they run with it. The en_US default (ADR 0023) has its own tests, which set the property themselves. -->
-            <systemPropertyVariables><lethe.collation>C</lethe.collation></systemPropertyVariables>
+            <systemPropertyVariables><lethe.collation>C</lethe.collation><lethe.postgres.version>${lethe.test.postgres.version}</lethe.postgres.version></systemPropertyVariables>
           </configuration>
         </plugin>
         <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>

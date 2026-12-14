@@ -2,7 +2,7 @@
 
 Measured on 2026-12-14. Lethe 0.2.0-SNAPSHOT supports PostgreSQL 16 and 17 ([ADR 0007](../adr/0007-postgres-version-and-behaviour-source.md)); PostgreSQL 18 was released on 2025-09-25 and PostgreSQL 19 on 2026-11-19. This page records what the conformance suites report when the real server is 18.7.0 or 19.0.0 and Lethe runs its closest profile (17). It is a measurement of the gap, not support for either version.
 
-Reproduce: `mvn test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance -Dtest='com.sunbeamforce.lethe.conformance.*Test' -Dmaven.test.failure.ignore=true -Dzonky.binaries.version=18.7.0 -DargLine="-Dlethe.oracle=zonky-c -Dlethe.postgres.version=17"` (and `19.0.0`); the synthetic report is `lethe-conformance/target/lethe-synthetic.md`.
+Reproduce: `mvn test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance -Dtest='com.sunbeamforce.lethe.conformance.*Test' -Dmaven.test.failure.ignore=true -Dzonky.binaries.version=18.7.0 -Dlethe.test.postgres.version=17 -DargLine="-Dlethe.oracle=zonky-c"` (and `19.0.0`); the synthetic report is `lethe-conformance/target/lethe-synthetic.md`.
 
 | Suite | Oracle 16.16 / 17.12 | Oracle 18.7.0 | Oracle 19.0.0 |
 |---|---|---|---|
