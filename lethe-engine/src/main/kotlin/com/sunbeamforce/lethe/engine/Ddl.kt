@@ -6,6 +6,7 @@ import com.sunbeamforce.lethe.engine.storage.RowVersion
 import com.sunbeamforce.lethe.engine.types.*
 import com.sunbeamforce.lethe.sql.Expr
 import com.sunbeamforce.lethe.sql.QName
+import com.sunbeamforce.lethe.sql.TypeRef
 import com.sunbeamforce.lethe.sql.Statement as S
 
 /** CREATE/DROP/ALTER TABLE, sequences, indexes and TRUNCATE. DDL applies immediately and is undone if its transaction aborts (not MVCC-versioned: other sessions see it at once). */
@@ -393,7 +394,7 @@ internal class Ddl(private val s: EngineSession) {
                 val tbl = if (st.returnsSet) db.table(schema, returns.name.substringAfterLast('.')) else null
                 if (returns.name == "record") throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "functions returning record are not supported yet")
                 if (tbl != null) { kind = ReturnKind.SET_ROWS; rtype = null; cols = tbl.columns.map { it.name to it.type } }
-                else { rtype = TypeSupport.unwrap(TypeSupport.resolve(returns)); kind = if (st.returnsSet) ReturnKind.SET_SCALAR else ReturnKind.SCALAR; cols = emptyList() }
+                else { rtype = TypeSupport.unwrap(TypeSupport.resolve(percentType(returns) ?: returns)); kind = if (st.returnsSet) ReturnKind.SET_SCALAR else ReturnKind.SCALAR; cols = emptyList() }
             }
         }
         val fn = UserFunction(schema, st.name.name, params, kind, rtype, cols, st.language, st.body, st.strict, st.volatility, st.procedure, st.sqlBody)
@@ -999,6 +1000,16 @@ internal class Ddl(private val s: EngineSession) {
     private fun link(parent: Table, child: Table, bound: PartitionBound) {
         parent.partitions += Partition(child, bound); child.partitionParent = parent; child.partitionBound = bound
         s.undo += { parent.partitions.removeIf { it.table === child }; child.partitionParent = null; child.partitionBound = null }
+    }
+
+    /** `table.column%TYPE` as a type reference to the column's own type (null when [ref] is not a %TYPE reference). */
+    private fun percentType(ref: TypeRef): TypeRef? {
+        if (!ref.name.endsWith("%type")) return null
+        val parts = ref.name.removeSuffix("%type").split(".")
+        if (parts.size < 2) throw PgException(SqlState.SYNTAX_ERROR, "invalid type name \"${ref.name}\"")
+        val table = s.tableOf(QName(parts.getOrNull(parts.size - 3), parts[parts.size - 2]))
+        val col = table.columnIndex(parts.last()).also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${parts.last()}\" of relation \"${table.name}\" does not exist") }
+        return TypeRef(table.columns[col].type.name, emptyList(), ref.isArray)
     }
 
     /** `CREATE TABLE child PARTITION OF parent FOR VALUES ...`: the parent's columns, constraints and indexes are copied; rows are routed here by [bound]. */

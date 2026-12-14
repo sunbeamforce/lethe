@@ -82,7 +82,7 @@ internal class PlInterpreter(private val s: EngineSession) {
                     v["default_val"]?.get("PLpgSQL_expr")?.get("query")?.str, v["isconst"]?.let { it is Json.Bool && it.value } ?: false, -1, null, emptyList(),
                     v["cursor_explicit_expr"]?.get("PLpgSQL_expr")?.get("query")?.str, (v["cursor_explicit_argrow"] as? Json.Num)?.int ?: -1, (v["cursor_options"] as? Json.Num)?.int ?: 0)
                 "PLpgSQL_rec" -> PlDatum(PlDatum.Kind.REC, v["refname"]?.str, v["refname"]?.str?.let { composites[it.lowercase()] } ?: fn.params.firstOrNull { p -> p.name == v["refname"]?.str }?.type as? RecordType, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, emptyList())
-                "PLpgSQL_row" -> PlDatum(PlDatum.Kind.ROW, v["refname"]?.str, null, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, v["fields"]?.items?.map { it["name"]!!.str!! to (it["varno"] as Json.Num).int } ?: emptyList())
+                "PLpgSQL_row" -> PlDatum(PlDatum.Kind.ROW, v["refname"]?.str, null, (v["lineno"] as? Json.Num)?.int ?: 0, null, false, -1, null, v["fields"]?.items?.map { it["name"]!!.str!! to ((it["varno"] as? Json.Num)?.int ?: 0) } ?: emptyList())
                 "PLpgSQL_recfield" -> PlDatum(PlDatum.Kind.RECFIELD, null, null, 0, null, false, (v["recparentno"] as Json.Num).int, v["fieldname"]?.str, emptyList())
                 else -> unsupported("datum $k")
             }
@@ -115,6 +115,13 @@ internal class PlInterpreter(private val s: EngineSession) {
         try { return body() } finally { s.plFrames.removeLast() }
     }
 
+    /** The parameter that is the result of a function with a single OUT or INOUT parameter (its value is returned when the body ends or says `RETURN;`), or -1. */
+    private fun outSlot(fn: UserFunction): Int {
+        if (fn.returnKind != ReturnKind.SCALAR) return -1
+        val outs = fn.params.withIndex().filter { it.value.mode == "OUT" || it.value.mode == "INOUT" }
+        return if (outs.size == 1) outs[0].index else -1
+    }
+
     /** Runs a scalar or void function and returns its value. */
     fun call(fn: UserFunction, args: List<Any?>): Any? {
         if (fn.strict && args.any { it == null }) return null
@@ -125,7 +132,7 @@ internal class PlInterpreter(private val s: EngineSession) {
                     initDefaults(f, fn.params.size)
                     when (val c = execBlock(f, prog.action, true)) {
                         is Ctl.Ret -> c.value
-                        else -> if (fn.returnKind == ReturnKind.VOID || fn.procedure) Unit else throw PgException("2F005", "control reached end of function without RETURN")
+                        else -> if (fn.returnKind == ReturnKind.VOID || fn.procedure) Unit else if (outSlot(fn) >= 0) f.values[outSlot(fn)] else throw PgException("2F005", "control reached end of function without RETURN")
                     }.let { if (fn.returnKind == ReturnKind.VOID) Unit else recordResult(fn, it) }
                 }
             }
@@ -309,7 +316,7 @@ internal class PlInterpreter(private val s: EngineSession) {
             "PLpgSQL_stmt_fors" -> execFors(f, v, line)
             "PLpgSQL_stmt_foreach_a" -> execForeach(f, v, line)
             "PLpgSQL_stmt_exit" -> if (v["cond"] == null || cond(f, v["cond"]!!, line)) (if (v["is_exit"]?.let { it is Json.Bool && it.value } == true) Ctl.Exit(v["label"]?.str) else Ctl.Cont(v["label"]?.str)) else Ctl.Next
-            "PLpgSQL_stmt_return" -> if (v["expr"] == null && f.fn?.returnKind == ReturnKind.SCALAR) throw PgException("2F005", "control reached end of function without RETURN") else if (v["expr"] == null && f.trigger != null) throw PgException("2F005", "control reached end of trigger procedure without RETURN") else Ctl.Ret(v["expr"]?.let { e -> val (value, t) = evalExpr(f, e, line); f.fn?.returnType?.takeIf { f.fn.returnKind == ReturnKind.SCALAR }?.let { coerce(value, t, it) } ?: value })
+            "PLpgSQL_stmt_return" -> if (v["expr"] == null && f.fn?.let { outSlot(it) }?.let { it >= 0 } == true) Ctl.Ret(f.values[outSlot(f.fn!!)]) else if (v["expr"] == null && f.fn?.returnKind == ReturnKind.SCALAR) throw PgException("2F005", "control reached end of function without RETURN") else if (v["expr"] == null && f.trigger != null) throw PgException("2F005", "control reached end of trigger procedure without RETURN") else Ctl.Ret(v["expr"]?.let { e -> val (value, t) = evalExpr(f, e, line); f.fn?.returnType?.takeIf { f.fn.returnKind == ReturnKind.SCALAR }?.let { coerce(value, t, it) } ?: value })
             "PLpgSQL_stmt_return_next" -> { returnNext(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_return_query" -> { returnQuery(f, v, line); Ctl.Next }
             "PLpgSQL_stmt_raise" -> { raise(f, v, line); Ctl.Next }
@@ -344,7 +351,7 @@ internal class PlInterpreter(private val s: EngineSession) {
     }
 
     private fun execCase(f: PlFrame, v: Json, line: Int): Ctl {
-        v["t_expr"]?.let { te -> assignVar(f, (v["t_varno"] as Json.Num).int, evalExpr(f, te, line).first) }
+        v["t_expr"]?.let { te -> assignVar(f, ((v["t_varno"] as? Json.Num)?.int ?: 0), evalExpr(f, te, line).first) }
         for (w in v["case_when_list"]?.items ?: emptyList()) { val cw = w["PLpgSQL_case_when"]!!; if (cond(f, cw["expr"]!!, line)) return execBody(f, cw["stmts"]?.items) }
         if (v["have_else"]?.let { it is Json.Bool && it.value } == true) return execBody(f, v["else_stmts"]?.items)
         throw PgException("20000", "case not found").also { it.hint = "CASE statement is missing ELSE part." }
@@ -437,7 +444,7 @@ internal class PlInterpreter(private val s: EngineSession) {
         val c = s.cursors.get(cursorName(f, v))
         val kind = when ((v["direction"] as? Json.Num)?.int ?: 0) { 0 -> "FORWARD"; 1 -> "BACKWARD"; 2 -> "ABSOLUTE"; else -> "RELATIVE" }
         val raw = v["expr"]?.let { (evalExpr(f, it, line).first as Number?)?.toLong() } ?: (v["how_many"] as? Json.Num)?.text?.toLong() ?: 0L
-        val count = if (raw == Long.MAX_VALUE) null else raw
+        val count = if (raw == Long.MAX_VALUE || raw == Int.MIN_VALUE.toLong()) null else raw          // ALL: libpg_query writes FETCH_ALL as a 32-bit integer, so it arrives as -2147483648
         val rows = s.cursors.step(c, kind, count)
         val move = v["is_move"]?.let { it is Json.Bool && it.value } == true
         if (!move) assignRow(f, v["target"]!!, c.columns, rows.firstOrNull())
@@ -465,8 +472,20 @@ internal class PlInterpreter(private val s: EngineSession) {
 
     private fun execForeach(f: PlFrame, v: Json, line: Int): Ctl {
         val (arr, _) = evalExpr(f, v["expr"]!!, line)
-        val slot = (v["varno"] as Json.Num).int; val label = v["label"]?.str
-        for (e in (arr as List<*>?) ?: emptyList<Any?>()) {
+        val slot = ((v["varno"] as? Json.Num)?.int ?: 0); val label = v["label"]?.str
+        val slice = (v["slice"] as? Json.Num)?.int ?: 0
+        val items = (arr as List<*>?) ?: emptyList<Any?>()
+        val varIsArray = f.program.datums.getOrNull(slot)?.type is ArrayType
+        if (slice > 0 && !varIsArray) throw PgException("42804", "FOREACH ... SLICE loop variable must be of an array type")
+        if (slice == 0 && varIsArray) throw PgException("42804", "FOREACH loop variable must not be of an array type")
+        val dims = ArrayValues.dims(items)
+        if (slice > 0 && items.isNotEmpty() && slice > dims.size) throw PgException("2202E", "slice dimension ($slice) is out of the valid range 0..${dims.size}")
+        // SLICE n walks the array in pieces of its last n dimensions (lower bounds start again at 1); without SLICE every element in storage order
+        val pieces: List<Any?> = if (slice == 0 || items.isEmpty()) items else {
+            val sliceDims = dims.takeLast(slice).toIntArray(); val size = sliceDims.fold(1) { a, b -> a * b }
+            items.chunked(size).map { ArrayValues.make(sliceDims, IntArray(slice) { 1 }, it) }
+        }
+        for (e in pieces) {
             f.values[slot] = e
             when (val c = execBody(f, v["body"]?.items)) {
                 Ctl.Next -> {}
@@ -550,7 +569,7 @@ internal class PlInterpreter(private val s: EngineSession) {
         val (text, mode) = exprText(v["expr"]!!)
         val lhs = text.substring(0, Regex(""":=|=""").find(text)!!.range.first).trim()
         val (value, type) = evalSqlTyped(f, sqlOf(text, mode), line)
-        val slot = (v["varno"] as Json.Num).int
+        val slot = ((v["varno"] as? Json.Num)?.int ?: 0)
         val d = f.program.datums[slot]
         when {
             lhs.contains('[') && d.kind == PlDatum.Kind.VAR -> {
@@ -579,7 +598,7 @@ internal class PlInterpreter(private val s: EngineSession) {
                 setRecord(f, slot, row?.let { if (declared != null && declared.fields.isNotEmpty()) toPlRecord(PlRecord(cols.map { c -> c.name to c.type }, it.copyOf()), null, declared) else PlRecord(cols.map { c -> c.name to c.type }, it.copyOf()) }) }
             "PLpgSQL_row" -> {
                 val fields = t["fields"]!!.items
-                for ((i, fld) in fields.withIndex()) assignVar(f, (fld["varno"] as Json.Num).int, row?.getOrNull(i), cols.getOrNull(i)?.type)
+                for ((i, fld) in fields.withIndex()) assignVar(f, ((fld["varno"] as? Json.Num)?.int ?: 0), row?.getOrNull(i), cols.getOrNull(i)?.type)
             }
             "PLpgSQL_var" -> {
                 val slot = f.program.datums.indexOfLast { it.name == t["refname"]!!.str }
@@ -624,14 +643,15 @@ internal class PlInterpreter(private val s: EngineSession) {
     private fun returnNextVariable(f: PlFrame, line: Int): Int? {
         val text = f.fn?.body?.lines()?.getOrNull(line - 1) ?: return null
         val name = returnNextName.find(text)?.groupValues?.get(1)?.lowercase() ?: return null
-        return f.program.datums.indexOfLast { it.name?.lowercase() == name && (it.kind == PlDatum.Kind.REC || it.kind == PlDatum.Kind.ROW) }.takeIf { it >= 0 }
+        return f.program.datums.indexOfLast { it.name?.lowercase() == name && it.kind != PlDatum.Kind.RECFIELD }.takeIf { it >= 0 }
     }
 
     private fun returnNext(f: PlFrame, v: Json, line: Int) {
         val fn = f.fn ?: unsupported("RETURN NEXT here")
         val e = v["expr"]
         if (fn.returnKind == ReturnKind.SET_SCALAR) {
-            val (x, t) = evalExpr(f, e ?: unsupported("RETURN NEXT without a value"), line)
+            val (x, t) = if (e != null) evalExpr(f, e, line)
+                else (returnNextVariable(f, line) ?: unsupported("RETURN NEXT without a value")).let { slot -> f.values[slot] to (f.program.datums[slot].type ?: fn.returnType!!) }
             if (fn.returnType is RecordType) { f.resultRows += ((recordResult(fn, x) as List<*>?) ?: throw PgException("42804", "RETURN NEXT needs a record here")).toTypedArray(); return }
             f.resultRows += arrayOf(coerce(x, t, fn.returnType!!)); return
         }
@@ -711,7 +731,7 @@ internal class PlInterpreter(private val s: EngineSession) {
     private fun getDiag(f: PlFrame, v: Json) {
         val stacked = v["is_stacked"]?.let { it is Json.Bool && it.value } == true
         for (it in v["diag_items"]?.items ?: emptyList()) {
-            val d = it["PLpgSQL_diag_item"]!!; val slot = (d["target"] as Json.Num).int; val e = f.currentException
+            val d = it["PLpgSQL_diag_item"]!!; val slot = ((d["target"] as? Json.Num)?.int ?: 0); val e = f.currentException
             val value: Any? = when (d["kind"]!!.str) {
                 "ROW_COUNT" -> f.rowCount; "RESULT_OID" -> 0L; "PG_CONTEXT" -> ""
                 "MESSAGE_TEXT" -> if (stacked) e?.message else null

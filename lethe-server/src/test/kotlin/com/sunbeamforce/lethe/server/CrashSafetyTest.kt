@@ -187,3 +187,37 @@ class RangeFrameSpecialValuesTest {
         }
     } }
 }
+
+/** PL/pgSQL statements from PostgreSQL's regression suite that ended in an internal error; expected values are PostgreSQL 16's. */
+class PlpgsqlFormerInternalErrorsTest {
+    private fun scalar(c: Connection, sql: String): String? = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.next(); rs.getString(1) } }
+    private fun column(c: Connection, sql: String): String = c.createStatement().use { st -> st.executeQuery(sql).use { rs -> rs.metaData.getColumnLabel(1) } }
+    private fun state(c: Connection, sql: String): String? = try { c.createStatement().use { it.execute(sql) }; null } catch (e: SQLException) { e.sqlState }
+
+    @Test fun outParametersAndSlicesAndCursors() = LetheServer().use { s -> DriverManager.getConnection(s.jdbcUrl, "u", "p").use { c ->
+        c.createStatement().use { st ->
+            st.execute("create function f1(in i int, out j int) as \$\$ begin j := i+1; return; end\$\$ language plpgsql")
+            st.execute("create function f2(inout i int) as \$\$ begin i := i+1; end\$\$ language plpgsql")
+            st.execute("create function fe1(anyarray) returns text as \$\$ declare x int[]; r text := ''; begin foreach x slice 1 in array \$1 loop r := r || x::text || ';'; end loop; return r; end; \$\$ language plpgsql")
+            st.execute("create function fe2(anyarray) returns text as \$\$ declare x int[]; r text := ''; begin foreach x slice 2 in array \$1 loop r := r || x::text || ';'; end loop; return r; end; \$\$ language plpgsql")
+            st.execute("create function fe3(anyarray) returns void as \$\$ declare x int; begin foreach x slice 1 in array \$1 loop end loop; end; \$\$ language plpgsql")
+            st.execute("create table partitioned_table (a int, b text)")
+            st.execute("insert into partitioned_table values (2, 'x'), (1, 'y')")
+            st.execute("create function list_a() returns setof partitioned_table.a%type as \$\$ declare row partitioned_table%rowtype; a_val partitioned_table.a%type; begin for row in select * from partitioned_table order by a loop a_val := row.a; return next a_val; end loop; return; end; \$\$ language plpgsql")
+            st.execute("create function sc_test() returns setof integer as \$\$ declare c cursor for select * from generate_series(1, 10); x integer; begin open c; move forward all in c; fetch backward from c into x; if found then return next x; end if; close c; end; \$\$ language plpgsql")
+        }
+        assertEquals("43", scalar(c, "select f1(42)"))
+        assertEquals("j", column(c, "select * from f1(42)"))
+        assertEquals("43", scalar(c, "select f2(42)"))
+        assertEquals("i", column(c, "select * from f2(42)"))
+        assertEquals("{1,2,3,4};", scalar(c, "select fe1(array[1,2,3,4])"))
+        assertEquals("{1,2};{3,4};", scalar(c, "select fe1(array[[1,2],[3,4]])"))
+        assertEquals("{1,2};{3,4};", scalar(c, "select fe1(array[[[1,2]],[[3,4]]])"))
+        assertEquals("{{1,2},{3,4}};", scalar(c, "select fe2(array[[1,2],[3,4]])"))
+        assertEquals("{{1,2}};{{3,4}};", scalar(c, "select fe2(array[[[1,2]],[[3,4]]])"))
+        assertEquals("2202E", state(c, "select fe2(array[1,2,3,4])"))
+        assertEquals("42804", state(c, "select fe3(array[1,2])"))
+        assertEquals("1", scalar(c, "select * from list_a() as t order by 1 limit 1"))
+        assertEquals("10", scalar(c, "select * from sc_test()"))
+    } }
+}

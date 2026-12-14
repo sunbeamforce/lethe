@@ -379,7 +379,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val compositeSet = fn.returnKind == ReturnKind.SET_SCALAR && fn.returnType is RecordType
             val cols: List<Pair<String, PgType>> = when (fn.returnKind) {
                 ReturnKind.SET_ROWS -> fn.columns
-                ReturnKind.SCALAR -> if (composite) (fn.returnType as RecordType).fields else listOf((f.columnAliases.firstOrNull() ?: f.alias ?: fn.name) to fn.returnType!!)
+                ReturnKind.SCALAR -> if (composite) (fn.returnType as RecordType).fields else listOf((f.columnAliases.firstOrNull() ?: fn.params.singleOrNull { it.mode == "OUT" || it.mode == "INOUT" }?.name ?: f.alias ?: fn.name) to fn.returnType!!)
                 ReturnKind.SET_SCALAR -> if (compositeSet) (fn.returnType as RecordType).fields else listOf((f.columnAliases.firstOrNull() ?: f.alias ?: fn.name) to fn.returnType!!)
                 else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "function ${fn.name} returns no rows")
             }

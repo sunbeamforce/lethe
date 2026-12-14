@@ -48,14 +48,14 @@ internal class Cursors(private val s: EngineSession) {
         return when (kind) {
             "FORWARD" -> {
                 if (count == 0L) return at(c.pos)
-                val target = c.pos.toLong() + (count ?: (Int.MAX_VALUE.toLong() * 2))
+                val target = c.pos.toLong() + minOf(count ?: Long.MAX_VALUE, Int.MAX_VALUE.toLong() * 2)          // FETCH/MOVE ALL is a count of Long.MAX_VALUE: it must not wrap around
                 val rows = if (c.pos + 1 <= n) c.rows.subList(c.pos, minOf(n.toLong(), target).toInt()).toList() else emptyList()
                 c.pos = if (target > n) n + 1 else target.toInt()
                 rows
             }
             "BACKWARD" -> {
                 if (count == 0L) return at(c.pos)
-                val k = count ?: (Int.MAX_VALUE.toLong() * 2)
+                val k = minOf(count ?: Long.MAX_VALUE, Int.MAX_VALUE.toLong() * 2)
                 val target = c.pos.toLong() - k
                 val first = maxOf(1L, target).toInt()
                 val rows = ArrayList<Array<Any?>>()
