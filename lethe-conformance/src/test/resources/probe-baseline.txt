@@ -21,4 +21,3 @@ program-plpython-pl-language
 query-jsonpath-datetime
 query-jsonpath-keyvalue
 tx-two-phase-commit
-types-array-of-composite

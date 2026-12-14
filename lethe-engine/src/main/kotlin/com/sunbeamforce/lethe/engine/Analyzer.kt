@@ -372,6 +372,10 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     internal fun binaryOp(op: String, l: Bound, r: Bound): Bound = binary(op, l, r)
 
     internal fun cast(b: Bound, target: PgType): Bound {
+        // `::record` and `::record[]` only forget the name of a row type: the value keeps the shape it has, so it can still be printed
+        fun plainRecord(t: PgType?) = t is RecordType && t.typeName == null && t.fields.isEmpty()
+        if (plainRecord(target) && b.type is RecordType) return b
+        if (target is ArrayType && plainRecord(target.element) && (b.type as? ArrayType)?.element is RecordType) return b
         if (b.type is RecordType && target is RecordType && b.type !== target) return coerceRecord(b, b.type as RecordType, target, false)
         if (target is DomainType) return BDomainCheck(cast(b, target.base), target)          // casting to a domain casts to its base type, then runs the domain's checks
         val from = b.type
@@ -436,6 +440,8 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             }
             "=", "<>", "!=", "<", ">", "<=", ">=" -> {
                 val common = TypeSupport.commonType(l0.type, r0.type) ?: noOperator(op, l0.type, r0.type)
+                if (common is ArrayType && (common.element as? RecordType)?.let { it.typeName == null } == true)          // arrays of anonymous records have no comparison operators
+                    throw PgException(SqlState.UNDEFINED_FUNCTION, "could not identify ${if (op == "=" || op == "<>" || op == "!=") "an equality operator" else "a comparison function"} for type record")
                 if (common === Xml || common is SnapshotType || (common === Xid && op != "=" && op != "<>" && op != "!=")) noOperator(op, l0.type, r0.type)
                 val l = coerce(l0, common); val r = coerce(r0, common)
                 val coll = collationOf(l0, r0)          // an explicit COLLATE, else a column's own, or C for names; null is the database default

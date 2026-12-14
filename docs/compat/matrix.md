@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-138 corpora, 9244 statements.
+139 corpora, 9311 statements.
 
 | Area | Statements |
 |---|---|
@@ -33,6 +33,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | case and text compare | 7 |
 | check and not null | 6 |
 | citext | 51 |
+| composite arrays | 67 |
 | constraint names | 44 |
 | constraint triggers | 138 |
 | copy and sequences | 6 |

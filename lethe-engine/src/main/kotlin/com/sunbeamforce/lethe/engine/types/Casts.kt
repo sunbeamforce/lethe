@@ -61,6 +61,7 @@ internal object Casts {
             return c.toLong()
         }
         if (from === Jsonb && (to is NumericType || to === Int2 || to === Int4 || to === Int8 || to === Float4 || to === Float8 || to === Bool)) return jsonbScalar(value as JsonbValue, to, session)
+        if (from is RecordType && to is RecordType && to.typeName == null && to.fields.isEmpty()) return value          // to plain `record`: nothing to do
         if (to is LimitedText) return castToLimited(value, from, to, session)
         if (to is NumericType) return numericTarget(value, from, to)
         if (from === to) return value

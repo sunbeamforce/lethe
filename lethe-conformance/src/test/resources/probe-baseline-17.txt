@@ -21,4 +21,3 @@ query-json-table-pg17
 query-jsonpath-datetime
 query-jsonpath-keyvalue
 tx-two-phase-commit
-types-array-of-composite
