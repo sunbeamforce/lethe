@@ -1099,6 +1099,25 @@ internal object AstBuilder {
                 if (v["format"]?.get("format_type")?.str.let { it != null && it != "JS_FORMAT_DEFAULT" && it != "JS_FORMAT_JSON" }) unsupported("IS JSON with an encoding", v)
                 Expr.Call(QName(null, "lethe_is_json_" + (v["item_type"]?.str ?: "JS_TYPE_ANY").removePrefix("JS_TYPE_") + (if (unique) "_U" else "")), listOf(expr(v["expr"]!!)))
             }
+            "JsonFuncExpr" -> {
+                val op = (v["op"]?.str ?: "").removePrefix("JSON_").removeSuffix("_OP")
+                if (op != "EXISTS" && op != "VALUE" && op != "QUERY") unsupported("SQL/JSON function $op", v)
+                fun code(b: Json?): String = when (b?.get("btype")?.str) { null -> "X"; "JSON_BEHAVIOR_ERROR" -> "E"; "JSON_BEHAVIOR_NULL" -> "N"; "JSON_BEHAVIOR_TRUE" -> "T"; "JSON_BEHAVIOR_FALSE" -> "F"
+                    "JSON_BEHAVIOR_UNKNOWN" -> "U"; "JSON_BEHAVIOR_EMPTY_ARRAY", "JSON_BEHAVIOR_EMPTY" -> "A"; "JSON_BEHAVIOR_EMPTY_OBJECT" -> "O"; "JSON_BEHAVIOR_DEFAULT" -> "D"; else -> unsupported("JSON behavior ${b["btype"]?.str}", b) }
+                val onEmpty = v["on_empty"]; val onError = v["on_error"]
+                val wrapper = when (v["wrapper"]?.str) { "JSW_CONDITIONAL" -> "C"; "JSW_UNCONDITIONAL" -> "U"; else -> "N" }
+                val quotes = if (v["quotes"]?.str == "JS_QUOTES_OMIT") "O" else "K"
+                val returning = v["output"]?.get("typeName")?.let { typeRef(it) }
+                val nullOf = { Expr.Const(Expr.Const.Kind.NULL, null) }
+                val args = ArrayList<Expr>()
+                args += jsonValue(v["context_item"]!!)
+                args += expr(v["pathspec"]!!)
+                args += if (returning != null) Expr.Cast(nullOf(), returning) else nullOf()
+                args += onEmpty?.get("expr")?.let(::expr) ?: nullOf()
+                args += onError?.get("expr")?.let(::expr) ?: nullOf()
+                for (p in v["passing"]?.items ?: emptyList()) { val a = p["JsonArgument"]!!; args += Expr.Const(Expr.Const.Kind.STRING, a["name"]!!.str); args += jsonValue(a["val"]!!) }
+                Expr.Call(QName(null, "lethe_jf_${op}_${code(onEmpty)}_${code(onError)}_${wrapper}_${quotes}"), args)
+            }
             "JsonScalarExpr" -> Expr.Call(QName(null, "lethe_json_scalar"), listOf(expr(v["expr"]!!)))
             "JsonParseExpr" -> {
                 val unique = v["unique_keys"]?.let { it is Json.Bool && it.value } == true

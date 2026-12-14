@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-136 corpora, 8671 statements.
+137 corpora, 8880 statements.
 
 | Area | Statements |
 |---|---|
@@ -134,6 +134,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | sql gaps | 58 |
 | sql json constructors | 74 |
 | sql json functions 17 | 21 |
+| sql json query functions 17 | 209 |
 | sql prepare execute | 74 |
 | statistics | 31 |
 | string functions | 8 |

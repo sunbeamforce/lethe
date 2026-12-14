@@ -266,6 +266,89 @@ internal object JsonOps {
         return BCall(Jsonb, bound, true, name) { v, _ -> pathResult("jsonb_path_query_array", parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
     }
 
+    /**
+     * `JSON_EXISTS`, `JSON_VALUE` and `JSON_QUERY` (PostgreSQL 17), which the parser hands over as `lethe_jf_<OP>_<on empty>_<on error>_<wrapper>_<quotes>` with the arguments
+     * context, path, a typed NULL for the RETURNING type, the two DEFAULT expressions, then the PASSING name and value pairs. Behaviours: E error, N null, T true, F false,
+     * U unknown, A empty array, O empty object, D default, X not written.
+     */
+    private fun jsonFunction(a: Analyzer, name: String, args: List<Bound>): Bound {
+        val p = name.removePrefix("lethe_jf_").split('_')
+        val op = p[0]; val onEmpty = p[1][0]; val onError = p[2][0]; val wrapper = p[3][0]; val omitQuotes = p[4] == "O"
+        val label = "JSON_$op()"
+        val ctx = args[0].let { b ->
+            when {
+                b.type === Jsonb -> b
+                b.type === JsonType || b.type === UnknownType || TypeSupport.isTextLike(b.type) -> a.cast(b, Jsonb)
+                else -> throw PgException(SqlState.CANNOT_COERCE, "cannot cast type ${TypeSupport.display(b.type)} to jsonb")
+            }
+        }
+        val path = a.coerce(args[1], JsonPathType)
+        val resultType: PgType = if (args[2].type !== UnknownType) args[2].type else when (op) { "EXISTS" -> Bool; "VALUE" -> Text; else -> Jsonb }
+        val inputs = ArrayList<Bound>(); inputs += ctx; inputs += path
+        val emptyDefault = if (onEmpty == 'D') { inputs += a.coerce(args[3], resultType); inputs.size - 1 } else -1
+        val errorDefault = if (onError == 'D') { inputs += a.coerce(args[4], resultType); inputs.size - 1 } else -1
+        val passing = ArrayList<Pair<String, Pair<Int, PgType>>>()
+        var i = 5
+        while (i + 1 < args.size) {
+            val n = ((args[i] as? BConst)?.value as? String) ?: ""
+            val vb = args[i + 1].let { if (it.type === UnknownType) a.coerce(it, Text) else it }
+            inputs += vb; passing += n to (inputs.size - 1 to vb.type); i += 2
+        }
+        return BCall(resultType, inputs, false, name) { v, c ->
+            val session = c.env.session
+            fun jsonResult(j: Json): Any? = when {
+                resultType === Jsonb -> jv(j)
+                resultType === JsonType -> jb(j)
+                TypeSupport.isTextLike(resultType) -> if (j is Json.Str && omitQuotes) j.value else jb(j).let { t -> BCast.convert(t, Text, resultType, true, session) }
+                else -> BCast.convert(jb(j), Text, resultType, true, session)
+            }
+            fun behaviour(code: Char, default: Int, dflt: Char, original: PgException?): Any? = when (if (code == 'X') dflt else code) {
+                'E' -> throw original ?: PgException("22035", "no SQL/JSON item found for specified path")
+                'T' -> true; 'F' -> false
+                'A' -> jsonResult(Json.Arr(emptyList())); 'O' -> jsonResult(Json.Obj(emptyMap()))
+                'D' -> v[default]
+                else -> null
+            }
+            if (v[0] == null || v[1] == null) return@BCall null
+            val vars = if (passing.isEmpty()) null else Json.Obj(LinkedHashMap<String, Json>().also { m -> for ((n, iv) in passing) m[n] = toJson(v[iv.first], iv.second, session) })
+            val items = try { JsonPaths.query((v[0] as JsonbValue).json, v[1] as JsonPathValue, vars, false) } catch (e: PgException) {
+                if (e.sqlState == SqlState.UNDEFINED_OBJECT) throw e          // a PASSING variable the path names but the call does not give
+                return@BCall behaviour(onError, errorDefault, if (op == "EXISTS") 'F' else 'N', e)
+            }
+            fun failed(code: String, message: String) = behaviour(onError, errorDefault, if (op == "EXISTS") 'F' else 'N', PgException(code, message))
+            when (op) {
+                "EXISTS" -> items.isNotEmpty()
+                "VALUE" -> when {
+                    items.isEmpty() -> behaviour(onEmpty, emptyDefault, 'N', null)
+                    items.size > 1 -> failed("22034", "JSON path expression in JSON_VALUE must return single scalar item")
+                    items[0] is Json.Obj || items[0] is Json.Arr -> failed("2203F", "JSON path expression in JSON_VALUE must return single scalar item")
+                    else -> when (val x = items[0]) {
+                        Json.Null -> if (resultType === Jsonb) jv(Json.Null) else null
+                        else -> try {
+                            if (resultType === Jsonb) jv(x) else if (resultType === JsonType) jb(x)
+                            else if (x is Json.Bool && TypeSupport.isTextLike(resultType)) (if (x.value) "t" else "f")          // the boolean's own output, not the word
+                            else if (x is Json.Bool && resultType === Bool) x.value
+                            else {
+                                val text = when (x) { is Json.Str -> x.value; is Json.Num -> x.text; is Json.Bool -> x.value.toString(); else -> "" }
+                                if (resultType === Text) text else BCast.convert(text, Text, resultType, true, session)
+                            }
+                        } catch (e: PgException) { behaviour(onError, errorDefault, 'N', e) }
+                    }
+                }
+                else -> {
+                    if (items.isEmpty()) return@BCall behaviour(onEmpty, emptyDefault, 'N', null)
+                    val j: Json = when (wrapper) {
+                        'U' -> Json.Arr(items)
+                        'C' -> if (items.size == 1) items[0] else Json.Arr(items)
+                        else -> if (items.size > 1) return@BCall failed("22034", "JSON path expression in JSON_QUERY should return singleton item without wrapper") else items[0]
+                    }
+                    if (omitQuotes && j is Json.Str && (resultType === Jsonb || resultType === JsonType)) return@BCall failed("22023", "cannot omit the quotes of a string that is returned as json")
+                    try { jsonResult(j) } catch (e: PgException) { behaviour(onError, errorDefault, 'N', e) }
+                }
+            }
+        }
+    }
+
     /** An element of `json_array` and `json_object` as text: json and jsonb values keep their own text, anything else is written with ", " between the items. */
     private fun elementText(v: Any?, type: PgType, session: Session): String = when {
         v == null -> "null"
@@ -336,6 +419,7 @@ internal object JsonOps {
         fun jOut(j: Json): Any = if (jsonResult === JsonType) compactText(j) else jv(j)
         fun jsonArg(i: Int): Bound = if (isJson(args[i].type)) args[i] else if (args[i].type === UnknownType) a.coerce(args[i], Jsonb) else noFn()
         if (name.startsWith("lethe_json_") || name.startsWith("lethe_is_json_")) return sqlJson(a, name, args)
+        if (name.startsWith("lethe_jf_")) return jsonFunction(a, name, args)
         return when (name) {
             "jsonb_path_exists", "jsonb_path_exists_tz", "jsonb_path_match", "jsonb_path_match_tz", "jsonb_path_query_array", "jsonb_path_query_array_tz", "jsonb_path_query_first", "jsonb_path_query_first_tz" -> {
                 val base = name.removeSuffix("_tz")
