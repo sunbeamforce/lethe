@@ -101,6 +101,14 @@ internal data class SubSelect(val query: Statement.Select, val alias: String?, v
 internal data class XmlTableColumn(val name: String, val type: TypeRef?, val ordinality: Boolean, val path: Expr?, val default: Expr?, val notNull: Boolean)
 
 /** `XMLTABLE([XMLNAMESPACES(...),] row PASSING doc COLUMNS ...)` in FROM; a prefix of null stands for `DEFAULT 'uri'`. It may read the FROM items before it, as LATERAL does. */
+/** `JSON_TABLE(context, path [PASSING ...] COLUMNS (...) [ON ERROR ...])` in FROM. [onError] is `E` (ERROR) or `A` (EMPTY, the default). */
+internal data class JsonTableRef(val context: Expr, val path: Expr, val passing: List<Pair<String, Expr>>, val columns: List<JsonTableColumn>, val onError: Char, val alias: String?, val columnAliases: List<String>) : FromItem
+internal sealed interface JsonTableColumn {
+    data class Ordinality(val name: String) : JsonTableColumn
+    /** A column read from the row item: [kind] V (JSON_VALUE), Q (JSON_QUERY, FORMAT JSON) or E (EXISTS); behaviours as in the `lethe_jf_` function names. */
+    data class Value(val name: String, val type: TypeRef, val path: Expr?, val kind: Char, val onEmpty: Char, val onError: Char, val emptyDefault: Expr?, val errorDefault: Expr?, val wrapper: Char, val quotes: Char) : JsonTableColumn
+    data class Nested(val path: Expr, val columns: List<JsonTableColumn>) : JsonTableColumn
+}
 internal data class XmlTableRef(val row: Expr, val doc: Expr, val namespaces: List<Pair<String?, Expr>>, val columns: List<XmlTableColumn>, val alias: String?, val columnAliases: List<String>) : FromItem
 
 internal sealed interface FromItem

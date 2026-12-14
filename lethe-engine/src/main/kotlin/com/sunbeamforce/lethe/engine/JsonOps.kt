@@ -304,7 +304,8 @@ internal object JsonOps {
             }
             fun behaviour(code: Char, default: Int, dflt: Char, original: PgException?): Any? = when (if (code == 'X') dflt else code) {
                 'E' -> throw original ?: PgException("22035", "no SQL/JSON item found for specified path")
-                'T' -> true; 'F' -> false
+                'T' -> if (resultType === Bool || op != "EXISTS") true else BCast.convert(true, Bool, resultType, true, session)
+                'F' -> if (resultType === Bool || op != "EXISTS") false else BCast.convert(false, Bool, resultType, true, session)
                 'A' -> jsonResult(Json.Arr(emptyList())); 'O' -> jsonResult(Json.Obj(emptyMap()))
                 'D' -> v[default]
                 else -> null
@@ -317,7 +318,7 @@ internal object JsonOps {
             }
             fun failed(code: String, message: String) = behaviour(onError, errorDefault, if (op == "EXISTS") 'F' else 'N', PgException(code, message))
             when (op) {
-                "EXISTS" -> items.isNotEmpty()
+                "EXISTS" -> items.isNotEmpty().let { b -> if (resultType === Bool) b else BCast.convert(b, Bool, resultType, true, session) }
                 "VALUE" -> when {
                     items.isEmpty() -> behaviour(onEmpty, emptyDefault, 'N', null)
                     items.size > 1 -> failed("22034", "JSON path expression in JSON_VALUE must return single scalar item")

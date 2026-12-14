@@ -17,7 +17,6 @@ ddl-text-search-config
 function-long-tail-remaining
 program-event-trigger
 program-plpython-pl-language
-query-json-table-pg17
 query-jsonpath-datetime
 query-jsonpath-keyvalue
 tx-two-phase-commit

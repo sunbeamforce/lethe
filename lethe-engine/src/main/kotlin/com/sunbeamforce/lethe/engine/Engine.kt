@@ -644,7 +644,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     private fun parse(sql: String): List<S> = try {
         when (val r = AstBuilder.parse(sql, engine.version.parserMajor)) {
             is ParseOutcome.Ok -> r.value
-            is ParseOutcome.Failure -> throw PgException(if (Regex("^role name \".*\" is reserved$|cannot be used as a role name here$").containsMatchIn(r.failure.message)) "42939" else if (Regex("^frame (starting from|start|end)\\b").containsMatchIn(r.failure.message)) "42P20" else SqlState.SYNTAX_ERROR, r.failure.message).also { it.position = r.failure.cursorPosition }
+            is ParseOutcome.Failure -> throw PgException(if (r.failure.message.startsWith("only string constants are supported in JSON_TABLE")) "0A000" else if (Regex("^role name \".*\" is reserved$|cannot be used as a role name here$").containsMatchIn(r.failure.message)) "42939" else if (Regex("^frame (starting from|start|end)\\b").containsMatchIn(r.failure.message)) "42P20" else SqlState.SYNTAX_ERROR, r.failure.message).also { it.position = r.failure.cursorPosition }
         }
     } catch (e: InvalidSyntax) { throw PgException(SqlState.SYNTAX_ERROR, e.message ?: "syntax error").also { it.position = e.position }
     } catch (e: UnsupportedSyntax) { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, e.message ?: "unsupported syntax").also { it.position = e.position } }

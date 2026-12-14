@@ -805,7 +805,7 @@ internal object AstBuilder {
     private fun foldLateral(items: List<FromItem>): List<FromItem> {
         val out = ArrayList<FromItem>()
         for (item in items) {
-            val lateral = item is XmlTableRef || (item is SubSelect && item.lateral) || (item is FunctionRef && (item.lateral || (listOf(item.call) + item.rowsFrom).any { c -> c.args.any { it.toString().contains("ColumnRef(") } }))
+            val lateral = item is XmlTableRef || item is JsonTableRef || (item is SubSelect && item.lateral) || (item is FunctionRef && (item.lateral || (listOf(item.call) + item.rowsFrom).any { c -> c.args.any { it.toString().contains("ColumnRef(") } }))
             if (lateral && out.isNotEmpty()) { val left = out.reduce { x, y -> Join(JoinType.CROSS, x, y, null, emptyList()) }; out.clear(); out += Join(JoinType.CROSS, left, item, null, emptyList()) }
             else out += item
         }
@@ -821,6 +821,26 @@ internal object AstBuilder {
                 val method = strings(r["method"]).last().lowercase()
                 if (r["args"]?.items?.size != 1) throw SemanticError("42601", "tablesample method $method requires one argument", location(r))
                 TableRef(rel.name, rel.alias, TableSample(method, expr(r["args"]!!.items[0]), r["repeatable"]?.let(::expr)))
+            }
+            "JsonTable" -> {
+                fun code(b: Json?): Char = when (b?.get("btype")?.str) { null -> 'X'; "JSON_BEHAVIOR_ERROR" -> 'E'; "JSON_BEHAVIOR_NULL" -> 'N'; "JSON_BEHAVIOR_TRUE" -> 'T'; "JSON_BEHAVIOR_FALSE" -> 'F'
+                    "JSON_BEHAVIOR_UNKNOWN" -> 'U'; "JSON_BEHAVIOR_EMPTY_ARRAY", "JSON_BEHAVIOR_EMPTY" -> 'A'; "JSON_BEHAVIOR_EMPTY_OBJECT" -> 'O'; "JSON_BEHAVIOR_DEFAULT" -> 'D'; else -> unsupported("JSON behavior", b) }
+                fun columns(list: List<Json>): List<JsonTableColumn> = list.map { c0 ->
+                    val c = c0["JsonTableColumn"]!!
+                    when (c["coltype"]?.str) {
+                        "JTC_FOR_ORDINALITY" -> JsonTableColumn.Ordinality(c["name"]!!.str!!)
+                        "JTC_NESTED" -> JsonTableColumn.Nested(expr(c["pathspec"]!!["string"]!!), columns(c["columns"]?.items ?: emptyList()))
+                        else -> {
+                            val kind = when (c["coltype"]?.str) { "JTC_EXISTS" -> 'E'; "JTC_FORMATTED" -> 'Q'; else -> 'V' }
+                            JsonTableColumn.Value(c["name"]!!.str!!, typeRef(c["typeName"]!!), c["pathspec"]?.get("string")?.let(::expr), kind, code(c["on_empty"]), code(c["on_error"]),
+                                c["on_empty"]?.get("expr")?.let(::expr), c["on_error"]?.get("expr")?.let(::expr),
+                                when (c["wrapper"]?.str) { "JSW_CONDITIONAL" -> 'C'; "JSW_UNCONDITIONAL" -> 'U'; else -> 'N' }, if (c["quotes"]?.str == "JS_QUOTES_OMIT") 'O' else 'K')
+                        }
+                    }
+                }
+                JsonTableRef(jsonValue(r["context_item"]!!), expr(r["pathspec"]!!["string"]!!), r["passing"]?.items?.map { p -> val a = p["JsonArgument"]!!; a["name"]!!.str!! to jsonValue(a["val"]!!) } ?: emptyList(),
+                    columns(r["columns"]?.items ?: emptyList()), if (r["on_error"]?.get("btype")?.str == "JSON_BEHAVIOR_ERROR") 'E' else 'A',
+                    r["alias"]?.get("aliasname")?.str, r["alias"]?.get("colnames")?.items?.map { it["String"]!!["sval"]!!.str!! } ?: emptyList())
             }
             "RangeTableFunc" -> XmlTableRef(
                 expr(r["rowexpr"]!!), expr(r["docexpr"]!!),

@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-139 corpora, 9311 statements.
+140 corpora, 9367 statements.
 
 | Area | Statements |
 |---|---|
@@ -64,6 +64,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | ilike and regex | 7 |
 | information schema views | 31 |
 | interval arithmetic | 5 |
+| json table 17 | 56 |
 | jsonb functions | 65 |
 | jsonb operators | 9 |
 | jsonpath core | 380 |
@@ -277,6 +278,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * INSTEAD OF triggers must be FOR EACH ROW
 * interval
 * IS JSON with an encoding
+* JSON behavior
 * JSON_OBJECTAGG ... WITH UNIQUE KEYS
 * locking on a set operation
 * MATCH FULL

@@ -324,6 +324,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         is Join -> planJoin(item, a)
         is FunctionRef -> planFunction(item, a, enclosing)          // a function in the FROM of a subquery may read the columns of the query around it
         is XmlTableRef -> XmlTables.plan(this, item, a, enclosing)
+        is JsonTableRef -> JsonTables.plan(item, a, enclosing)
         is SubSelect -> planSubSelect(item, a, enclosing)               // a derived table sees the columns of the queries around its own, but not those of its FROM siblings (LATERAL adds those in the join)
     }
 
@@ -346,7 +347,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         }
     }
 
-    private fun isLateral(i: FromItem) = i is XmlTableRef || (i is SubSelect && i.lateral) || (i is FunctionRef && (i.lateral || i.call.args.any { it.toString().contains("ColumnRef(") }))
+    private fun isLateral(i: FromItem) = i is XmlTableRef || i is JsonTableRef || (i is SubSelect && i.lateral) || (i is FunctionRef && (i.lateral || i.call.args.any { it.toString().contains("ColumnRef(") }))
 
     /** A table function in FROM, with the column list checked and `WITH ORDINALITY` / `ROWS FROM (...)` applied around the plain call. */
     private fun planFunction(f: FunctionRef, a: Analyzer, outer: Scope? = null): FromPlan {
@@ -484,7 +485,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             rPlan = try { planFrom(j.right, a) } catch (e: PgException) { throw PgException(SqlState.INVALID_COLUMN_REFERENCE, "invalid reference to FROM-clause entry for a LATERAL item").also { it.hint = "The combining JOIN type must be INNER or LEFT for a LATERAL reference." } }
             rightLateral = false
         }
-        val r = rPlan ?: if (!rightLateral) planFrom(j.right, a) else when (val rt = j.right) { is SubSelect -> planSubSelect(rt, a, leftScope); is FunctionRef -> planFunction(rt, a, leftScope); is XmlTableRef -> XmlTables.plan(this, rt, a, leftScope); else -> planFrom(rt, a) }
+        val r = rPlan ?: if (!rightLateral) planFrom(j.right, a) else when (val rt = j.right) { is SubSelect -> planSubSelect(rt, a, leftScope); is FunctionRef -> planFunction(rt, a, leftScope); is XmlTableRef -> XmlTables.plan(this, rt, a, leftScope); is JsonTableRef -> JsonTables.plan(rt, a, leftScope); else -> planFrom(rt, a) }
         val lw = l.scope.columns.size; val rw = r.scope.columns.size
         var cols = l.scope.columns + r.scope.columns.map { ScopeColumn(it.qualifier, it.name, it.type, it.index + lw, it.hidden, collation = it.collation) }
         var on: Bound? = null
@@ -811,6 +812,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
                 is SubSelect -> out += Triple(i.alias ?: "subquery", null, nullable)
                 is FunctionRef -> out += Triple(i.alias ?: i.call.name.name, null, nullable)
                 is XmlTableRef -> out += Triple(i.alias ?: "xmltable", null, nullable)
+                is JsonTableRef -> out += Triple(i.alias ?: "json_table", null, nullable)
                 is Join -> { walk(i.left, nullable || i.type == JoinType.RIGHT || i.type == JoinType.FULL); walk(i.right, nullable || i.type == JoinType.LEFT || i.type == JoinType.FULL) }
             }
         }
