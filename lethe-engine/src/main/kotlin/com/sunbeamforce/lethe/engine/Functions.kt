@@ -284,7 +284,7 @@ internal object Functions {
             "current_database" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.databaseName } }
             "current_user", "user", "current_role" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.currentUserName() } }
             "session_user" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.sessionUserName() } }
-            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: LongTailFunctions.call(a, name, args) ?: Trigrams.call(a, name, args) ?: typeNamedCall(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: LongTailFunctions.call(a, name, args) ?: Trigrams.call(a, name, args) ?: Unaccent.call(a, name, args) ?: typeNamedCall(a, name, args) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
         }
     }
 

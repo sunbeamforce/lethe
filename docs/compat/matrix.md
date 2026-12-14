@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-142 corpora, 9530 statements.
+143 corpora, 9593 statements.
 
 | Area | Statements |
 |---|---|
@@ -154,6 +154,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | transaction time and isolation | 8 |
 | triggers | 78 |
 | truncate restart identity | 5 |
+| unaccent | 63 |
 | updatable views | 85 |
 | update from delete using | 8 |
 | varchar length | 7 |

@@ -32,7 +32,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
 
     /** Extensions whose SQL surface Lethe has (or that only add index support), with the version Postgres 16 installs. */
     private val supported: Map<String, String> get() = supportedBefore18.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8") }
-    private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "pg_trgm" to "1.6", "pg_stat_statements" to "1.10")
+    private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "pg_trgm" to "1.6", "unaccent" to "1.1", "pg_stat_statements" to "1.10")
     private val known = setOf("citext", "hstore", "ltree", "postgis", "vector", "pg_cron", "timescaledb", "unaccent", "fuzzystrmatch", "tablefunc", "intarray", "cube", "earthdistance", "pgcrypto", "isn", "lo", "xml2", "postgres_fdw", "file_fdw", "dblink", "pg_buffercache", "pgstattuple", "bloom", "amcheck", "pg_prewarm", "pg_visibility", "seg", "tsm_system_rows", "tsm_system_time", "sslinfo", "uuid-ossp")
 
     fun createExtension(st: S.CreateExtension): Result {
