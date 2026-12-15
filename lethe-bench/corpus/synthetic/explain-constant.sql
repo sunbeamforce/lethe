@@ -1,0 +1,26 @@
+-- EXPLAIN of a SELECT without FROM and of a VALUES list: a Result node, or a Values Scan (plan M10 W8).
+explain select 1;
+explain (costs off) select 1;
+explain select 1 + 1;
+explain select 1, 2, 3;
+explain select 1 as x;
+explain select 1.5;
+explain select 'a';
+explain select null;
+explain select true;
+explain select -1;
+explain select 100000000000;
+explain (costs off) select 1, 'abc', 2.5;
+explain values (1);
+explain values (1), (2);
+explain values (1), (2), (3);
+explain values (1), (2), (3), (4), (5), (6), (7), (8), (9), (10);
+explain values (1, 2), (3, 4);
+explain values (1, 'a', 2.5), (2, 'b', 3.5);
+explain values ('a'), ('b');
+explain values (1.5), (2.5);
+explain values (true), (false);
+explain values (1 + 1), (2);
+explain (costs off) values (1), (2);
+explain (analyze, costs off, timing off, summary off) select 1;
+explain (analyze, costs off, timing off, summary off) values (1), (2), (3);

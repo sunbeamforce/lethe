@@ -70,8 +70,8 @@ class ExplainGuardTest {
     @Test fun explainAnalyzeRunsTheStatement() {
         val s = session()
         val out = plan(s, "explain (analyze, costs off, timing off, summary off) delete from ja where id <= 3")
-        assertTrue(out.first().startsWith("Delete on ja (actual rows=0 loops=1)"), out.toString())
-        assertTrue(out.any { it.contains("(actual rows=3 loops=1)") }, out.toString())
+        assertTrue(out.first().matches(Regex("Delete on ja \\(actual rows=0(\\.00)? loops=1\\).*")), out.toString())
+        assertTrue(out.any { Regex("\\(actual rows=3(\\.00)? loops=1\\)").containsMatchIn(it) }, out.toString())
         assertEquals(1997L, rows(s, "select count(*) from ja")[0][0].toString().toLong(), "the rows are really gone")
     }
 

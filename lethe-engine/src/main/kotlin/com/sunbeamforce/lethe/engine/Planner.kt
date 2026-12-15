@@ -54,7 +54,7 @@ internal class Planner(private val s: EngineSession) {
                 else -> "a view or other non-table relation"
             } })
         val plan = when (val q = folded) {
-            is S.Select -> if (q.from.size > 1 || q.from.singleOrNull() is com.sunbeamforce.lethe.sql.Join) planJoin(q) ?: throw PgException("0A000", "EXPLAIN of this join is not supported yet") else planSelect(q)
+            is S.Select -> if (q.from.isEmpty() && q.setOp == null) constantPlan(q, a) else if (q.from.size > 1 || q.from.singleOrNull() is com.sunbeamforce.lethe.sql.Join) planJoin(q) ?: throw PgException("0A000", "EXPLAIN of this join is not supported yet") else planSelect(q)
             is S.Update -> dml("Update", q.table, q.where, setWidth(q), q.set.sumOf { countOps(it.value) })
             is S.Delete -> dml("Delete", q.table, q.where, 6)
             is S.Insert -> insertPlan(q)
@@ -65,6 +65,38 @@ internal class Planner(private val s: EngineSession) {
         val lines = render(plan, costs)
         if (actual == null) return lines
         return withActual(lines, plan, costs, st.options, actual)
+    }
+
+    /** True for an expression made of constants alone (literals, casts of them, arithmetic on them): the planner folds it, so it adds no cost of its own. */
+    private fun constantOnly(e: Expr): Boolean = when (e) {
+        is Expr.Const -> true
+        is Expr.Cast -> constantOnly(e.arg)
+        is Expr.Unary -> constantOnly(e.arg)
+        is Expr.Binary -> e.op in setOf("+", "-", "*", "/", "%") && constantOnly(e.left) && constantOnly(e.right)
+        else -> false
+    }
+
+    /**
+     * A SELECT without FROM is a `Result` node, a bare VALUES list a `Values Scan` (`Result` when it has one row): one tuple's cost, and the Values Scan a tuple's and an operator's cost
+     * for each row. The width is the sum of the column widths (a type without a fixed length counts 32). Anything that is not constants alone is refused.
+     */
+    private fun constantPlan(q: S.Select, a: Analyzer): Node {
+        fun refuse(what: String): Nothing = throw PgException("0A000", "EXPLAIN of $what is not supported yet")
+        if (q.where != null || q.groupBy.isNotEmpty() || q.having != null || q.orderBy.isNotEmpty() || q.limit != null || q.offset != null || q.distinct || q.distinctOn.isNotEmpty() ||
+            q.locking.isNotEmpty() || q.with.isNotEmpty()) refuse("a SELECT without FROM and with clauses")
+        fun width(e: Expr) = a.bind(e, Scope.EMPTY).type.let { t -> if (t.typlen > 0) t.typlen else 32 }
+        val values = q.values
+        if (values != null) {
+            if (values.isEmpty() || values.any { r -> r.size != values[0].size || r.any { !constantOnly(it) } }) refuse("VALUES of anything but constants")
+            val w = values[0].indices.sumOf { c ->
+                if (values.map { r -> a.bind(r[c], Scope.EMPTY).type.oid }.toSet().size > 1) refuse("VALUES whose rows have different types in a column")
+                width(values[0][c])
+            }
+            return if (values.size == 1) Node("Result", 0.0, cpuTuple, 1, w) else Node("Values Scan on \"*VALUES*\"", 0.0, values.size * (cpuOperator + cpuTuple), values.size.toLong(), w)
+        }
+        val items = q.items.map { (it as? com.sunbeamforce.lethe.sql.SelectItem.Item)?.expr ?: refuse("a SELECT without FROM and with * in it") }
+        if (items.any { !constantOnly(it) }) refuse("a SELECT without FROM that calls functions or reads columns")
+        return Node("Result", 0.0, cpuTuple, 1, items.sumOf { width(it) })
     }
 
     /** PostgreSQL 19 costs sorts under LIMIT and merge joins differently from 16 to 18 (it often reads an index in order instead); those shapes are refused by name until the 19 cost model is measured. */
@@ -81,7 +113,8 @@ internal class Planner(private val s: EngineSession) {
         fun ms(x: Double) = String.format(java.util.Locale.ROOT, "%.3f", x)
         val isDml = plan.head.startsWith("Update on") || plan.head.startsWith("Delete on") || plan.head.startsWith("Insert on")
         val topRows = if (isDml) 0L else actual.first
-        fun note(rows: Long) = if (timing) " (actual time=${ms(0.0)}..${ms(actual.second)} rows=$rows loops=1)" else " (actual rows=$rows loops=1)"
+        val shown = { rows: Long -> if (s.engine.version.major >= 18) "$rows.00" else "$rows" }          // PostgreSQL 18 prints the average row count with two decimals
+        fun note(rows: Long) = if (timing) " (actual time=${ms(0.0)}..${ms(actual.second)} rows=${shown(rows)} loops=1)" else " (actual rows=${shown(rows)} loops=1)"
         val out = ArrayList(lines)
         out[0] = out[0] + note(topRows)
         if (isDml) { val child = out.indexOfFirst { it.trimStart().startsWith("->") }; if (child > 0) out[child] = out[child] + note(actual.first) }
