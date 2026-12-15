@@ -28,7 +28,7 @@ internal object Registry {
 
     private val all: Map<String, RegistryRelation> by lazy {
         listOf<RegistryRelation>(PgProcData, PgOperatorData, PgCastData, PgAggregateData, PgLanguageData, PgAmData, PgOpclassData, PgOpfamilyData, PgAmopData, PgAmprocData, PgCollationData,
-            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData, PgClassData, PgAttributeData, PgIndexData, PgDatabaseData, PgEventTriggerData, PgForeignDataWrapperData, PgForeignServerData, PgForeignTableData, PgPublicationData, PgPublicationNamespaceData, PgPublicationRelData, PgRangeData, PgShdescriptionData, PgSubscriptionData, PgSubscriptionRelData, PgTablespaceData, PgUserMappingData, PgInitPrivsData, PgSeclabelData, PgShseclabelData, PgTransformData).associateBy { it.name }
+            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData, PgClassData, PgAttributeData, PgIndexData, PgDatabaseData, PgRewriteData, PgConstraintData, PgEventTriggerData, PgForeignDataWrapperData, PgForeignServerData, PgForeignTableData, PgPublicationData, PgPublicationNamespaceData, PgPublicationRelData, PgRangeData, PgShdescriptionData, PgSubscriptionData, PgSubscriptionRelData, PgTablespaceData, PgUserMappingData, PgInitPrivsData, PgSeclabelData, PgShseclabelData, PgTransformData).associateBy { it.name }
     }
 
     fun relations(): Set<String> = all.keys

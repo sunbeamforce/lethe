@@ -472,7 +472,10 @@ internal class Database(public val name: String = "lethe") {
     private val oids = java.util.WeakHashMap<Any, Long>()
     private var nextOid = 16384L
     /** A stable object identifier for a catalog object (table, sequence, constraint, index), allocated on first use. */
-    internal @Synchronized fun oidOf(o: Any): Long = oids.getOrPut(o) { nextOid++ }
+    internal @Synchronized fun oidOf(o: Any): Long =
+        if (o is Pair<*, *>) pairOids.getOrPut(o.first!!) { HashMap() }.getOrPut(o.second!!) { nextOid++ }          // a Pair is made afresh for each call, so a weak key on the Pair itself would forget it at once
+        else oids.getOrPut(o) { nextOid++ }
+    private val pairOids = java.util.WeakHashMap<Any, HashMap<Any, Long>>()
 
     /** An object created by a transaction that has not committed is seen only by that transaction. */
     private fun creatorCommittedOrMine(createdBy: Long, clear: () -> Unit): Boolean {

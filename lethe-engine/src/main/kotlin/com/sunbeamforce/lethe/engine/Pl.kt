@@ -147,7 +147,7 @@ internal object PlConditions {
 /** A trigger on a table: when it fires and the function it calls. */
 internal class TriggerDef(val name: String, val table: Relation, val timing: String, val events: Set<String>, val updateColumns: Set<Int>?, val forEachRow: Boolean, val whenBound: Bound?, val function: UserFunction, val args: List<String>,
                  /** CREATE CONSTRAINT TRIGGER: may be deferred to the end of the transaction. */ val constraint: Boolean = false, val deferrable: Boolean = false, val initiallyDeferred: Boolean = false, val fromTable: Table? = null,
-                 /** The WHEN condition as the server prints it (information_schema.triggers). */ val whenText: String? = null) {
+                 /** The WHEN condition as the server prints it (information_schema.triggers). */ val whenText: String? = null, /** The WHEN condition as written, for `pg_get_triggerdef`. */ val whenExpr: com.sunbeamforce.lethe.sql.Expr? = null) {
     /** Identity of the pg_constraint row of a constraint trigger (its oid must be stable and differ from the trigger's). */
     val constraintKey = Any()
     @Volatile var enabled = true

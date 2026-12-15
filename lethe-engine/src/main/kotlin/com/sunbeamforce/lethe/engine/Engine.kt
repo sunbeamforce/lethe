@@ -91,6 +91,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             t.plainIndexes.entries.firstOrNull { db.oidOf(it) == oid }?.let { return t.schema + "." + it.key }
             t.exclusions.firstOrNull { db.oidOf(Pair(it, "index")) == oid }?.let { return t.schema + "." + it.name }
         }
+        Catalogs.catalogRelationName(oid)?.let { return it }
         throw PgException(SqlState.UNDEFINED_TABLE, "relation with OID $oid does not exist")
     }
     /** What `regclass` output prints: the name quoted when it needs it, with its schema only when the name alone would not find it. */
@@ -705,11 +706,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 return "CREATE INDEX $n ON ${t.schema}.${t.name} USING btree (${cols.joinToString(", ") { t.columns[it].name }})"
             }
         }
-        return null
+        return Catalogs.catalogIndexDefinition(oid, column)
     }
 
     /** `CREATE TRIGGER ...` for the trigger with this oid, as `pg_get_triggerdef` prints it (names qualified unless on the search path). */
-    internal fun triggerDefinition(oid: Long): String? {
+    internal fun triggerDefinition(oid: Long, pretty: Boolean = false): String? {
         val d = (db.allTables().flatMap { it.triggers } + db.allViews().flatMap { it.triggers }).firstOrNull { db.oidOf(it) == oid } ?: return null
         val path = relationPath()
         fun name(schema: String, n: String) = if (schema in path) Library.quoteIdent(n) else Library.quoteIdent(schema) + "." + Library.quoteIdent(n)
@@ -718,7 +719,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             if (e == "UPDATE" && d.updateColumns != null) "UPDATE OF " + d.updateColumns.sorted().joinToString(", ") { Library.quoteIdent(cols[it].name) } else e }
         return (if (d.constraint) "CREATE CONSTRAINT TRIGGER " else "CREATE TRIGGER ") + Library.quoteIdent(d.name) + " " + (if (d.timing == "INSTEAD") "INSTEAD OF" else d.timing) + " " + events +
             " ON " + name(d.table.schema, d.table.name) + (if (d.constraint) (if (d.deferrable) " DEFERRABLE" else "") + (if (d.initiallyDeferred) " INITIALLY DEFERRED" else "") else "") +
-            " FOR EACH " + (if (d.forEachRow) "ROW" else "STATEMENT") + (d.whenText?.let { " WHEN ($it)" } ?: "") +
+            " FOR EACH " + (if (d.forEachRow) "ROW" else "STATEMENT") + (d.whenExpr?.let { w -> ViewDeparser(this, pretty).forTrigger(d.table, w) }?.let { " WHEN ($it)" } ?: d.whenText?.let { " WHEN ($it)" } ?: "") +
             " EXECUTE FUNCTION " + name(d.function.schema, d.function.name) + "(" + d.args.joinToString(", ") { "'" + it.replace("'", "''") + "'" } + ")"
     }
 
@@ -732,6 +733,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             for (ex in t.exclusions) if (db.oidOf(ex) == oid) return "EXCLUDE USING ${ex.method} (" + ex.elements.joinToString(", ") { it.display + " WITH " + it.op } + ")" +
                 (ex.where?.let { " WHERE (" + Deparse.expr(it) + ")" } ?: "") + (if (ex.deferrable) " DEFERRABLE" + (if (ex.initiallyDeferred) " INITIALLY DEFERRED" else "") else "")
         }
+        for (d in db.allDomains()) for (ck in d.checks) if (db.oidOf(ck) == oid) return "CHECK (" + Deparse.expr(ck.expr).let { e -> if (pretty) e.removeSurrounding("(", ")") else e }.replace(Regex("\\bvalue\\b"), "VALUE") + ")"
         return null
     }
 
@@ -746,7 +748,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             db.sequence(sch, n)?.let { return db.oidOf(it) }
         }
         for (t in db.allTables()) { t.constraints.firstOrNull { it.name == n }?.let { return db.oidOf(it) }; if (t.plainIndexes.containsKey(n)) return db.oidOf(t.plainIndexes.entries.first { it.key == n }) }
-        Catalogs.relation(schema ?: "pg_catalog", n)?.let { return db.oidOf(it) }
+        Catalogs.relation(schema ?: "pg_catalog", n)?.let { return Catalogs.catalogRelationOid(n).takeIf { o -> o != 0L && (schema ?: "pg_catalog") == "pg_catalog" } ?: db.oidOf(it) }
         throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$name\" does not exist")
     }
 

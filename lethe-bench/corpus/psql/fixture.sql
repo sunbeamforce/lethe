@@ -38,7 +38,7 @@ comment on table app.customers is 'the customers';
 comment on column app.customers.email is 'where we write to';
 comment on function app.double(integer) is 'twice';
 grant select on app.customers to psql_reader;
-grant select (id, name) on app.orders to psql_reader;
+grant select (id, status) on app.orders to psql_reader;
 create table plain (a integer, b text);
 create extension citext;
 create function app.trg() returns trigger language plpgsql as 'begin return new; end';

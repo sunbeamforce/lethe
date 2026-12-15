@@ -261,7 +261,7 @@ internal class Ddl(private val s: EngineSession) {
         }
         val triggers = t?.triggers ?: view!!.triggers
         val from = st.fromTable?.let { s.tableOf(it) }
-        val def = TriggerDef(st.name, rel, st.timing, st.events.toSet(), cols, st.forEachRow, whenBound, fn, st.args, st.constraint, st.deferrable, st.initiallyDeferred, from, st.whenCondition?.let { Deparse.expr(it) }?.takeIf { "..." !in it })
+        val def = TriggerDef(st.name, rel, st.timing, st.events.toSet(), cols, st.forEachRow, whenBound, fn, st.args, st.constraint, st.deferrable, st.initiallyDeferred, from, st.whenCondition?.let { Deparse.expr(it) }?.takeIf { "..." !in it }, st.whenCondition)
         val existing = triggers.firstOrNull { it.name == st.name }
         if (existing != null) {
             if (!st.replace) throw PgException("42710", "trigger \"${st.name}\" for relation \"${rel.name}\" already exists")

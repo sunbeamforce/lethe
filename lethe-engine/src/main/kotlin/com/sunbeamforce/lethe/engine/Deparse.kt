@@ -31,7 +31,14 @@ internal object Deparse {
         else -> "..."
     }
 
-    private fun pgName(t: PgType): String = when (t) { is CharType -> "bpchar"; is VarcharType -> "character varying"; is NumericType -> "numeric"; else -> TypeSupport.display(t) }
+    private fun pgName(t: PgType): String = when (t) {
+        is CharType -> "bpchar"; is VarcharType -> "character varying"; is NumericType -> "numeric"
+        is EnumType -> qualified(t.schema, TypeSupport.display(t)); is DomainType -> qualified(t.schema, TypeSupport.display(t))
+        else -> TypeSupport.display(t)
+    }
+
+    /** A user type's name with its schema unless the schema is on the search path (as the server writes it). */
+    private fun qualified(schema: String, name: String): String = if (PlScopes.session.get()?.relationPath()?.contains(schema) != false) name else "$schema.$name"
 
     private fun typeName(t: com.sunbeamforce.lethe.sql.TypeRef): String = when (t.name) { "int4" -> "integer"; "int8" -> "bigint"; "int2" -> "smallint"; "bool" -> "boolean"; "float8" -> "double precision"; "float4" -> "real"; "varchar" -> "character varying"; "timestamptz" -> "timestamp with time zone"; else -> t.name } + (if (t.mods.isEmpty()) "" else "(" + t.mods.joinToString(",") + ")")
 }

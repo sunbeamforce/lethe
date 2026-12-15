@@ -20,7 +20,7 @@ SEP = "¦"                       # a broken bar separates the fields of a line
 CHUNK = 60000                        # bytes of text in one string constant
 PACKAGE = "com.sunbeamforce.lethe.engine.registry"
 RELATIONS = ["pg_proc", "pg_operator", "pg_cast", "pg_aggregate", "pg_language", "pg_am", "pg_opclass", "pg_opfamily", "pg_amop", "pg_amproc", "pg_collation", "pg_ts_config",
-             "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_conversion", "pg_type", "pg_description", "pg_class", "pg_attribute", "pg_index", "pg_database", "pg_event_trigger", "pg_foreign_data_wrapper", "pg_foreign_server", "pg_foreign_table", "pg_publication", "pg_publication_namespace", "pg_publication_rel", "pg_range", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_user_mapping", "pg_init_privs", "pg_seclabel", "pg_shseclabel", "pg_transform"]
+             "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_conversion", "pg_type", "pg_description", "pg_class", "pg_attribute", "pg_index", "pg_database", "pg_rewrite", "pg_constraint", "pg_event_trigger", "pg_foreign_data_wrapper", "pg_foreign_server", "pg_foreign_table", "pg_publication", "pg_publication_namespace", "pg_publication_rel", "pg_range", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_user_mapping", "pg_init_privs", "pg_seclabel", "pg_shseclabel", "pg_transform"]
 # the collations every cluster has; the rest of pg_collation is the operating system's locales and differs per machine
 BUILTIN_COLLATIONS = {"default", "C", "POSIX", "ucs_basic"}
 

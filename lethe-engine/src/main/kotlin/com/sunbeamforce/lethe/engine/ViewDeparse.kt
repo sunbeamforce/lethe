@@ -30,6 +30,11 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
         expr(e, Ctx(Queries.scopeOf(rel, alias), Analyzer(s.session), false), null, Prec.NONE)
     } catch (x: Unsupported) { null } catch (x: PgException) { null } catch (x: RuntimeException) { null }
 
+    /** A trigger's WHEN condition, whose columns are those of the table's `new` and `old` rows. */
+    fun forTrigger(rel: Relation, e: Expr): String? = try {
+        expr(e, Ctx(Scope(Queries.scopeOf(rel, "new").columns + Queries.scopeOf(rel, "old").columns), Analyzer(s.session), true), null, Prec.NONE)
+    } catch (x: Unsupported) { null } catch (x: PgException) { null } catch (x: RuntimeException) { null }
+
     private fun no(what: String): Nothing = throw Unsupported(what)
     private fun ident(n: String) = Library.quoteIdent(n)
     private fun typeName(t: PgType): String = when (t) {
@@ -258,13 +263,13 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
         }
         val ints = setOf(Int2.oid, Int4.oid, Int8.oid)
         if (lt.oid in ints && rt.oid in ints) return null to null
-        if (rt is NumericType && lt.oid in ints) return (if (l is Expr.Const) null else rt) to null
-        if (lt is NumericType && rt.oid in ints) return null to (if (r is Expr.Const) null else lt)
+        if (rt is NumericType && lt.oid in ints) return rt to null
+        if (lt is NumericType && rt.oid in ints) return null to lt
         if (TypeSupport.isTextLike(lt) && TypeSupport.isTextLike(rt)) return null to null
         no("a comparison of ${typeName(lt)} with ${typeName(rt)}")
     }
     private fun castIf(text: String, type: PgType?, e: Expr): String =
-        if (type == null) text else if (pretty && (e is Expr.ColumnRef || e is Expr.Call)) text + "::" + typeName(type) else "(" + text + ")::" + typeName(type)
+        if (type == null) text else (if (type is NumericType) "numeric" else typeName(type)).let { n -> if (pretty && (e is Expr.ColumnRef || e is Expr.Call || e is Expr.Const)) "$text::$n" else "($text)::$n" }
 
     private fun joinBool(args: List<Expr>, sep: String, prec: Prec, ctx: Ctx, parent: Prec): String =
         wrap(args.joinToString(sep) { expr(it, ctx, null, prec) }, prec, parent)

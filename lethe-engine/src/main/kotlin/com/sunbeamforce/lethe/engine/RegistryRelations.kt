@@ -86,7 +86,7 @@ internal object RegistryTypes {
 
     /** A built-in type as `format_type` writes it. */
     fun typeName(major: Int, id: Long): String {
-        Functions.formatType(id.toInt(), -1).takeIf { it != "unknown" }?.let { return it }
+        Functions.formatType(id.toInt(), -1).takeIf { it != "unknown" && !it.startsWith("unknown[") }?.let { return it }
         val t = Registry.rows("pg_type", major)
         val row = t.rows.firstOrNull { it[t.column("oid")]!!.toLong() == id } ?: return id.toString()
         val elem = row[t.column("typelem")]!!.toLong(); val name = row[t.column("typname")]!!

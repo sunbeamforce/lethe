@@ -271,7 +271,7 @@ internal class Planner(private val s: EngineSession) {
 
     /** Pages an index of [t] occupies now (meta page, leaves and the levels above), by the size model the costs use. */
     internal fun indexPages(t: Table, name: String): Int {
-        val ix = indexesOf(t).firstOrNull { it.name == name } ?: return 2
+        val ix = indexesOf(t).firstOrNull { it.name == name } ?: return (if (t.data.scan().none { it.visibleTo(s.snapshot()) }) 1 else 2)
         // the real size follows the rows that are there now, not the statistics of the last ANALYZE
         val snap = s.snapshot(); val live = t.data.scan().count { it.visibleTo(snap) }.toDouble()
         val pages = (if (t.data.sizer != null) t.data.layout.pageCount else t.relPages).toDouble()

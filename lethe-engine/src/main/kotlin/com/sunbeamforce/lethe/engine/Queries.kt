@@ -477,8 +477,14 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val names = listOf("grantor", "grantee", "privilege_type", "is_grantable").mapIndexed { i, n -> f.columnAliases.getOrNull(i) ?: n }
             return FromPlan(Scope(listOf(ScopeColumn(q, names[0], Oid, 0), ScopeColumn(q, names[1], Oid, 1), ScopeColumn(q, names[2], Text, 2), ScopeColumn(q, names[3], Bool, 3)))) { ctx, _ -> s.grants.explode(arg.eval(emptyArray(), ctx) as List<*>?).map { it.toTypedArray() } }
         }
+        if (name == "pg_available_extensions" && f.call.args.isEmpty()) {
+            val q = f.alias ?: name; val names = listOf("name", "default_version", "comment").mapIndexed { i, n -> f.columnAliases.getOrNull(i) ?: n }
+            return FromPlan(Scope(listOf(ScopeColumn(q, names[0], Name, 0), ScopeColumn(q, names[1], Text, 1), ScopeColumn(q, names[2], Text, 2)))) { _, _ ->
+                Extras.available.entries.sortedBy { it.key }.map { (n, v) -> arrayOf<Any?>(n, v.first, v.second) }
+            }
+        }
         if (name == "pg_partition_ancestors") {
-            val arg = a.coerce(a.bind(f.call.args.single(), argScope), Oid); val col = f.columnAliases.firstOrNull() ?: f.alias ?: name
+            val arg = a.coerce(a.bind(f.call.args.single(), argScope), Oid); val col = f.columnAliases.firstOrNull() ?: "relid"
             return FromPlan(Scope(listOf(ScopeColumn(f.alias ?: name, col, Oid, 0)))) { ctx, _ -> s.partitionAncestors(arg.eval(emptyArray(), ctx) as Long?).map { arrayOf<Any?>(it) } }
         }
         if (name == "pg_listening_channels") {

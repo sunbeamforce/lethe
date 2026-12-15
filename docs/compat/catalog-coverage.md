@@ -6,36 +6,26 @@ Tools such as `psql` (`\d`), JDBC `DatabaseMetaData`, Hibernate, Flyway, pgAdmin
 
 | Schema | On PostgreSQL | Same columns | Different columns | Missing |
 |---|---|---|---|---|
-| `pg_catalog` | 140 | 51 | 2 | 87 |
+| `pg_catalog` | 140 | 81 | 0 | 59 |
 | `information_schema` | 69 | 23 | 5 | 41 |
 
-Of 44 relations in a selection that common tools read: 33 match, 2 have different columns, **9 are missing**.
+Of 44 relations in a selection that common tools read: 43 match, 0 have different columns, **1 are missing**.
 
 ## Relations that tools read and Lethe lacks or differs on
 
 | Relation | Status | Detail |
 |---|---|---|
-| `pg_catalog.pg_database` | different columns | missing columns: datlocprovider, datfrozenxid, datminmxid, dattablespace, daticulocale, daticurules, datcollversion |
-| `pg_catalog.pg_extension` | different columns | missing columns: extconfig, extcondition |
-| `pg_catalog.pg_foreign_server` | missing | error `42P01` |
-| `pg_catalog.pg_foreign_table` | missing | error `42P01` |
-| `pg_catalog.pg_opclass` | missing | error `42P01` |
-| `pg_catalog.pg_publication` | missing | error `42P01` |
-| `pg_catalog.pg_rewrite` | missing | error `42P01` |
-| `pg_catalog.pg_sequence` | missing | error `42P01` |
-| `pg_catalog.pg_shdescription` | missing | error `42P01` |
 | `pg_catalog.pg_stat_user_tables` | missing | error `42P01` |
-| `pg_catalog.pg_tablespace` | missing | error `42P01` |
 
-## `pg_catalog`: all missing relations (87)
+## `pg_catalog`: all missing relations (59)
 
-`pg_amop`, `pg_amproc`, `pg_backend_memory_contexts`, `pg_config`, `pg_conversion`, `pg_event_trigger`, `pg_file_settings`, `pg_foreign_data_wrapper`, `pg_foreign_server`, `pg_foreign_table`, `pg_hba_file_rules`, `pg_ident_file_mappings`, `pg_init_privs`, `pg_opclass`, `pg_opfamily`, `pg_publication`, `pg_publication_namespace`, `pg_publication_rel`, `pg_publication_tables`, `pg_range`, `pg_replication_origin`, `pg_replication_origin_status`, `pg_replication_slots`, `pg_rewrite`, `pg_rules`, `pg_seclabel`, `pg_seclabels`, `pg_sequence`, `pg_shdepend`, `pg_shdescription`, `pg_shmem_allocations`, `pg_shseclabel`, `pg_stat_all_indexes`, `pg_stat_all_tables`, `pg_stat_archiver`, `pg_stat_bgwriter`, `pg_stat_database`, `pg_stat_database_conflicts`, `pg_stat_gssapi`, `pg_stat_io`, `pg_stat_progress_analyze`, `pg_stat_progress_basebackup`, `pg_stat_progress_cluster`, `pg_stat_progress_copy`, `pg_stat_progress_create_index`, `pg_stat_progress_vacuum`, `pg_stat_recovery_prefetch`, `pg_stat_replication`, `pg_stat_replication_slots`, `pg_stat_slru`, `pg_stat_ssl`, `pg_stat_subscription`, `pg_stat_subscription_stats`, `pg_stat_sys_indexes`, `pg_stat_sys_tables`, `pg_stat_user_functions`, `pg_stat_user_indexes`, `pg_stat_user_tables`, `pg_stat_wal`, `pg_stat_wal_receiver`, `pg_stat_xact_all_tables`, `pg_stat_xact_sys_tables`, `pg_stat_xact_user_functions`, `pg_stat_xact_user_tables`, `pg_statio_all_indexes`, `pg_statio_all_sequences`, `pg_statio_all_tables`, `pg_statio_sys_indexes`, `pg_statio_sys_sequences`, `pg_statio_sys_tables`, `pg_statio_user_indexes`, `pg_statio_user_sequences`, `pg_statio_user_tables`, `pg_statistic`, `pg_stats_ext_exprs`, `pg_subscription`, `pg_subscription_rel`, `pg_tablespace`, `pg_timezone_abbrevs`, `pg_timezone_names`, `pg_transform`, `pg_ts_config_map`, `pg_ts_dict`, `pg_ts_parser`, `pg_ts_template`, `pg_user_mapping`, `pg_user_mappings`
+`pg_backend_memory_contexts`, `pg_config`, `pg_file_settings`, `pg_hba_file_rules`, `pg_ident_file_mappings`, `pg_publication_tables`, `pg_replication_origin`, `pg_replication_origin_status`, `pg_replication_slots`, `pg_rules`, `pg_seclabels`, `pg_shdepend`, `pg_shmem_allocations`, `pg_stat_all_indexes`, `pg_stat_all_tables`, `pg_stat_archiver`, `pg_stat_bgwriter`, `pg_stat_database`, `pg_stat_database_conflicts`, `pg_stat_gssapi`, `pg_stat_io`, `pg_stat_progress_analyze`, `pg_stat_progress_basebackup`, `pg_stat_progress_cluster`, `pg_stat_progress_copy`, `pg_stat_progress_create_index`, `pg_stat_progress_vacuum`, `pg_stat_recovery_prefetch`, `pg_stat_replication`, `pg_stat_replication_slots`, `pg_stat_slru`, `pg_stat_ssl`, `pg_stat_subscription`, `pg_stat_subscription_stats`, `pg_stat_sys_indexes`, `pg_stat_sys_tables`, `pg_stat_user_functions`, `pg_stat_user_indexes`, `pg_stat_user_tables`, `pg_stat_wal`, `pg_stat_wal_receiver`, `pg_stat_xact_all_tables`, `pg_stat_xact_sys_tables`, `pg_stat_xact_user_functions`, `pg_stat_xact_user_tables`, `pg_statio_all_indexes`, `pg_statio_all_sequences`, `pg_statio_all_tables`, `pg_statio_sys_indexes`, `pg_statio_sys_sequences`, `pg_statio_sys_tables`, `pg_statio_user_indexes`, `pg_statio_user_sequences`, `pg_statio_user_tables`, `pg_statistic`, `pg_stats_ext_exprs`, `pg_timezone_abbrevs`, `pg_timezone_names`, `pg_user_mappings`
 
 ## `information_schema`: all missing relations (41)
 
 `_pg_foreign_data_wrappers`, `_pg_foreign_servers`, `_pg_foreign_table_columns`, `_pg_foreign_tables`, `_pg_user_mappings`, `administrable_role_authorizations`, `attributes`, `character_sets`, `check_constraint_routine_usage`, `collation_character_set_applicability`, `collations`, `column_column_usage`, `column_domain_usage`, `column_options`, `column_udt_usage`, `data_type_privileges`, `domain_udt_usage`, `element_types`, `foreign_data_wrapper_options`, `foreign_data_wrappers`, `foreign_server_options`, `foreign_servers`, `foreign_table_options`, `foreign_tables`, `information_schema_catalog_name`, `parameters`, `routine_column_usage`, `routine_routine_usage`, `routine_sequence_usage`, `routine_table_usage`, `sql_features`, `sql_implementation_info`, `sql_parts`, `sql_sizing`, `transforms`, `triggered_update_columns`, `user_defined_types`, `user_mapping_options`, `user_mappings`, `view_column_usage`, `view_routine_usage`
 
-## Relations that exist with different columns (7)
+## Relations that exist with different columns (5)
 
 | Relation | Missing columns | Extra columns |
 |---|---|---|
@@ -44,5 +34,3 @@ Of 44 relations in a selection that common tools read: 33 match, 2 have differen
 | `information_schema.routines` | result_cast_from_data_type, result_cast_as_locator, result_cast_char_max_length, result_cast_char_octet_length, result_cast_char_set_catalog, result_cast_char_set_schema, result_cast_char_set_name, result_cast_collation_catalog, result_cast_collation_schema, result_cast_collation_name, result_cast_numeric_precision, result_cast_numeric_precision_radix, result_cast_numeric_scale, result_cast_datetime_precision, result_cast_interval_type, result_cast_interval_precision, result_cast_type_udt_catalog, result_cast_type_udt_schema, result_cast_type_udt_name, result_cast_scope_catalog, result_cast_scope_schema, result_cast_scope_name, result_cast_maximum_cardinality, result_cast_dtd_identifier | - |
 | `information_schema.table_constraints` | nulls_distinct | - |
 | `information_schema.views` | is_trigger_updatable, is_trigger_deletable, is_trigger_insertable_into | - |
-| `pg_catalog.pg_database` | datlocprovider, datfrozenxid, datminmxid, dattablespace, daticulocale, daticurules, datcollversion | - |
-| `pg_catalog.pg_extension` | extconfig, extcondition | - |
