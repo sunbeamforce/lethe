@@ -120,3 +120,41 @@ internal object RegistryTypes {
         }
     }
 }
+
+/**
+ * An `information_schema` view with the columns, in the order and with the types, the server has (read from the registry's `pg_attribute` rows of that view): the values come from
+ * [inner] by column name, and a column Lethe does not fill is NULL. Without [inner] the view is empty, which is right for what Lethe has none of (foreign data wrappers).
+ */
+internal class InformationSchemaView(override val name: String, private val inner: Relation?) : Relation {
+    override val schema: String get() = "information_schema"
+    private val cache = ConcurrentHashMap<Int, List<Column>>()
+
+    private fun classOid(major: Int): Long? {
+        val cols = RegistryTypes.columns("pg_class", major).map { it.name }
+        val o = cols.indexOf("oid"); val n = cols.indexOf("relname"); val ns = cols.indexOf("relnamespace")
+        return RegistryTypes.rows("pg_class", major).firstOrNull { it[n] == name && it[ns] != 11L && it[ns] != 99L && it[cols.indexOf("relkind")] == "v" }?.get(o) as? Long
+    }
+
+    private fun spec(major: Int): List<Column> = cache.getOrPut(major) {
+        val rel = classOid(major) ?: return@getOrPut inner?.columns.orEmpty()
+        val c = RegistryTypes.columns("pg_attribute", major).map { it.name }
+        val a = c.indexOf("attrelid"); val n = c.indexOf("attname"); val t = c.indexOf("atttypid"); val num = c.indexOf("attnum")
+        val tc = RegistryTypes.columns("pg_type", major).map { it.name }; val types = RegistryTypes.rows("pg_type", major)
+        fun base(oid: Long): PgType {
+            val row = types.firstOrNull { it[tc.indexOf("oid")] == oid } ?: return Text
+            val b = row[tc.indexOf("typbasetype")] as Long
+            return if (b != 0L) base(b) else PgTypes.byOid(oid.toInt()) ?: Text
+        }
+        RegistryTypes.rows("pg_attribute", major).filter { it[a] == rel && (it[num] as Number).toInt() > 0 }.sortedBy { (it[num] as Number).toInt() }
+            .map { r -> Column(r[n] as String, base(r[t] as Long), false, null) }
+    }
+
+    override val columns: List<Column> get() = spec(PostgresVersion.default.major)
+
+    override fun rows(session: EngineSession, snapshot: com.sunbeamforce.lethe.engine.storage.Snapshot): List<Array<Any?>> {
+        val i = inner ?: return emptyList()
+        val have = i.columns.withIndex().associate { it.value.name to it.index }
+        val want = columns
+        return i.rows(session, snapshot).map { r -> Array(want.size) { k -> have[want[k].name]?.let { r[it] } } }
+    }
+}

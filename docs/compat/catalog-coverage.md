@@ -7,7 +7,7 @@ Tools such as `psql` (`\d`), JDBC `DatabaseMetaData`, Hibernate, Flyway, pgAdmin
 | Schema | On PostgreSQL | Same columns | Different columns | Missing |
 |---|---|---|---|---|
 | `pg_catalog` | 140 | 81 | 0 | 59 |
-| `information_schema` | 69 | 23 | 5 | 41 |
+| `information_schema` | 69 | 43 | 0 | 26 |
 
 Of 44 relations in a selection that common tools read: 43 match, 0 have different columns, **1 are missing**.
 
@@ -21,16 +21,11 @@ Of 44 relations in a selection that common tools read: 43 match, 0 have differen
 
 `pg_backend_memory_contexts`, `pg_config`, `pg_file_settings`, `pg_hba_file_rules`, `pg_ident_file_mappings`, `pg_publication_tables`, `pg_replication_origin`, `pg_replication_origin_status`, `pg_replication_slots`, `pg_rules`, `pg_seclabels`, `pg_shdepend`, `pg_shmem_allocations`, `pg_stat_all_indexes`, `pg_stat_all_tables`, `pg_stat_archiver`, `pg_stat_bgwriter`, `pg_stat_database`, `pg_stat_database_conflicts`, `pg_stat_gssapi`, `pg_stat_io`, `pg_stat_progress_analyze`, `pg_stat_progress_basebackup`, `pg_stat_progress_cluster`, `pg_stat_progress_copy`, `pg_stat_progress_create_index`, `pg_stat_progress_vacuum`, `pg_stat_recovery_prefetch`, `pg_stat_replication`, `pg_stat_replication_slots`, `pg_stat_slru`, `pg_stat_ssl`, `pg_stat_subscription`, `pg_stat_subscription_stats`, `pg_stat_sys_indexes`, `pg_stat_sys_tables`, `pg_stat_user_functions`, `pg_stat_user_indexes`, `pg_stat_user_tables`, `pg_stat_wal`, `pg_stat_wal_receiver`, `pg_stat_xact_all_tables`, `pg_stat_xact_sys_tables`, `pg_stat_xact_user_functions`, `pg_stat_xact_user_tables`, `pg_statio_all_indexes`, `pg_statio_all_sequences`, `pg_statio_all_tables`, `pg_statio_sys_indexes`, `pg_statio_sys_sequences`, `pg_statio_sys_tables`, `pg_statio_user_indexes`, `pg_statio_user_sequences`, `pg_statio_user_tables`, `pg_statistic`, `pg_stats_ext_exprs`, `pg_timezone_abbrevs`, `pg_timezone_names`, `pg_user_mappings`
 
-## `information_schema`: all missing relations (41)
+## `information_schema`: all missing relations (26)
 
-`_pg_foreign_data_wrappers`, `_pg_foreign_servers`, `_pg_foreign_table_columns`, `_pg_foreign_tables`, `_pg_user_mappings`, `administrable_role_authorizations`, `attributes`, `character_sets`, `check_constraint_routine_usage`, `collation_character_set_applicability`, `collations`, `column_column_usage`, `column_domain_usage`, `column_options`, `column_udt_usage`, `data_type_privileges`, `domain_udt_usage`, `element_types`, `foreign_data_wrapper_options`, `foreign_data_wrappers`, `foreign_server_options`, `foreign_servers`, `foreign_table_options`, `foreign_tables`, `information_schema_catalog_name`, `parameters`, `routine_column_usage`, `routine_routine_usage`, `routine_sequence_usage`, `routine_table_usage`, `sql_features`, `sql_implementation_info`, `sql_parts`, `sql_sizing`, `transforms`, `triggered_update_columns`, `user_defined_types`, `user_mapping_options`, `user_mappings`, `view_column_usage`, `view_routine_usage`
+`administrable_role_authorizations`, `attributes`, `character_sets`, `check_constraint_routine_usage`, `collation_character_set_applicability`, `collations`, `column_column_usage`, `column_domain_usage`, `column_udt_usage`, `data_type_privileges`, `domain_udt_usage`, `element_types`, `information_schema_catalog_name`, `parameters`, `routine_column_usage`, `routine_routine_usage`, `routine_sequence_usage`, `routine_table_usage`, `sql_features`, `sql_implementation_info`, `sql_parts`, `sql_sizing`, `triggered_update_columns`, `user_defined_types`, `view_column_usage`, `view_routine_usage`
 
-## Relations that exist with different columns (5)
+## Relations that exist with different columns (0)
 
 | Relation | Missing columns | Extra columns |
 |---|---|---|
-| `information_schema.columns` | character_set_catalog, character_set_schema, character_set_name, collation_catalog, collation_schema, collation_name, scope_catalog, scope_schema, scope_name, maximum_cardinality, dtd_identifier, is_self_referencing | - |
-| `information_schema.domains` | character_set_catalog, character_set_schema, character_set_name, collation_catalog, collation_schema, collation_name, scope_catalog, scope_schema, scope_name, maximum_cardinality | - |
-| `information_schema.routines` | result_cast_from_data_type, result_cast_as_locator, result_cast_char_max_length, result_cast_char_octet_length, result_cast_char_set_catalog, result_cast_char_set_schema, result_cast_char_set_name, result_cast_collation_catalog, result_cast_collation_schema, result_cast_collation_name, result_cast_numeric_precision, result_cast_numeric_precision_radix, result_cast_numeric_scale, result_cast_datetime_precision, result_cast_interval_type, result_cast_interval_precision, result_cast_type_udt_catalog, result_cast_type_udt_schema, result_cast_type_udt_name, result_cast_scope_catalog, result_cast_scope_schema, result_cast_scope_name, result_cast_maximum_cardinality, result_cast_dtd_identifier | - |
-| `information_schema.table_constraints` | nulls_distinct | - |
-| `information_schema.views` | is_trigger_updatable, is_trigger_deletable, is_trigger_insertable_into | - |
