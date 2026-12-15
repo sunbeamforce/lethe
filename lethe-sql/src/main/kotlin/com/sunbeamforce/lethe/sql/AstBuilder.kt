@@ -1224,7 +1224,9 @@ internal object AstBuilder {
                 val within = Expr.And(listOf(Expr.Binary(">=", x, lo), Expr.Binary("<=", x, hi)))
                 val kind = v["kind"]!!.str!!
                 val between = if (kind.endsWith("_SYM")) Expr.Or(listOf(within, Expr.And(listOf(Expr.Binary(">=", x, hi), Expr.Binary("<=", x, lo))))) else within
-                if (kind.startsWith("AEXPR_NOT_")) Expr.Not(between) else between
+                // NOT BETWEEN is x < lo OR x > hi, which is how PostgreSQL writes it back too
+                if (kind == "AEXPR_NOT_BETWEEN") Expr.Or(listOf(Expr.Binary("<", x, lo), Expr.Binary(">", x, hi)))
+                else if (kind.startsWith("AEXPR_NOT_")) Expr.Not(between) else between
             }
             "AEXPR_SIMILAR" -> {
                 val r = v["rexpr"]!!["FuncCall"]; val args = r?.get("args")?.items?.map(::expr) ?: listOf(expr(v["rexpr"]!!))

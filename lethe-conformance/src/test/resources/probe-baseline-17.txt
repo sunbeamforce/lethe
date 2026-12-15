@@ -3,7 +3,6 @@ admin-extension-hstore
 admin-extension-ltree
 admin-extension-tablefunc
 admin-foreign-data-wrapper
-admin-pg-get-viewdef-ruledef
 admin-publication
 ddl-create-cast
 ddl-create-collation

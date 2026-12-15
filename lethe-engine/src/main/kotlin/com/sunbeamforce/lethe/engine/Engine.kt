@@ -712,6 +712,21 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     /** The `reg*` input functions: looks an object up by name and returns its oid with the name PostgreSQL prints. */
+    /** `'name'::regproc` or `'name(types)'::regprocedure` for a function made with CREATE FUNCTION: null when there is none (a built-in, or no such function). */
+    private fun userFunction(kind: String, text: String): PgReg? {
+        val open = text.indexOf('(')
+        val namePart = (if (open >= 0) text.substring(0, open) else text).trim()
+        val argTypes: List<PgType>? = if (kind == "regprocedure" && open >= 0) text.substring(open + 1, text.lastIndexOf(')').let { if (it < 0) text.length else it }).split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { resolveTypeName(it) ?: return null } else null
+        val parts = QualifiedNames.parse(namePart)
+        val schemas = if (parts.size >= 2) listOf(schemaFor(parts[parts.size - 2])) else relationPath()
+        val candidates = schemas.flatMap { sc -> db.functionsNamed(sc, parts.last()) }.filter { f -> argTypes == null || f.inputParams.map { it.type.oid } == argTypes.map { it.oid } }
+        if (candidates.isEmpty()) return null
+        if (candidates.size > 1 && kind == "regproc") throw PgException("42725", "more than one function named \"${parts.last()}\"")
+        val f = candidates.first()
+        val shown = if (kind == "regprocedure") "${Library.quoteIdent(f.name)}(${f.inputParams.joinToString(",") { TypeSupport.display(it.type) }})" else Library.quoteIdent(f.name)
+        return PgReg(db.oidOf(f), shown)
+    }
+
     internal fun regObject(kind: String, text: String): PgReg = when (kind) {
         "regtype" -> {
             val t = try { resolveTypeName(text) } catch (e: PgException) { null } ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"$text\" does not exist")
@@ -739,7 +754,8 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             PgReg(oid, text)
         }
         else -> {
-            // functions and operators have no catalog rows here, so the name is kept as written (without a pg_catalog prefix) under a stable oid
+            // a function the user defined has its real oid (the one pg_proc shows); built-in functions and operators have no catalog rows here, so the name is kept as written under a stable oid
+            if (kind == "regproc" || kind == "regprocedure") userFunction(kind, text)?.let { return it }
             val shown = text.removePrefix("pg_catalog.").removePrefix("public.")
             PgReg(16384L + (shown.hashCode().toLong() and 0xFFFFF), shown)
         }

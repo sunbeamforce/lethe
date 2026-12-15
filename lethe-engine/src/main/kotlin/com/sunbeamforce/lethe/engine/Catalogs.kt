@@ -328,11 +328,11 @@ internal object Catalogs {
 
     private val infoViews = info("views", listOf("table_catalog", "table_schema", "table_name", "view_definition", "check_option", "is_updatable", "is_insertable_into").map { col(it) }) { s ->
         s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { v -> val u = (try { UpdatableViews.resolve(s, v, "UPDATE"); true } catch (e: PgException) { false }); val ins = u
-            arrayOf<Any?>(s.databaseName, v.schema, v.name, null, when (v.checkOption) { "LOCAL" -> "LOCAL"; "CASCADED" -> "CASCADED"; else -> "NONE" }, if (u) "YES" else "NO", if (ins) "YES" else "NO") }
+            arrayOf<Any?>(s.databaseName, v.schema, v.name, ViewDeparser.definitionOrNull(s, v), when (v.checkOption) { "LOCAL" -> "LOCAL"; "CASCADED" -> "CASCADED"; else -> "NONE" }, if (u) "YES" else "NO", if (ins) "YES" else "NO") }
     }
 
     private val pgViews = VirtualRelation("pg_catalog", "pg_views", listOf(col("schemaname", Name), col("viewname", Name), col("viewowner", Name), col("definition"))) { s ->
-        s.db.allViews().map { v -> arrayOf<Any?>(v.schema, v.name, ownerName(v.owner), null) }
+        s.db.allViews().map { v -> arrayOf<Any?>(v.schema, v.name, ownerName(v.owner), ViewDeparser.definitionOrNull(s, v)) }
     }
 
     private val pgCursors = VirtualRelation("pg_catalog", "pg_cursors", listOf(col("name"), col("statement"), col("is_holdable", Bool), col("is_binary", Bool), col("is_scrollable", Bool), col("creation_time", Timestamptz))) { s ->

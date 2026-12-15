@@ -180,6 +180,26 @@ internal object LongTailFunctions {
                 BCall(Int8, listOf(arg), true, name) { v, _ -> val b = v[0] as ByteArray
                     if (name == "crc32") java.util.zip.CRC32().also { it.update(b) }.value else java.util.zip.CRC32C().also { it.update(b) }.value } }
             "array_reverse" -> if (PostgresVersion.default.major < 18) null else { arity(1); val t = args[0].type as? ArrayType ?: noFn(); BCall(t, listOf(args[0]), true, name) { v, _ -> (v[0] as List<*>).reversed() } }
+            "pg_get_viewdef" -> { if (args.size !in 1..2) noFn()
+                val first = if (args[0].type === UnknownType) a.coerce(args[0], RegClass) else args[0]
+                if (args.size == 2 && args[1].type !== Bool && args[1].type !== UnknownType && !TypeSupport.isInteger(args[1].type)) noFn()
+                val pretty = args.getOrNull(1)?.let { if (TypeSupport.isInteger(it.type)) null else a.coerce(it, Bool) }
+                BCall(Text, listOf(a.coerce(first, Oid)) + listOfNotNull(pretty), true, name) { v, c ->
+                    val session = c.env as EngineSession
+                    val view = session.db.allViews().firstOrNull { session.db.oidOf(it) == (v[0] as Long) }
+                        ?: return@BCall null
+                    try { ViewDeparser(session, v.getOrNull(1) == true).view(view) } catch (e: ViewDeparser.Unsupported) { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot write the definition of this view yet: ${e.what}") } } }
+            "pg_get_functiondef", "pg_get_function_arguments", "pg_get_function_identity_arguments", "pg_get_function_result" -> { arity(1)
+                val session = PlScopes.session.get()
+                BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->
+                    val db = (c.env as EngineSession).db
+                    val fn = db.allFunctions().firstOrNull { db.oidOf(it) == (v[0] as Long) } ?: return@BCall null
+                    when (name) {
+                        "pg_get_functiondef" -> Definitions.functionDef(fn)
+                        "pg_get_function_arguments" -> Definitions.arguments(fn)
+                        "pg_get_function_identity_arguments" -> Definitions.arguments(fn, identityOnly = true)
+                        else -> if (fn.procedure) null else Definitions.result(fn)
+                    } } }
             "lastval" -> { arity(0); BCall(Int8, emptyList(), false, name) { _, c -> c.env.lastval() } }
             "querytree" -> { arity(1); if (args[0].type !== TsQueryType) noFn(); BCall(Text, listOf(args[0]), true, name) { v, _ -> v[0].toString() } }
             "tsquery_phrase" -> { arity(2); if (args[0].type !== TsQueryType || args[1].type !== TsQueryType) noFn(); TextSearchSql.binary(a, "<->", args[0], args[1]) }
