@@ -14,5 +14,5 @@ internal object PgTsParserData : RegistryRelation {
 }
 
 private object PgTsParserChunk0 {
-    const val TEXT = """16,17,18,19¦3722¦default¦11¦prsd_start¦prsd_nexttoken¦prsd_end¦prsd_headline¦prsd_lextype"""
+    const val TEXT = """16,17,18,19¦3722¦default¦11¦3717¦3718¦3719¦3720¦3721"""
 }

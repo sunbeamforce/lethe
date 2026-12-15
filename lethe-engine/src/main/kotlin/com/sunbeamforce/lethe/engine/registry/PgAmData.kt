@@ -14,11 +14,11 @@ internal object PgAmData : RegistryRelation {
 }
 
 private object PgAmChunk0 {
-    const val TEXT = """16,17,18,19¦2¦heap¦heap_tableam_handler¦t
-16,17,18,19¦2742¦gin¦ginhandler¦i
-16,17,18,19¦3580¦brin¦brinhandler¦i
-16,17,18,19¦4000¦spgist¦spghandler¦i
-16,17,18,19¦403¦btree¦bthandler¦i
-16,17,18,19¦405¦hash¦hashhandler¦i
-16,17,18,19¦783¦gist¦gisthandler¦i"""
+    const val TEXT = """16,17,18,19¦2¦heap¦3¦t
+16,17,18,19¦2742¦gin¦333¦i
+16,17,18,19¦3580¦brin¦335¦i
+16,17,18,19¦4000¦spgist¦334¦i
+16,17,18,19¦403¦btree¦330¦i
+16,17,18,19¦405¦hash¦331¦i
+16,17,18,19¦783¦gist¦332¦i"""
 }

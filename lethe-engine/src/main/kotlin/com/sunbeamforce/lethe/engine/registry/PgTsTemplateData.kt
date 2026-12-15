@@ -14,12 +14,12 @@ internal object PgTsTemplateData : RegistryRelation {
 }
 
 private object PgTsTemplateChunk0 {
-    const val TEXT = """16¦13502¦snowball¦11¦dsnowball_init¦dsnowball_lexize
-16,17,18,19¦3727¦simple¦11¦dsimple_init¦dsimple_lexize
-16,17,18,19¦3730¦synonym¦11¦dsynonym_init¦dsynonym_lexize
-16,17,18,19¦3733¦ispell¦11¦dispell_init¦dispell_lexize
-16,17,18,19¦3742¦thesaurus¦11¦thesaurus_init¦thesaurus_lexize
-17¦13509¦snowball¦11¦dsnowball_init¦dsnowball_lexize
-18¦13615¦snowball¦11¦dsnowball_init¦dsnowball_lexize
-19¦13679¦snowball¦11¦dsnowball_init¦dsnowball_lexize"""
+    const val TEXT = """16¦13502¦snowball¦11¦13500¦13501
+16,17,18,19¦3727¦simple¦11¦3725¦3726
+16,17,18,19¦3730¦synonym¦11¦3728¦3729
+16,17,18,19¦3733¦ispell¦11¦3731¦3732
+16,17,18,19¦3742¦thesaurus¦11¦3740¦3741
+17¦13509¦snowball¦11¦13507¦13508
+18¦13615¦snowball¦11¦13613¦13614
+19¦13679¦snowball¦11¦13677¦13678"""
 }

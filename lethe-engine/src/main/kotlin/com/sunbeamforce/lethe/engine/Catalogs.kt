@@ -2,6 +2,7 @@
 // Copyright 2026 Sunbeamforce Limited
 package com.sunbeamforce.lethe.engine
 
+import com.sunbeamforce.lethe.engine.registry.Registry
 import com.sunbeamforce.lethe.engine.types.*
 
 /**
@@ -19,6 +20,8 @@ internal object Catalogs {
     private val oid = Oid
     private val int2vec = ArrayType(Int2)
     private val oidVec = ArrayType(Oid)
+    private val int2vector = VectorType.Int2Vector
+    private val oidvector = VectorType.OidVector
 
     private const val PG_CATALOG = 11L
     private const val PUBLIC = 2200L
@@ -50,9 +53,12 @@ internal object Catalogs {
         base + arrays
     }
 
-    private val types = VirtualRelation("pg_catalog", "pg_type", listOf(col("oid", oid), col("typname"), col("typnamespace", oid), col("typowner", oid), col("typlen", Int2), col("typbyval", Bool), col("typtype"), col("typcategory"),
-        col("typispreferred", Bool), col("typisdefined", Bool), col("typdelim"), col("typrelid", oid), col("typelem", oid), col("typarray", oid), col("typinput"), col("typoutput"), col("typnotnull", Bool), col("typbasetype", oid), col("typtypmod", Int4), col("typndims", Int4), col("typcollation", oid), col("typacl", aclArr))) { s ->
-        withTypeAcls(s, typeRows + (if (s.db.extensions.containsKey("ltree")) listOf(arrayOf<Any?>(LtreeType.oid.toLong(), "ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtreeType.ARRAY_OID.toLong(), "ltree_in", "ltree_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtreeType.ARRAY_OID.toLong(), "_ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtreeType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
+    /** The columns the old pg_type rows had, in their order: the user and extension rows below are written positionally. */
+    private val typeRowColumns = listOf("oid", "typname", "typnamespace", "typowner", "typlen", "typbyval", "typtype", "typcategory", "typispreferred", "typisdefined", "typdelim", "typrelid", "typelem", "typarray", "typinput", "typoutput",
+        "typnotnull", "typbasetype", "typtypmod", "typndims", "typcollation", "typacl")
+
+    private fun userTypeRows(s: EngineSession): List<Array<Any?>> {
+        return withTypeAcls(s, emptyList<Array<Any?>>() + (if (s.db.extensions.containsKey("ltree")) listOf(arrayOf<Any?>(LtreeType.oid.toLong(), "ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtreeType.ARRAY_OID.toLong(), "ltree_in", "ltree_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtreeType.ARRAY_OID.toLong(), "_ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtreeType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(LqueryType.oid.toLong(), "lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LqueryType.ARRAY_OID.toLong(), "lquery_in", "lquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LqueryType.ARRAY_OID.toLong(), "_lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(LtxtqueryType.oid.toLong(), "ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtxtqueryType.ARRAY_OID.toLong(), "ltxtquery_in", "ltxtquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtxtqueryType.ARRAY_OID.toLong(), "_ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtxtqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + (if (s.db.extensions.containsKey("hstore")) listOf(
             arrayOf<Any?>(Hstore.oid.toLong(), "hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, Hstore.ARRAY_OID.toLong(), "hstore_in", "hstore_out", false, 0L, -1, 0, 0L),
@@ -63,6 +69,20 @@ internal object Catalogs {
             arrayOf<Any?>(e.arrayOid.toLong(), "_" + e.name, namespaceOid(e.schema), ownerOid(s, e.owner), (-1).toShort(), false, "b", "A", false, true, ",", 0L, e.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) } +
         s.db.allDomains().map { d -> arrayOf<Any?>(d.domainOid.toLong(), d.name, namespaceOid(d.schema), ownerOid(s, d.owner), d.typlen.toShort(), d.typlen in 1..8, "d", typeCategory(d.base), false, true, ",", 0L, 0L, 0L, "domain_in", "domain_out", d.notNull, typeOidOf(d.base).toLong(), -1, 0, 0L) })
     }
+
+    /** The types: PostgreSQL's built-in ones from the registry, and the extension, enum, domain, composite and range types of the database. */
+    private val types = RegistryBackedRelation("pg_type") { s, _ ->
+        userTypeRows(s).map { r ->
+            val m = HashMap<String, Any?>()
+            for ((i, n) in typeRowColumns.withIndex()) m[n] = r.getOrNull(i)
+            for (n in listOf("typinput", "typoutput")) m[n] = PgReg(0L, m[n] as String)
+            val kind = m["typtype"] as String; val array = m["typcategory"] == "A"
+            m["typsubscript"] = PgReg(0L, if (array) "array_subscript_handler" else "-"); m["typreceive"] = PgReg(0L, "-"); m["typsend"] = PgReg(0L, "-"); m["typmodin"] = PgReg(0L, "-"); m["typmodout"] = PgReg(0L, "-"); m["typanalyze"] = PgReg(0L, "-")
+            m["typalign"] = "i"; m["typstorage"] = if (kind == "e") "p" else "x"
+            m
+        }
+    }
+
     /** Adds the `typacl` column: the access list of each enum and domain, null for every other type. */
     private fun withTypeAcls(s: EngineSession, rows: List<Array<Any?>>): List<Array<Any?>> {
         val acls = HashMap<Long, Any?>()
@@ -162,10 +182,10 @@ internal object Catalogs {
 
     private val indexRel = VirtualRelation("pg_catalog", "pg_index", listOf(col("indexrelid", oid), col("indrelid", oid), col("indnatts", Int2), col("indnkeyatts", Int2), col("indisunique", Bool), col("indnullsnotdistinct", Bool),
         col("indisprimary", Bool), col("indisexclusion", Bool), col("indimmediate", Bool), col("indisclustered", Bool), col("indisvalid", Bool), col("indcheckxmin", Bool), col("indisready", Bool), col("indislive", Bool),
-        col("indisreplident", Bool), col("indkey", int2vec), col("indcollation", oidVec), col("indclass", oidVec), col("indoption", int2vec), col("indexprs"), col("indpred"))) { s ->
+        col("indisreplident", Bool), col("indkey", int2vector), col("indcollation", oidvector), col("indclass", oidvector), col("indoption", int2vector), col("indexprs"), col("indpred"))) { s ->
         indexes(s).map { ix ->
             arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, false,
-                ix.cols.map { (it + 1).toShort() }, ix.cols.map { 0L }, ix.cols.map { 0L }, ix.cols.map { 0.toShort() }, ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
+                VectorType.of(ix.cols.map { (it + 1).toShort() }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0.toShort() }), ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
         }
     }
 
@@ -204,12 +224,12 @@ internal object Catalogs {
 
     /** User triggers (the server also lists the internal triggers behind foreign keys; Lethe has none). */
     private val pgTrigger = VirtualRelation("pg_catalog", "pg_trigger", listOf(col("oid", oid), col("tgrelid", oid), col("tgparentid", oid), col("tgname", Name), col("tgfoid", oid), col("tgtype", Int2), col("tgenabled"), col("tgisinternal", Bool),
-        col("tgconstrrelid", oid), col("tgconstrindid", oid), col("tgconstraint", oid), col("tgdeferrable", Bool), col("tginitdeferred", Bool), col("tgnargs", Int2), col("tgattr", int2vec), col("tgargs", Bytea), col("tgqual"), col("tgoldtable", Name), col("tgnewtable", Name))) { s ->
+        col("tgconstrrelid", oid), col("tgconstrindid", oid), col("tgconstraint", oid), col("tgdeferrable", Bool), col("tginitdeferred", Bool), col("tgnargs", Int2), col("tgattr", int2vector), col("tgargs", Bytea), col("tgqual"), col("tgoldtable", Name), col("tgnewtable", Name))) { s ->
         val out = ArrayList<Array<Any?>>()
         fun add(owner: Relation, d: TriggerDef) {
             val type = (if (d.forEachRow) 1 else 0) or (when (d.timing) { "BEFORE" -> 2; "INSTEAD" -> 64; else -> 0 }) or (if ("INSERT" in d.events) 4 else 0) or (if ("DELETE" in d.events) 8 else 0) or (if ("UPDATE" in d.events) 16 else 0)
             out += arrayOf<Any?>(s.db.oidOf(d), s.db.oidOf(owner), 0L, d.name, s.db.oidOf(d.function), type.toShort(), if (d.enabled) "O" else "D", false, d.fromTable?.let { f -> relOid(s, f) } ?: 0L, 0L,
-                if (d.constraint) s.db.oidOf(d.constraintKey) else 0L, d.deferrable, d.initiallyDeferred, d.args.size.toShort(), (d.updateColumns ?: emptySet()).map { (it + 1).toShort() }, null, null, null, null)
+                if (d.constraint) s.db.oidOf(d.constraintKey) else 0L, d.deferrable, d.initiallyDeferred, d.args.size.toShort(), VectorType.of((d.updateColumns ?: emptySet()).map { (it + 1).toShort() }), null, null, null, null)
         }
         for (t in s.db.allTables()) t.triggers.forEach { add(t, it) }
         for (v in s.db.allViews()) v.triggers.forEach { add(v, it) }
@@ -230,7 +250,22 @@ internal object Catalogs {
     }
 
     private val empty = { name: String, cols: List<Column> -> VirtualRelation("pg_catalog", name, cols) { _ -> emptyList() } }
-    private val descriptions = empty("pg_description", listOf(col("objoid", oid), col("classoid", oid), col("objsubid", Int4), col("description")))
+    /** The descriptions: the built-in ones (registry) and the `COMMENT ON` comments of tables, columns, and the objects that are kept by oid (statistics, collations, operators, casts, text search configurations). */
+    private val descriptions = RegistryBackedRelation("pg_description") { s, _ ->
+        val classOf = mapOf("OBJECT_STATISTIC_EXT" to 3381L, "OBJECT_COLLATION" to 3456L, "OBJECT_OPERATOR" to 2617L, "OBJECT_CAST" to 2605L, "OBJECT_TSCONFIGURATION" to 3602L)
+        val out = ArrayList<Map<String, Any?>>()
+        for ((key, text) in s.db.comments) {
+            val kind = key.substringBefore(':'); val rest = key.substringAfter(':')
+            fun row(objoid: Long, classoid: Long, sub: Int) = mapOf("objoid" to objoid, "classoid" to classoid, "objsubid" to sub, "description" to text)
+            when (kind) {
+                "OBJECT_TABLE" -> s.db.allTables().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
+                "OBJECT_COLUMN" -> { val col = rest.substringAfterLast('.'); val tn = rest.substringBeforeLast('.')
+                    s.db.allTables().firstOrNull { tn == it.name || tn == it.schema + "." + it.name }?.let { t -> val i = t.columnIndex(col); if (i >= 0) out += row(s.db.oidOf(t), 1259L, i + 1) } }
+                else -> classOf[kind]?.let { c -> rest.toLongOrNull()?.let { out += row(it, c, 0) } }
+            }
+        }
+        out
+    }
     private val depends = empty("pg_depend", listOf(col("classid", oid), col("objid", oid), col("objsubid", Int4), col("refclassid", oid), col("refobjid", oid), col("refobjsubid", Int4), col("deptype")))
     private val pgParameterAcl = VirtualRelation("pg_catalog", "pg_parameter_acl", listOf(col("oid", oid), col("parname"), col("paracl", aclArr))) { s ->
         s.db.parameterAcls.entries.sortedBy { it.key }.map { (k, v) -> arrayOf<Any?>(s.db.oidOf(v), k, aclText(v)) }
@@ -241,12 +276,50 @@ internal object Catalogs {
     private val pgAuthMembers = VirtualRelation("pg_catalog", "pg_auth_members", listOf(col("oid", oid), col("roleid", oid), col("member", oid), col("grantor", oid), col("admin_option", Bool), col("inherit_option", Bool), col("set_option", Bool))) { s ->
         s.db.memberships.map { m -> arrayOf<Any?>(s.db.oidOf(m), s.db.roleOid(m.role), s.db.roleOid(m.member), s.db.roleOid(m.grantor), m.admin, m.inherit, m.set) }
     }
-    private val procs = VirtualRelation("pg_catalog", "pg_proc", listOf(col("oid", oid), col("proname", Name), col("pronamespace", oid), col("proowner", oid), col("prolang", oid), col("prokind"), col("prorettype", oid), col("proargtypes", oidVec), col("prosrc"), col("prosecdef", Bool), col("proacl", aclArr), col("proconfig", ArrayType(Text)))) { s ->
-        s.db.allFunctions().sortedWith(compareBy({ it.schema }, { it.name }, { it.signature })).map { f ->
-            arrayOf<Any?>(s.db.oidOf(f), f.name, namespaceOid(f.schema), ownerOid(s, f.owner), if (f.language == "sql") 14L else 13676L, if (f.procedure) "p" else "f", f.returnType?.let { typeOidOf(it) } ?: 2278L, f.inputParams.map { typeOidOf(it.type) }, f.body, f.securityDefiner, aclText(f.acl), f.config.map { "${it.first}=${it.second}" }.takeIf { it.isNotEmpty() })
-        } + LargeObjectFunctions.functions.map { f -> arrayOf<Any?>(f.oid, f.name, PG_CATALOG, 10L, 12L, "f", f.result.oid.toLong(), f.args.map { it.oid.toLong() }, f.name, false, null, null) }
+    /** The functions: PostgreSQL's built-in ones from the registry and the ones users made (functions, procedures and aggregates). */
+    private val procs = RegistryBackedRelation("pg_proc") { s, _ ->
+        val major = PostgresVersion.default.major
+        val lang = Registry.rows("pg_language", major).let { r -> r.rows.associate { it[r.column("lanname")]!! to it[r.column("oid")]!!.toLong() } }
+        val user = s.db.allFunctions().sortedWith(compareBy({ it.schema }, { it.name }, { it.signature })).map { f ->
+            val ins = f.inputParams
+            val setReturning = f.returnKind == ReturnKind.SET_SCALAR || f.returnKind == ReturnKind.SET_ROWS
+            val hasOut = f.params.any { it.mode == "OUT" || it.mode == "INOUT" || it.mode == "TABLE" }
+            val modeChars = f.params.map { when (it.mode) { "OUT" -> "o"; "INOUT" -> "b"; "VARIADIC" -> "v"; "TABLE" -> "t"; else -> "i" } }
+            val retOid = when (f.returnKind) { ReturnKind.VOID -> 2278L; ReturnKind.TRIGGER -> 2279L; ReturnKind.SET_ROWS -> 2249L; else -> f.returnType?.let { typeOidOf(it) } ?: 2278L }
+            mapOf("oid" to s.db.oidOf(f), "proname" to f.name, "pronamespace" to namespaceOid(f.schema), "proowner" to ownerOid(s, f.owner), "prolang" to (lang[f.language] ?: if (f.language == "sql") 14L else lang["plpgsql"] ?: 0L),
+                "procost" to 100f, "prorows" to (if (setReturning) 1000f else 0f), "provariadic" to (ins.firstOrNull { it.mode == "VARIADIC" }?.let { (it.type as? ArrayType)?.element?.let { e -> typeOidOf(e) } } ?: 0L),
+                "prosupport" to PgReg(0L, "-"), "prokind" to (if (f.procedure) "p" else "f"), "prosecdef" to f.securityDefiner, "proleakproof" to false, "proisstrict" to f.strict, "proretset" to setReturning,
+                "provolatile" to (when (f.volatility) { "immutable" -> "i"; "stable" -> "s"; else -> "v" }), "proparallel" to "u", "pronargs" to ins.size.toShort(), "pronargdefaults" to ins.count { it.default != null }.toShort(),
+                "prorettype" to retOid, "proargtypes" to VectorType.of(ins.map { typeOidOf(it.type) }), "proallargtypes" to (if (hasOut) f.params.map { typeOidOf(it.type) } else null),
+                "proargmodes" to (if (hasOut) modeChars else null), "proargnames" to (if (f.params.any { it.name != null }) f.params.map { it.name ?: "" } else null), "prosrc" to f.body,
+                "proacl" to aclText(f.acl), "proconfig" to f.config.map { "${it.first}=${it.second}" }.takeIf { it.isNotEmpty() })
+        }
+        val aggregates = s.db.allAggregates().map { a -> aggregateProc(s, a) }
+        user + aggregates
     }
-    private val am = VirtualRelation("pg_catalog", "pg_am", listOf(col("oid", oid), col("amname"), col("amhandler"), col("amtype"))) { _ -> listOf(arrayOf<Any?>(403L, "btree", "bthandler", "i"), arrayOf<Any?>(2L, "heap", "heap_tableam_handler", "t")) }
+    private fun aggregateProc(s: EngineSession, a: UserAggregate): Map<String, Any?> = mapOf("oid" to s.db.oidOf(a), "proname" to a.name, "pronamespace" to namespaceOid(a.schema), "proowner" to 10L, "prolang" to 12L, "procost" to 1f,
+        "prorows" to 0f, "provariadic" to 0L, "prosupport" to PgReg(0L, "-"), "prokind" to "a", "prosecdef" to false, "proleakproof" to false, "proisstrict" to false, "proretset" to false, "provolatile" to "i", "proparallel" to "u",
+        "pronargs" to a.argTypes.size.toShort(), "pronargdefaults" to 0.toShort(), "prorettype" to typeOidOf(a.stateType), "proargtypes" to VectorType.of(a.argTypes.map { typeOidOf(it) }), "prosrc" to "aggregate_dummy")
+    /** The function a CREATE AGGREGATE option names, as a `regproc`: a user function, else a built-in one of that name (the first, when overloaded). */
+    private fun procRef(s: EngineSession, name: String?): PgReg {
+        if (name == null) return PgReg(0L, "-")
+        s.db.allFunctions().firstOrNull { it.name == name }?.let { return PgReg(s.db.oidOf(it), name) }
+        val p = Registry.rows("pg_proc", PostgresVersion.default.major)
+        val row = p.rows.firstOrNull { it[p.column("proname")] == name } ?: return PgReg(0L, "-")
+        return PgReg(row[p.column("oid")]!!.toLong(), name)
+    }
+
+    /** The aggregates: built-in ones from the registry and the ones CREATE AGGREGATE made. */
+    private val pgAggregate = RegistryBackedRelation("pg_aggregate") { s, _ ->
+        s.db.allAggregates().map { a ->
+            mapOf("aggfnoid" to PgReg(s.db.oidOf(a), a.name), "aggkind" to "n", "aggnumdirectargs" to 0.toShort(), "aggtransfn" to procRef(s, a.sfunc), "aggfinalfn" to procRef(s, a.finalfunc), "aggcombinefn" to PgReg(0L, "-"),
+                "aggserialfn" to PgReg(0L, "-"), "aggdeserialfn" to PgReg(0L, "-"), "aggmtransfn" to PgReg(0L, "-"), "aggminvtransfn" to PgReg(0L, "-"), "aggmfinalfn" to PgReg(0L, "-"), "aggfinalextra" to false,
+                "aggmfinalextra" to false, "aggfinalmodify" to "r", "aggmfinalmodify" to "r", "aggsortop" to 0L, "aggtranstype" to typeOidOf(a.stateType), "aggtransspace" to 0, "aggmtranstype" to 0L, "aggmtransspace" to 0,
+                "agginitval" to a.initcond, "aggminitval" to null)
+        }
+    }
+    private val am = RegistryBackedRelation("pg_am")
+    private val pgLanguage = RegistryBackedRelation("pg_language")
     private val databases = VirtualRelation("pg_catalog", "pg_database", listOf(col("oid", oid), col("datname"), col("datdba", oid), col("encoding", Int4), col("datcollate"), col("datctype"), col("datistemplate", Bool), col("datallowconn", Bool), col("datconnlimit", Int4), col("datacl", aclArr))) { s ->
         listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls[s.databaseName])), arrayOf<Any?>(1L, "template1", 10L, 6, dbCollate, dbCollate, true, true, -1, aclText(s.db.databaseAcls["template1"])),
             arrayOf<Any?>(4L, "template0", 10L, 6, dbCollate, dbCollate, true, false, -1, aclText(s.db.databaseAcls["template0"])), arrayOf<Any?>(6L, "postgres", 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls["postgres"])))
@@ -351,36 +424,36 @@ internal object Catalogs {
             s.db.allTsConfigs().map { c -> arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(c.schema), ownerOid(s, c.owner), 3722L) }
     }
 
-    /** The casts CREATE CAST made (the built-in ones are not listed). */
-    private val pgCast = VirtualRelation("pg_catalog", "pg_cast", listOf(col("oid", oid), col("castsource", oid), col("casttarget", oid), col("castfunc", oid), col("castcontext"), col("castmethod"))) { s ->
-        s.db.allCasts().map { c -> arrayOf<Any?>(s.db.oidOf(c), Catalogs.typeOidOf(c.source), Catalogs.typeOidOf(c.target), c.function?.let { s.db.oidOf(it) } ?: 0L, c.context.toString(), c.method.toString()) }
+    /** The casts: PostgreSQL's built-in ones from the registry and the ones CREATE CAST made. */
+    private val pgCast = RegistryBackedRelation("pg_cast") { s, _ ->
+        s.db.allCasts().map { c -> mapOf("oid" to s.db.oidOf(c), "castsource" to typeOidOf(c.source), "casttarget" to typeOidOf(c.target), "castfunc" to (c.function?.let { s.db.oidOf(it) } ?: 0L), "castcontext" to c.context.toString(), "castmethod" to c.method.toString()) }
     }
 
-    /** The operators CREATE OPERATOR made (the built-in ones are not listed). */
-    private val pgOperator = VirtualRelation("pg_catalog", "pg_operator", listOf(col("oid", oid), col("oprname", Name), col("oprnamespace", oid), col("oprowner", oid), col("oprkind"), col("oprcanmerge", Bool), col("oprcanhash", Bool),
-        col("oprleft", oid), col("oprright", oid), col("oprresult", oid), col("oprcom", oid), col("oprnegate", oid), col("oprcode", RegObjType.RegProc), col("oprrest", RegObjType.RegProc), col("oprjoin", RegObjType.RegProc))) { s ->
+    /** The operators: PostgreSQL's built-in ones from the registry and the ones CREATE OPERATOR made. */
+    private val pgOperator = RegistryBackedRelation("pg_operator") { s, _ ->
         val all = s.db.allOperators()
-        fun other(o: UserOperator, name: String?): Long = if (name == null) 0L else all.firstOrNull { it !== o && it.name == name || it === o && it.name == name }?.let { s.db.oidOf(it) } ?: 0L
+        fun other(o: UserOperator, name: String?): Long = if (name == null) 0L else all.firstOrNull { it.name == name }?.let { s.db.oidOf(it) } ?: 0L
         all.map { o ->
-            arrayOf<Any?>(s.db.oidOf(o), o.name, namespaceOid(o.schema), ownerOid(s, o.owner), if (o.left == null) "l" else "b", o.merges, o.hashes, o.left?.let { Catalogs.typeOidOf(it) }?.toLong() ?: 0L, o.right?.let { Catalogs.typeOidOf(it) }?.toLong() ?: 0L,
-                o.function.returnType?.let { Catalogs.typeOidOf(it) }?.toLong() ?: 0L, other(o, o.commutator), other(o, o.negator), com.sunbeamforce.lethe.engine.types.PgReg(s.db.oidOf(o.function), o.function.name), null, null)
+            mapOf("oid" to s.db.oidOf(o), "oprname" to o.name, "oprnamespace" to namespaceOid(o.schema), "oprowner" to ownerOid(s, o.owner), "oprkind" to (if (o.left == null) "l" else "b"), "oprcanmerge" to o.merges, "oprcanhash" to o.hashes,
+                "oprleft" to (o.left?.let { typeOidOf(it) } ?: 0L), "oprright" to (o.right?.let { typeOidOf(it) } ?: 0L), "oprresult" to (o.function.returnType?.let { typeOidOf(it) } ?: 0L), "oprcom" to other(o, o.commutator), "oprnegate" to other(o, o.negator),
+                "oprcode" to PgReg(s.db.oidOf(o.function), o.function.name), "oprrest" to PgReg(0L, "-"), "oprjoin" to PgReg(0L, "-"))
         }
     }
 
-    /** The collations: the few every database has and the ones CREATE COLLATION made (a real server also lists every locale of the operating system). */
-    private val pgCollation = VirtualRelation("pg_catalog", "pg_collation", listOf(col("oid", oid), col("collname", Name), col("collnamespace", oid), col("collowner", oid), col("collprovider"), col("collisdeterministic", Bool),
-        col("collencoding", Int4), col("collcollate"), col("collctype"), col("colliculocale"), col("collicurules"), col("collversion"))) { s ->
-        val builtin = listOf(arrayOf<Any?>(100L, "default", PG_CATALOG, 10L, "d", true, -1, null, null, null, null, null), arrayOf<Any?>(950L, "C", PG_CATALOG, 10L, "c", true, -1, "C", "C", null, null, null),
-            arrayOf<Any?>(951L, "POSIX", PG_CATALOG, 10L, "c", true, -1, "POSIX", "POSIX", null, null, null), arrayOf<Any?>(962L, "ucs_basic", PG_CATALOG, 10L, "c", true, 6, "C", "C", null, null, null))
-        builtin + s.db.allCollations().map { c -> arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(c.schema), ownerOid(s, c.owner), c.provider.toString(), true, c.encoding, c.collate, c.ctype, null, null, c.version) }
+    /** The collations: the few every database has (registry) and the ones CREATE COLLATION made (a real server also lists every locale of the operating system). */
+    private val pgCollation = RegistryBackedRelation("pg_collation") { s, _ ->
+        s.db.allCollations().map { c ->
+            mapOf("oid" to s.db.oidOf(c), "collname" to c.name, "collnamespace" to namespaceOid(c.schema), "collowner" to ownerOid(s, c.owner), "collprovider" to c.provider.toString(), "collisdeterministic" to true, "collencoding" to c.encoding,
+                "collcollate" to c.collate, "collctype" to c.ctype, "collversion" to c.version)
+        }
     }
 
     /** Extended statistics objects. */
     private val pgStatisticExt = VirtualRelation("pg_catalog", "pg_statistic_ext", listOf(col("oid", oid), col("stxrelid", oid), col("stxname", Name), col("stxnamespace", oid), col("stxowner", oid), col("stxstattarget", Int4),
-        col("stxkeys", int2vec), col("stxkind", ArrayType(Text)), col("stxexprs"))) { s ->
+        col("stxkeys", int2vector), col("stxkind", ArrayType(Text)), col("stxexprs"))) { s ->
         s.db.allStatistics().map { o ->
             arrayOf<Any?>(s.db.oidOf(o), relOid(s, o.table), o.name, namespaceOid(o.schema), ownerOid(s, o.owner), o.target ?: if (s.engine.version.major >= 17) null else -1,
-                o.columns.map { c -> (o.table.columnIndex(c) + 1).toShort() }, o.kinds.map { it.toString() }, if (o.exprs.isEmpty()) null else o.exprs.joinToString(", ") { Deparse.expr(it) })
+                VectorType.of(o.columns.map { c -> (o.table.columnIndex(c) + 1).toShort() }), o.kinds.map { it.toString() }, if (o.exprs.isEmpty()) null else o.exprs.joinToString(", ") { Deparse.expr(it) })
         }
     }
     /** What ANALYZE would collect for them: Lethe collects none, so the relation is always empty. */
@@ -712,7 +785,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val pgRelations = listOf(pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }

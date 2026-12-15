@@ -552,6 +552,7 @@ internal class Database(public val name: String = "lethe") {
     /** User-defined aggregates (`CREATE AGGREGATE`), by schema and name. */
     private val aggregates = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, java.util.concurrent.CopyOnWriteArrayList<UserAggregate>>()
     internal fun aggregatesNamed(schema: String, name: String): List<UserAggregate> = aggregates[schema to name].orEmpty()
+    internal fun allAggregates(): List<UserAggregate> = aggregates.values.flatten()
     internal fun anyAggregateNamed(name: String): Boolean = aggregates.keys.any { it.second == name && aggregates[it]?.isNotEmpty() == true }
     internal fun addAggregate(a: UserAggregate) { aggregates.computeIfAbsent(a.schema to a.name) { java.util.concurrent.CopyOnWriteArrayList() } += a }
     internal fun removeAggregate(a: UserAggregate) { aggregates[a.schema to a.name]?.remove(a) }
