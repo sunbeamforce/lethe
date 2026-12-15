@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-148 corpora, 10026 statements.
+155 corpora, 10403 statements.
 
 | Area | Statements |
 |---|---|
@@ -38,6 +38,10 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | constraint triggers | 138 |
 | copy and sequences | 6 |
 | create aggregate | 67 |
+| create cast | 71 |
+| create collation | 50 |
+| create operator | 77 |
+| create statistics | 65 |
 | cursors | 93 |
 | date format | 36 |
 | distinct on | 3 |
@@ -72,6 +76,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | jsonb functions | 65 |
 | jsonb operators | 9 |
 | jsonpath core | 380 |
+| jsonpath datetime | 82 |
+| jsonpath keyvalue | 12 |
 | jsonpath semantics | 261 |
 | key name collisions | 73 |
 | large objects | 48 |
@@ -157,6 +163,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | transaction time and isolation | 8 |
 | triggers | 78 |
 | truncate restart identity | 5 |
+| two phase disabled | 20 |
 | unaccent | 63 |
 | updatable views | 85 |
 | update from delete using | 8 |
@@ -233,7 +240,9 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * cannot print a record whose row type is not known
 * cannot truncate a table referenced in a foreign key constraint
 * COLLATE on a domain
+* collation provider \
 * column definition list of a table function
+* comparing time and time with time zone is not supported yet
 * constant kind
 * COPY ... WHERE
 * COPY binary format is not supported yet
@@ -251,6 +260,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * COPY quote available only in CSV mode
 * CREATE DATABASE needs a server
 * CREATE SCHEMA with embedded statements
+* CREATE STATISTICS from a join
 * CREATE TABLE AS with this query
 * CREATE TABLESPACE is not supported: there is no server file system in an in-memory test database
 * DEFAULT namespace is not supported
@@ -289,11 +299,13 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * IS JSON with an encoding
 * JSON behavior
 * JSON_OBJECTAGG ... WITH UNIQUE KEYS
+* jsonpath item method .keyvalue() on an object inside the document is not supported yet (its id is a storage offset)
 * locking on a set operation
 * MATCH FULL
 * MERGE ... WHEN NOT MATCHED BY SOURCE
 * MERGE action
 * NATURAL JOIN
+* nondeterministic collations are not supported for this provider
 * NOT NULL ... NO INHERIT
 * NOT NULL ... NOT VALID
 * NOT NULL on a column the table does not define

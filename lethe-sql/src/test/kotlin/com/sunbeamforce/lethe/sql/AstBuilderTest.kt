@@ -129,7 +129,7 @@ class AstBuilderTest {
     }
 
     @Test fun unsupportedDropsFailCleanly() {
-        for (sql in listOf("drop rule x on t", "drop publication p", "drop collation c", "drop operator class o using btree", "drop language l")) {
+        for (sql in listOf("drop rule x on t", "drop publication p", "drop event trigger e", "drop operator class o using btree", "drop language l")) {
             val e = org.junit.jupiter.api.Assertions.assertThrows(UnsupportedSyntax::class.java, { one(sql) }, sql)
             assertTrue(e.feature.startsWith("DROP OBJECT_"), e.feature)
         }
