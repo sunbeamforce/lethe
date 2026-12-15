@@ -193,6 +193,7 @@ internal object TypeSupport {
         is PgSnapshot -> compareCodePoints(a.toString(), b.toString())
         is PgCitext -> a.compareTo(b as PgCitext)
         is PgHstore -> a.compareTo(b as PgHstore)
+        is PgLtree -> a.compareTo(b as PgLtree)
         is PgRange -> a.compareTo(b as PgRange)
         is PgMultiRange -> a.compareTo(b as PgMultiRange)
         is PgInet -> a.compareTo(b as PgInet)

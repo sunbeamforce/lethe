@@ -30,6 +30,8 @@ internal object Casts {
             else -> noCast(from, to)
         }
         if (from is RegObjType && (to === Oid || to === Int8 || to === Int4)) return (value as PgReg).oid.let { if (to === Int4) it.toInt() else it }
+        if ((from === LtreeType || from === LqueryType || from === LtxtqueryType) && TypeSupport.isTextLike(to)) return cast(value.toString(), Text, to, session)
+        if ((to === LtreeType || to === LqueryType || to === LtxtqueryType) && TypeSupport.isTextLike(from)) return to.parse(value as String, session)
         if (to === Xml && (TypeSupport.isTextLike(from) || from === UnknownType)) return XmlCodec.parseContent(value as String)
         if (from === Xml && TypeSupport.isTextLike(to)) return cast((value as PgXml).text, Text, to, session)
         if (from is GeoType && to is GeoType) return GeometryFunctions.cast(from, to, value) ?: noCast(from, to)

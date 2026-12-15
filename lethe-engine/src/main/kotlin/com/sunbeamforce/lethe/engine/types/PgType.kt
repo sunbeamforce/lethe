@@ -28,7 +28,7 @@ internal companion object { val DEFAULT = Session() }
 }
 
 internal object PgTypes {
-    public val all: List<PgType> get() = listOf(AclItem, Bool, Bytea, Int8, Int2, Int4, Text, Uuid, Float4, Float8, NumericType.UNCONSTRAINED, Date, Time, Timestamp, Timestamptz, Interval, Oid, RegClass, Name, Refcursor, TsVectorType, TsQueryType, RegConfig, Jsonb, JsonType, JsonPathType, Void, Inet, Cidr, MacAddr, MacAddr8, Citext, Hstore) + RangeTypes.all + RangeTypes.multiranges + listOf(BitTypes.Bit, BitTypes.Varbit, TimeTz, Money, PgLsn, Xid, Xid8, PgSnapshotType, TxidSnapshotType) + RegObjType.all + GeoTypes.all + Xml
+    public val all: List<PgType> get() = listOf(AclItem, Bool, Bytea, Int8, Int2, Int4, Text, Uuid, Float4, Float8, NumericType.UNCONSTRAINED, Date, Time, Timestamp, Timestamptz, Interval, Oid, RegClass, Name, Refcursor, TsVectorType, TsQueryType, RegConfig, Jsonb, JsonType, JsonPathType, Void, Inet, Cidr, MacAddr, MacAddr8, Citext, Hstore, LtreeType, LqueryType, LtxtqueryType) + RangeTypes.all + RangeTypes.multiranges + listOf(BitTypes.Bit, BitTypes.Varbit, TimeTz, Money, PgLsn, Xid, Xid8, PgSnapshotType, TxidSnapshotType) + RegObjType.all + GeoTypes.all + Xml
     /** The type for a wire OID; the length-limited text types come back unconstrained (their typmod arrives separately). */
     public fun byOid(oid: Int): PgType? = all.firstOrNull { it.oid == oid } ?: when (oid) { 1043 -> VarcharType(); 1042 -> CharType(null); else -> ArrayType.byOid(oid) }
 }

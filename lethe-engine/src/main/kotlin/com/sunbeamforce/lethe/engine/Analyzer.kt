@@ -217,7 +217,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             "||/" -> bind(Expr.Call(QName(null, "cbrt"), listOf(e.arg)), scope)
             else -> unary(e.op, bind(e.arg, scope))
         }
-        is Expr.Binary -> if (e.op in rowOps && (e.left is Expr.RowCtor || e.right is Expr.RowCtor)) { rowContext++; try { binary(e.op, bind(e.left, scope), bind(e.right, scope)) } finally { rowContext-- } } else if (e.op in arrayOps && (bind(e.left, scope).type is ArrayType || bind(e.right, scope).type is ArrayType)) ArrayFunctions.binary(this, e.op, bind(e.left, scope), bind(e.right, scope)) ?: binary(e.op, bind(e.left, scope), bind(e.right, scope)) else if (e.op == "^") bind(Expr.Call(QName(null, "power"), listOf(e.left, e.right)), scope) else if (e.op == "^@") bind(Expr.Call(QName(null, "starts_with"), listOf(e.left, e.right)), scope) else binary(e.op, bind(e.left, scope), bind(e.right, scope))
+        is Expr.Binary -> if (e.op in rowOps && (e.left is Expr.RowCtor || e.right is Expr.RowCtor)) { rowContext++; try { binary(e.op, bind(e.left, scope), bind(e.right, scope)) } finally { rowContext-- } } else if (e.op in arrayOps && (bind(e.left, scope).type is ArrayType || bind(e.right, scope).type is ArrayType) && !Ltrees.ownsArrayOperator(e.op, bind(e.left, scope).type, bind(e.right, scope).type)) ArrayFunctions.binary(this, e.op, bind(e.left, scope), bind(e.right, scope)) ?: binary(e.op, bind(e.left, scope), bind(e.right, scope)) else if (e.op == "^") bind(Expr.Call(QName(null, "power"), listOf(e.left, e.right)), scope) else if (e.op == "^@") bind(Expr.Call(QName(null, "starts_with"), listOf(e.left, e.right)), scope) else binary(e.op, bind(e.left, scope), bind(e.right, scope))
         is Expr.In -> inList(bind(e.arg, scope), e.values.map { bind(it, scope) }, e.negated)
         is Expr.Like -> like(bind(e.arg, scope), bind(e.pattern, scope), e.caseInsensitive, e.negated)
         is Expr.Coalesce -> coalesce(e.args.map { bind(it, scope) })
@@ -445,6 +445,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             if (bare !in postgresOperators) noOperator0("pg_catalog.$bare", l0.type, r0.type)
             op = bare
         } else userOperator(op, l0, r0)?.let { return it }
+        Ltrees.binary(this, op, l0, r0)?.let { return it }
         BitFunctions.binary(this, op, l0, r0)?.let { return it }
         TimeTzFunctions.binary(this, op, l0, r0)?.let { return it }
         MoneyFunctions.binary(this, op, l0, r0)?.let { return it }
