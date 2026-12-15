@@ -1,5 +1,4 @@
 admin-explain-analyze
-admin-extension-hstore
 admin-extension-ltree
 admin-extension-tablefunc
 admin-foreign-data-wrapper
