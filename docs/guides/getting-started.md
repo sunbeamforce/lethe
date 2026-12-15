@@ -42,7 +42,7 @@ class LetheSmokeTest {
         try (Connection c = lethe.connection(); Statement s = c.createStatement()) {
             s.execute("create table t (id serial primary key, v jsonb not null, ts timestamptz default now())");
             s.execute("insert into t (v) values ('{\"a\": [1,2,3]}') on conflict do nothing");
-            try (ResultSet r = s.executeQuery("select v -> 'a' ->> 1 as second, version() like 'PostgreSQL 16%' as pg from t")) {
+            try (ResultSet r = s.executeQuery("select v -> 'a' ->> 1 as second, version() like 'PostgreSQL 19%' as pg from t")) {
                 r.next();
                 assertEquals("2", r.getString("second"));
                 assertEquals(true, r.getBoolean("pg"));

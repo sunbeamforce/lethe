@@ -38,6 +38,14 @@ open(p,"w").write(s.replace("  <dependencies>\n","  <dependencies>\n"+dep,1))
 PY
   fi
   JAVA_HOME="$J" run "Maven consumer on $JV" "$W" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dmaven.repo.local="${M2:-$W/.m2}" test
+  if [ -z "${CLASH:-}" ]; then   # a profile artifact selects its PostgreSQL major (ADR 0025): one consumer run per supported major, on the first JDK
+    if [ -n "$FIRST" ]; then
+      for P in 16 17 18 19; do
+        PW="$(mktemp -d)"; cp -R "$HERE/consumer-smoke/maven/." "$PW/"
+        JAVA_HOME="$J" run "Profile artifact lethe-profile-pg$P on $JV" "$PW" mvn -B -Dlethe.repo="$REPO_URL" -Dlethe.version="$VER" -Dlethe.profile="$P" -Dmaven.repo.local="${M2:-$PW/.m2}" test -Dtest=ProfileSmokeTest
+      done
+    fi
+  fi
   if [ -n "${GRADLE:-}" ]; then
     G="$(mktemp -d)"; cp -R "$HERE/consumer-smoke/gradle/." "$G/"
     JAVA_HOME="$J" run "Gradle consumer on $JV" "$G" "$GRADLE" --no-daemon -Plethe.repo="$REPO_URL" -Plethe.version="$VER" ${CLASH:+-Plethe.clash=true} -Dorg.gradle.java.installations.paths="$J" test
