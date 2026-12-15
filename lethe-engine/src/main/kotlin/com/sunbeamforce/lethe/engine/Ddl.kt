@@ -493,6 +493,11 @@ internal class Ddl(private val s: EngineSession) {
             }
             if (matches.size > 1) throw PgException("42725", "function name \"${qn.name}\" is not unique").also { it.hint = "Specify the argument list to select the function unambiguously." }
             val fn = matches[0]
+            db.allCasts().firstOrNull { it.function === fn }?.let { c ->
+                if (!st.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }}) because other objects depend on it")
+                    .withDetail("cast from ${TypeSupport.display(c.source)} to ${TypeSupport.display(c.target)} depends on function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }})").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
+            }
+            if (st.cascade) for (c in db.allCasts().filter { it.function === fn }) { db.removeCast(c); s.undo += { db.addCast(c) } }
             val ops = db.operatorsUsing(fn)
             if (ops.isNotEmpty() && !st.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }}) because other objects depend on it")
                 .withDetail("operator ${ops.first().name}(${listOfNotNull(ops.first().left, ops.first().right).joinToString(",") { TypeSupport.display(it) }}) depends on function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }})").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
@@ -588,7 +593,16 @@ internal class Ddl(private val s: EngineSession) {
             if (type == null) { if (st.ifExists) continue; throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${n.name}\" does not exist") }
             val user = db.allTables().firstOrNull { tb -> tb.columns.any { usesType(it.type, type) } }?.let { tb -> "column ${tb.columns.first { usesType(it.type, type) }.name} of table ${tb.name}" }
                 ?: db.allViews().firstOrNull { v -> v.columns.any { usesType(it.type, type) } }?.let { v -> "column ${v.columns.first { usesType(it.type, type) }.name} of view ${v.name}" }
-            if (user != null) {
+            val castUsers = db.allCasts().filter { it.source.oid == type.oid || it.target.oid == type.oid }
+            if (user == null && castUsers.isNotEmpty()) {
+                if (!st.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop type ${n.name} because other objects depend on it")
+                    .withDetail("cast from ${TypeSupport.display(castUsers.first().source)} to ${TypeSupport.display(castUsers.first().target)} depends on type ${n.name}").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
+                for (c in castUsers) { db.removeCast(c); s.undo += { db.addCast(c) } }
+            }
+            if (user != null && st.cascade && db.allViews().none { v -> v.columns.any { usesType(it.type, type) } }) {          // CASCADE drops the columns of that type (and the casts)
+                for (c in castUsers) { db.removeCast(c); s.undo += { db.addCast(c) } }
+                for (tb in db.allTables()) for (c in tb.columns.filter { usesType(it.type, type) }.map { it.name }) dropColumn(tb, S.AlterCommand.DropColumn(c, false, true))
+            } else if (user != null) {
                 if (st.cascade) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "DROP TYPE ... CASCADE is not supported yet")
                 throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop type ${n.name} because other objects depend on it").withDetail("$user depends on type ${n.name}").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             }

@@ -19,6 +19,15 @@ internal fun cat(a: Array<Any?>, b: Array<Any?>): Array<Any?> { val r = arrayOfN
 
 /** INSERT, UPDATE and DELETE with the row-level rules: NOT NULL, CHECK, UNIQUE, FOREIGN KEY, identity columns and READ COMMITTED row write waits. */
 internal class Dml(private val s: EngineSession) {
+    /** A value taken from a query into a column: converted as an assignment, by the user cast of the pair of types when there is one. */
+    private fun convertAssigned(x: Any, from: PgType, to: PgType, ctx: EvalContext): Any? {
+        s.casts.find(from, to)?.let { uc ->
+            if (uc.context == 'e') throw PgException(SqlState.DATATYPE_MISMATCH, "expression is of type ${TypeSupport.display(from)} but should be ${TypeSupport.display(to)}")
+            return s.casts.bind(Analyzer(s.session), uc, BConst(x, from), false).eval(emptyArray(), ctx)
+        }
+        return BCast.convert(x, from, to, true, ctx.env.session)
+    }
+
     private val db get() = s.db
     private val mgr get() = s.mgr
     private val xid get() = s.currentXid
@@ -161,7 +170,7 @@ internal class Dml(private val s: EngineSession) {
         return DmlPlan(retCols) { ctx ->
             val out = ArrayList<Array<Any?>>(); var n = 0L
             fun fire(vals: Array<Any?>) { s.triggers.insteadRow(v, "INSERT", null, vals)?.let { r -> n++; if (retCols != null) out += Array(retExprs.size) { retExprs[it].eval(r, ctx) } } }
-            if (queryPlan != null) for (r in queryPlan.run(ctx, s.snapshot())) fire(Array(v.columns.size) { c -> targets.indexOf(c).takeIf { it >= 0 && it < r.size }?.let { i -> r[i]?.let { x -> BCast.convert(x, queryPlan.columns[i].type, v.columns[c].type, true, ctx.env.session) } } })
+            if (queryPlan != null) for (r in queryPlan.run(ctx, s.snapshot())) fire(Array(v.columns.size) { c -> targets.indexOf(c).takeIf { it >= 0 && it < r.size }?.let { i -> r[i]?.let { x -> convertAssigned(x, queryPlan.columns[i].type, v.columns[c].type, ctx) } } })
             else for (r in sourceRows) fire(Array(v.columns.size) { c -> targets.indexOf(c).takeIf { it >= 0 && it < r.size }?.let { i -> r[i]?.eval(emptyArray(), ctx) } })
             resultFor("INSERT 0 $n", n, retCols, out)
         }
@@ -284,7 +293,7 @@ internal class Dml(private val s: EngineSession) {
             if (queryPlan != null) {
                 for (r in queryPlan.run(ctx, s.snapshot())) {
                     val vals = arrayOfNulls<Any?>(t.columns.size); val given = BooleanArray(t.columns.size)
-                    targets.forEachIndexed { i, ci -> if (i < r.size) { vals[ci] = r[i]?.let { v -> BCast.convert(v, queryPlan.columns[i].type, t.columns[ci].type, true, ctx.env.session) }; given[ci] = true } }
+                    targets.forEachIndexed { i, ci -> if (i < r.size) { vals[ci] = r[i]?.let { v -> convertAssigned(v, queryPlan.columns[i].type, t.columns[ci].type, ctx) }; given[ci] = true } }
                     for (i in t.columns.indices) if (!given[i]) vals[i] = defaults[i]?.eval(emptyArray(), ctx)
                     store(vals)
                 }

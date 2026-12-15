@@ -38,6 +38,12 @@ internal object AstBuilder {
             "CreateStmt" -> createTable(v)
             "DropStmt" -> drop(v)
             "CreateStatsStmt" -> createStatistics(v)
+            "CreateCastStmt" -> {
+                val fn = v["func"]?.let(::functionRef)
+                val inout = v["inout"]?.let { it is Json.Bool && it.value } ?: false
+                CreateCast(typeRef(v["sourcetype"]!!), typeRef(v["targettype"]!!), fn?.first, fn?.second, if (inout) 'i' else if (fn == null) 'b' else 'f',
+                    when (v["context"]?.str) { "COERCION_IMPLICIT" -> 'i'; "COERCION_ASSIGNMENT" -> 'a'; else -> 'e' })
+            }
             "AlterStatsStmt" -> {
                 val n = strings(v["defnames"]); AlterStatistics(QName(if (n.size == 2) n[0] else null, n.last()), "TARGET", null, v["stxstattarget"]?.let { t -> if (t is Json.Num) t.text.toInt() else t["Integer"]?.let { (it["ival"] as? Json.Num)?.text?.toInt() ?: 0 } } ?: 0, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
             }
@@ -199,7 +205,7 @@ internal object AstBuilder {
             "CheckPointStmt" -> Utility("CHECKPOINT")
             "CreateTableSpaceStmt" -> Utility("CREATE TABLESPACE", name = v["tablespacename"]!!.str)
             "VacuumStmt" -> Maintenance(v["is_vacuumcmd"]?.let { it is Json.Bool && it.value } ?: false, v["rels"]?.items?.mapNotNull { r -> r["VacuumRelation"]?.get("relation")?.let(::qname) } ?: emptyList())
-            "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::commentNames) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second) }
+            "CommentStmt" -> v["object"].let { o -> val fn = o?.get("ObjectWithArgs")?.let(::functionRef); Comment(v["objtype"]!!.str!!, fn?.first?.let { q -> listOfNotNull(q.schema, q.name) } ?: o?.get("List")?.get("items")?.let(::commentNames) ?: o?.get("String")?.get("sval")?.str?.let { listOf(it) } ?: o?.get("TypeName")?.get("names")?.let(::strings) ?: emptyList(), v["comment"]?.str, fn?.second ?: (if (v["objtype"]?.str == "OBJECT_CAST") o?.get("List")?.get("items")?.items?.mapNotNull { it["TypeName"]?.let(::typeRef) } else null)) }
             "DiscardStmt" -> Discard(when (v["target"]!!.str) { "DISCARD_ALL" -> "ALL"; "DISCARD_PLANS" -> "PLANS"; "DISCARD_SEQUENCES" -> "SEQUENCES"; "DISCARD_TEMP" -> "TEMP"; else -> unsupported("DISCARD", v) })
             "DeallocateStmt" -> Deallocate(v["name"]?.str)
             "DefineStmt" -> {
@@ -619,6 +625,7 @@ internal object AstBuilder {
 
     private fun drop(v: Json): Statement {
         val cascade = v["behavior"]?.str == "DROP_CASCADE"
+        if (v["removeType"]!!.str == "OBJECT_CAST") { val items = v["objects"]!!.items.single()["List"]!!["items"]!!.items; return DropCast(typeRef(items[0]["TypeName"]!!), typeRef(items[1]["TypeName"]!!), v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) }
         if (v["removeType"]!!.str == "OBJECT_OPERATOR") return DropOperator(v["objects"]!!.items.map { operatorRef(it["ObjectWithArgs"]!!) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_COLLATION") return DropCollation(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_STATISTIC_EXT") return DropStatistics(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)

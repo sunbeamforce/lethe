@@ -240,6 +240,9 @@ internal sealed interface Statement {
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { /** [savepoint] holds the identifier of PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. */ enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO, PREPARE, COMMIT_PREPARED, ROLLBACK_PREPARED } }
+    /** `CREATE CAST (source AS target) WITH FUNCTION f(args) | WITHOUT FUNCTION | WITH INOUT [AS IMPLICIT | AS ASSIGNMENT]`: [context] is `e`, `a` or `i`; [method] is `f` (function), `b` (without function) or `i` (inout). */
+    data class CreateCast(val source: TypeRef, val target: TypeRef, val function: QName?, val functionArgs: List<TypeRef>?, val method: Char, val context: Char) : Statement
+    data class DropCast(val source: TypeRef, val target: TypeRef, val ifExists: Boolean) : Statement
     /** An operator as `DROP OPERATOR` and `ALTER OPERATOR` name it: [left] or [right] is null for a prefix or postfix operator (`NONE`). */
     data class OperatorRef(val name: QName, val left: TypeRef?, val right: TypeRef?)
     /** `CREATE OPERATOR name (leftarg = ..., rightarg = ..., function = ..., ...)`; [options] are lower-cased names with their values as text (`true` for a bare flag). */

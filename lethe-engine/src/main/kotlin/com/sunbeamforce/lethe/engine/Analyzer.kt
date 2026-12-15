@@ -309,6 +309,10 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         if (b is BConst && from === UnknownType && (target === Timestamptz || target === TimeTz || (target is RangeType && target.subtype === Timestamptz))) return BCast(b, UnknownType, target, assignment)
         if (b is BConst && from === UnknownType) return BConst(BCast.convert(b.value!!, UnknownType, target, assignment, session), target)
         if (b is BParam && from === UnknownType) { paramTypes[b.number] = target; return BParam(b.number, target) }
+        PlScopes.session.get()?.casts?.find(from, target)?.let { uc ->          // once a cast covers the pair, only its context decides
+            if (uc.context == 'i' || (assignment && uc.context == 'a')) return PlScopes.session.get()!!.casts.bind(this, uc, b, false)
+            throw PgException(SqlState.DATATYPE_MISMATCH, if (what != null) "$what is of type ${TypeSupport.display(target)} but expression is of type ${TypeSupport.display(from)}" else "expression is of type ${TypeSupport.display(from)} but should be ${TypeSupport.display(target)}")
+        }
         val ok = if (assignment) TypeSupport.assignable(from, target) else TypeSupport.implicitlyCastable(from, target)
         if (!ok) throw PgException(SqlState.DATATYPE_MISMATCH, if (what != null) "$what is of type ${TypeSupport.display(target)} but expression is of type ${TypeSupport.display(from)}" else "expression is of type ${TypeSupport.display(from)} but should be ${TypeSupport.display(target)}")
         val cast = BCast(b, from, target, assignment)
@@ -383,6 +387,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         if (b is BParam && from === UnknownType) { paramTypes[b.number] = target; return BParam(b.number, target) }
         if (from === target) return b
         if (from === RegClass && TypeSupport.isTextLike(target)) return coerce(shown(b), target)
+        PlScopes.session.get()?.casts?.find(from, target)?.let { return it.let { uc -> PlScopes.session.get()!!.casts.bind(this, uc, b, true) } }          // a cast made with CREATE CAST wins over the built-in conversion
         val c = BCast(b, from, target)
         return if (b is BConst && !sessionDependent(from, target)) BConst(c.eval(emptyArray(), EvalContext(emptyArray(), NoEnv)), target) else c
     }
@@ -509,7 +514,11 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
                     return fold(BCall(Bytea, listOf(coerce(l0, Bytea), coerce(r0, Bytea)), true, op) { v, _ -> (v[0] as ByteArray) + (v[1] as ByteArray) })
                 if (!(TypeSupport.isTextLike(lt) || TypeSupport.isTextLike(rt) || lt === UnknownType || rt === UnknownType)) noOperator(op, lt, rt)
                 // text || anything (not an array) converts the other side with its output function
-                fun asText(b: Bound): Bound = if (b.type is ArrayType) noOperator(op, lt, rt) else if (TypeSupport.isTextLike(b.type) || b.type === UnknownType) coerce(b, Text) else BCast(b, b.type, Text)
+                val sess = PlScopes.session.get()
+                // a user cast to text (CREATE CAST) is what `text || anything` converts with; an implicit one makes `unknown || integer` ambiguous, as it is in the server
+                if (sess != null && ((lt === UnknownType && sess.casts.find(rt, Text)?.context == 'i') || (rt === UnknownType && sess.casts.find(lt, Text)?.context == 'i')))
+                    throw PgException("42725", "operator is not unique: ${TypeSupport.display(lt)} || ${TypeSupport.display(rt)}").also { it.hint = "Could not choose a best candidate operator. You might need to add explicit type casts." }
+                fun asText(b: Bound): Bound = if (b.type is ArrayType) noOperator(op, lt, rt) else if (TypeSupport.isTextLike(b.type) || b.type === UnknownType) coerce(b, Text) else sess?.casts?.find(b.type, Text)?.let { sess.casts.bind(this, it, b, true) } ?: BCast(b, b.type, Text)
                 val l = asText(l0); val r = asText(r0)
                 return fold(BCall(Text, listOf(l, r), true, op) { v, _ -> (v[0] as String) + (v[1] as String) })
             }

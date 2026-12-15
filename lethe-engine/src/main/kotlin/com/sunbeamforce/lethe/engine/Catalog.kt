@@ -518,6 +518,12 @@ internal class Database(public val name: String = "lethe") {
     internal fun allFunctions(): List<UserFunction> = functions.values.flatten().filter { creatorCommittedOrMine(it.createdBy) { it.createdBy = 0 } }
     internal fun addFunction(f: UserFunction) { oidOf(f); if (f.owner.isEmpty()) { f.owner = creatingRole(); f.acl = initialAcl('f', f.owner, f.schema) }; functions.computeIfAbsent(f.schema to f.name) { java.util.concurrent.CopyOnWriteArrayList() } += f }
     internal fun removeFunction(f: UserFunction) { functions[f.schema to f.name]?.remove(f) }
+    /** Casts made with CREATE CAST, in creation order. */
+    private val userCasts = java.util.concurrent.CopyOnWriteArrayList<UserCast>()
+    internal fun allCasts(): List<UserCast> = userCasts.toList()
+    internal fun addCast(c: UserCast) { oidOf(c); userCasts += c }
+    internal fun removeCast(c: UserCast) { userCasts.remove(c) }
+
     /** Operators made with CREATE OPERATOR, in creation order. */
     private val userOperators = java.util.concurrent.CopyOnWriteArrayList<UserOperator>()
     internal fun allOperators(): List<UserOperator> = userOperators.toList()

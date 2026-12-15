@@ -363,7 +363,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -769,12 +769,21 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     internal fun regName(kind: String, oid: Long): String? = when (kind) {
-        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) }
+        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) } ?: userTypeNamed(oid)
         "regnamespace" -> db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == oid }
         "regrole" -> if (oid == 10L) userName else if (oid == 6171L) "pg_database_owner" else db.roleNameOf(oid)
         "regcollation" -> Collations.nameOf(oid)?.let { Library.quoteIdent(it) }
         "regdictionary" -> Dictionaries.nameOf(oid)?.let { Library.quoteIdent(it) }
+        "regproc", "regprocedure" -> db.allFunctions().firstOrNull { db.oidOf(it) == oid }?.let { f ->
+            val name = Library.quoteIdent(f.name).let { n -> if (f.schema in relationPath()) n else Library.quoteIdent(f.schema) + "." + n }
+            if (kind == "regprocedure") name + "(" + f.inputParams.joinToString(",") { TypeSupport.display(it.type) } + ")" else name }
         else -> null
+    }
+
+    /** The name of the enum, domain, composite or range type with this oid, as `regtype` prints it. */
+    private fun userTypeNamed(oid: Long): String? {
+        val t: PgType? = db.allEnums().firstOrNull { it.oid.toLong() == oid } ?: db.allDomains().firstOrNull { it.oid.toLong() == oid }
+        return t?.let { TypeSupport.display(it) }
     }
 
     /**
@@ -948,6 +957,13 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 val d = db.domainType(domainName) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${st.names.dropLast(1).last()}\" does not exist")
                 if (d.checks.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "constraint \"${st.names.last()}\" for domain ${d.name} does not exist")
             }
+            "OBJECT_CAST" -> {
+                val c = st.args?.let { a -> casts.find(TypeSupport.unwrap(TypeSupport.resolve(a[0])), TypeSupport.unwrap(TypeSupport.resolve(a[1]))) }
+                    ?: throw PgException(SqlState.UNDEFINED_OBJECT, "cast from type ${st.names.firstOrNull()} to type ${st.names.lastOrNull()} does not exist")
+                val key = "OBJECT_CAST:" + db.oidOf(c)
+                if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
+                return Result.Command("COMMENT")
+            }
             "OBJECT_OPERATOR" -> {
                 val args = st.args ?: emptyList()
                 val ref = S.OperatorRef(QName(if (st.names.size == 2) st.names[0] else null, st.names.last()), args.getOrNull(0), args.getOrNull(1))
@@ -1109,6 +1125,8 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropPolicy -> prepared(null) { checkWritable("DROP POLICY"); schemaChanged { ddl.dropPolicy(stmt) } }
             is S.RenamePolicy -> prepared(null) { checkWritable("ALTER POLICY"); schemaChanged { ddl.renamePolicy(stmt) } }
             is S.CreateFunction -> prepared(null) { checkWritable("CREATE FUNCTION"); schemaChanged { ddl.createFunction(stmt) } }
+            is S.CreateCast -> prepared(null) { checkWritable("CREATE CAST"); schemaChanged { casts.create(stmt) } }
+            is S.DropCast -> prepared(null) { checkWritable("DROP CAST"); schemaChanged { casts.drop(stmt) } }
             is S.CreateOperator -> prepared(null) { checkWritable("CREATE OPERATOR"); schemaChanged { operators.create(stmt) } }
             is S.AlterOperator -> prepared(null) { checkWritable("ALTER OPERATOR"); schemaChanged { operators.alter(stmt) } }
             is S.DropOperator -> prepared(null) { checkWritable("DROP OPERATOR"); schemaChanged { operators.drop(stmt) } }

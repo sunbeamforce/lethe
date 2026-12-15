@@ -342,6 +342,11 @@ internal object Catalogs {
     }
 
     private val regtypeArray = ArrayType(com.sunbeamforce.lethe.engine.types.RegObjType.RegType)
+    /** The casts CREATE CAST made (the built-in ones are not listed). */
+    private val pgCast = VirtualRelation("pg_catalog", "pg_cast", listOf(col("oid", oid), col("castsource", oid), col("casttarget", oid), col("castfunc", oid), col("castcontext"), col("castmethod"))) { s ->
+        s.db.allCasts().map { c -> arrayOf<Any?>(s.db.oidOf(c), Catalogs.typeOidOf(c.source), Catalogs.typeOidOf(c.target), c.function?.let { s.db.oidOf(it) } ?: 0L, c.context.toString(), c.method.toString()) }
+    }
+
     /** The operators CREATE OPERATOR made (the built-in ones are not listed). */
     private val pgOperator = VirtualRelation("pg_catalog", "pg_operator", listOf(col("oid", oid), col("oprname", Name), col("oprnamespace", oid), col("oprowner", oid), col("oprkind"), col("oprcanmerge", Bool), col("oprcanhash", Bool),
         col("oprleft", oid), col("oprright", oid), col("oprresult", oid), col("oprcom", oid), col("oprnegate", oid), col("oprcode", RegObjType.RegProc), col("oprrest", RegObjType.RegProc), col("oprjoin", RegObjType.RegProc))) { s ->
@@ -698,7 +703,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val pgRelations = listOf(pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }
