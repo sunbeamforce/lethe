@@ -60,8 +60,13 @@ class AstBuilderTest {
         assertEquals(Expr.Call(QName(null, "lower"), listOf(Expr.Const(Kind.STRING, "A"))), (s.items[3] as SelectItem.Item).expr)
     }
 
+    @Test fun columnDefinitionListsAreRead() {
+        val f = (one("select * from f(x) as t(a int, b text)") as Select).from.single() as FunctionRef
+        assertEquals(listOf("a" to TypeRef("int4"), "b" to TypeRef("text")).map { it.first }, f.columnDefs.map { it.first })
+    }
+
     @Test fun unsupportedSyntaxIsNamed() {
-        for ((sql, feature) in listOf("select a from t natural join u" to "NATURAL JOIN", "select * from t, f(x) as (a int)" to "column definition list")) {
+        for ((sql, feature) in listOf("select a from t natural join u" to "NATURAL JOIN")) {
             val e = assertThrows(UnsupportedSyntax::class.java) { one(sql) }
             assertTrue(e.feature.contains(feature), "$sql -> ${e.feature}")
         }

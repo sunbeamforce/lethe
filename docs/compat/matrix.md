@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-158 corpora, 10606 statements.
+160 corpora, 10712 statements.
 
 | Area | Statements |
 |---|---|
@@ -74,6 +74,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | information schema views | 31 |
 | interval arithmetic | 5 |
 | json table 17 | 56 |
+| json to record | 45 |
 | jsonb functions | 65 |
 | jsonb operators | 9 |
 | jsonpath core | 380 |
@@ -158,6 +159,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | strings bytea dates | 75 |
 | system helpers | 44 |
 | system id types | 70 |
+| tablefunc | 61 |
 | temp tables | 164 |
 | text search | 226 |
 | timestamptz and zone | 11 |
