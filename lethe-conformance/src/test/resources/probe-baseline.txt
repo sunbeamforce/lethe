@@ -1,13 +1,10 @@
 admin-explain-analyze
 admin-explain-format-json
-admin-extension-ltree
 admin-extension-tablefunc
 admin-foreign-data-wrapper
 admin-publication
 ddl-create-rule
 ddl-table-inheritance
-ddl-text-search-config
 function-long-tail-remaining
 program-event-trigger
 program-plpython-pl-language
-tx-two-phase-commit

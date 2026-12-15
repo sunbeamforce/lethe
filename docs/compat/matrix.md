@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-155 corpora, 10403 statements.
+158 corpora, 10606 statements.
 
 | Area | Statements |
 |---|---|
@@ -42,6 +42,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | create collation | 50 |
 | create operator | 77 |
 | create statistics | 65 |
+| create ts config | 41 |
 | cursors | 93 |
 | date format | 36 |
 | distinct on | 3 |
@@ -88,6 +89,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | like escape and wildcards | 3 |
 | login rules | 47 |
 | lookup and join paths | 61 |
+| ltree forms | 77 |
+| ltree | 76 |
 | m25b misc | 76 |
 | math functions | 58 |
 | merge privileges | 51 |
@@ -163,7 +166,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | transaction time and isolation | 8 |
 | triggers | 78 |
 | truncate restart identity | 5 |
-| two phase disabled | 20 |
+| two phase disabled | 29 |
 | unaccent | 63 |
 | updatable views | 85 |
 | update from delete using | 8 |
