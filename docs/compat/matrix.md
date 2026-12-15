@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-160 corpora, 10712 statements.
+163 corpora, 11058 statements.
 
 | Area | Statements |
 |---|---|
@@ -31,6 +31,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | bit strings | 41 |
 | boolean and casts | 6 |
 | case and text compare | 7 |
+| catalog registry user | 74 |
+| catalog registry | 228 |
 | check and not null | 6 |
 | citext | 51 |
 | composite arrays | 67 |
@@ -173,6 +175,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | updatable views | 85 |
 | update from delete using | 8 |
 | varchar length | 7 |
+| vector types | 44 |
 | view definitions 2 | 157 |
 | view definitions | 128 |
 | view replacement | 36 |
@@ -345,6 +348,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * subqueries are not supported in this context
 * table function expression
 * text search configuration \
+* the definition of \
 * this kind of cursor query
 * this kind of statement in WITH
 * this kind of statement in WITH is not supported
