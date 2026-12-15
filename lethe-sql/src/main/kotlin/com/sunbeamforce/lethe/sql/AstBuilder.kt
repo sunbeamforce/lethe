@@ -166,7 +166,7 @@ internal object AstBuilder {
                 if (v["schemaElts"] != null) unsupported("CREATE SCHEMA with embedded statements", v)
                 CreateSchema(v["schemaname"]?.str ?: roleName(v["authrole"]!!), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, v["authrole"]?.let(::roleName))
             }
-            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_COLLATION") { val p = strings(v["object"]!!["List"]!!["items"]); AlterCollation(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
             "CreateRoleStmt" -> CreateRole(v["role"]!!.str!!, roleOptions(v["options"]), when (v["stmt_type"]?.str) { "ROLESTMT_USER" -> "USER"; "ROLESTMT_GROUP" -> "GROUP"; else -> "ROLE" })
             "AlterRoleStmt" -> alterRole(v)
             "AlterFunctionStmt" -> alterFunction(v)
@@ -203,6 +203,7 @@ internal object AstBuilder {
             "DiscardStmt" -> Discard(when (v["target"]!!.str) { "DISCARD_ALL" -> "ALL"; "DISCARD_PLANS" -> "PLANS"; "DISCARD_SEQUENCES" -> "SEQUENCES"; "DISCARD_TEMP" -> "TEMP"; else -> unsupported("DISCARD", v) })
             "DeallocateStmt" -> Deallocate(v["name"]?.str)
             "DefineStmt" -> {
+                if (v["kind"]?.str == "OBJECT_COLLATION") return createCollation(v)
                 if (v["kind"]?.str != "OBJECT_AGGREGATE") unsupported(k, v)
                 val parts = strings(v["defnames"])
                 val args = v["args"]?.items?.firstOrNull()?.get("List")?.get("items")?.items?.map { typeRef(it["FunctionParameter"]!!["argType"]!!) } ?: emptyList()
@@ -432,6 +433,7 @@ internal object AstBuilder {
 
     private fun rename(v: Json): Statement {
         if (v["renameType"]?.str == "OBJECT_SCHEMA") return RenameSchema(v["subname"]!!.str!!, v["newname"]!!.str!!)
+        if (v["renameType"]?.str == "OBJECT_COLLATION") { val p = strings(v["object"]!!["List"]!!["items"]); return AlterCollation(QName(if (p.size == 2) p[0] else null, p.last()), "RENAME", v["newname"]!!.str, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) }
         if (v["renameType"]?.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); return AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "RENAME", v["newname"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) }
         if (v["renameType"]?.str == "OBJECT_ROLE") return RenameRole(v["subname"]!!.str!!, v["newname"]!!.str!!)
         if (v["renameType"]?.str == "OBJECT_FUNCTION" || v["renameType"]?.str == "OBJECT_PROCEDURE") { val (n, a, _) = functionRef(v["object"]!!["ObjectWithArgs"]!!); return RenameFunction(v["renameType"]!!.str == "OBJECT_PROCEDURE", n, a, v["newname"]!!.str!!) }
@@ -516,6 +518,7 @@ internal object AstBuilder {
         val owner = roleName(v["newowner"]!!)
         val obj = v["object"]
         return when (val t = v["objectType"]?.str) {
+            "OBJECT_COLLATION" -> { val p = strings(obj!!["List"]!!["items"]); AlterCollation(QName(if (p.size == 2) p[0] else null, p.last()), "OWNER", owner, false) }
             "OBJECT_STATISTIC_EXT" -> { val p = strings(obj!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "OWNER", owner, null, false) }
             "OBJECT_SCHEMA" -> AlterOwner("SCHEMA", QName(null, obj!!["String"]!!["sval"]!!.str!!), owner, null, false)
             "OBJECT_FUNCTION", "OBJECT_PROCEDURE" -> {
@@ -564,6 +567,24 @@ internal object AstBuilder {
 
     private fun names(t: Json?): List<String> = t?.get("names")?.let(::strings) ?: emptyList()
 
+    private fun createCollation(v: Json): Statement {
+        val parts = strings(v["defnames"]); val opts = LinkedHashMap<String, String>(); var from: QName? = null
+        for (d in v["definition"]?.items ?: emptyList()) {
+            val e = d["DefElem"]!!; val name = e["defname"]!!.str!!.lowercase(); val arg = e["arg"]
+            if (name == "from") { val p = strings(arg!!["List"]!!["items"]); from = QName(if (p.size == 2) p[0] else null, p.last()); continue }
+            if (opts.containsKey(name)) opts["\u0000duplicate"] = name          // `conflicting or redundant options`
+            opts[name] = when {
+                arg == null -> "true"
+                arg["TypeName"] != null -> strings(arg["TypeName"]!!["names"]).last()
+                arg["String"] != null -> arg["String"]!!["sval"]!!.str!!
+                arg["Boolean"] != null -> if ((arg["Boolean"]!!["boolval"] as? Json.Bool)?.value == true) "true" else "false"
+                arg["Integer"] != null -> (arg["Integer"]!!["ival"] as? Json.Num)?.text ?: "0"
+                else -> unsupported("collation option $name", e)
+            }
+        }
+        return CreateCollation(QName(if (parts.size == 2) parts[0] else null, parts.last()), opts, from, v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false)
+    }
+
     private fun createStatistics(v: Json): Statement {
         val n = v["defnames"]?.let { strings(it) } ?: emptyList()
         val items = v["exprs"]!!.items.map { e -> val el = e["StatsElem"]!!; StatsItem(el["name"]?.str, el["expr"]?.let(::expr)) }
@@ -574,6 +595,7 @@ internal object AstBuilder {
 
     private fun drop(v: Json): Statement {
         val cascade = v["behavior"]?.str == "DROP_CASCADE"
+        if (v["removeType"]!!.str == "OBJECT_COLLATION") return DropCollation(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_STATISTIC_EXT") return DropStatistics(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
         if (v["removeType"]!!.str == "OBJECT_TRIGGER") {
@@ -1110,7 +1132,7 @@ internal object AstBuilder {
             }
             "GroupingSet" -> Expr.GroupingSets(when (v["kind"]?.str) { "GROUPING_SET_ROLLUP" -> "ROLLUP"; "GROUPING_SET_CUBE" -> "CUBE"; "GROUPING_SET_SETS" -> "SETS"; else -> "EMPTY" }, v["content"]?.items?.map(::expr) ?: emptyList())
             "GroupingFunc" -> Expr.GroupingFn(v["args"]?.items?.map(::expr) ?: emptyList())
-            "CollateClause" -> Expr.Collate(expr(v["arg"]!!), strings(v["collname"]).last())
+            "CollateClause" -> Expr.Collate(expr(v["arg"]!!), strings(v["collname"]).let { p -> if (p.size == 2 && p[0] != "pg_catalog") p[0] + "." + p[1] else p.last() })
             "RowExpr" -> Expr.RowCtor(v["args"]?.items?.map(::expr) ?: emptyList(), v["row_format"]?.str == "COERCE_EXPLICIT_CALL")
             "A_ArrayExpr" -> Expr.ArrayLiteral(v["elements"]?.items?.map(::expr) ?: emptyList())
             "BooleanTest" -> {

@@ -342,6 +342,14 @@ internal object Catalogs {
     }
 
     private val regtypeArray = ArrayType(com.sunbeamforce.lethe.engine.types.RegObjType.RegType)
+    /** The collations: the few every database has and the ones CREATE COLLATION made (a real server also lists every locale of the operating system). */
+    private val pgCollation = VirtualRelation("pg_catalog", "pg_collation", listOf(col("oid", oid), col("collname", Name), col("collnamespace", oid), col("collowner", oid), col("collprovider"), col("collisdeterministic", Bool),
+        col("collencoding", Int4), col("collcollate"), col("collctype"), col("colliculocale"), col("collicurules"), col("collversion"))) { s ->
+        val builtin = listOf(arrayOf<Any?>(100L, "default", PG_CATALOG, 10L, "d", true, -1, null, null, null, null, null), arrayOf<Any?>(950L, "C", PG_CATALOG, 10L, "c", true, -1, "C", "C", null, null, null),
+            arrayOf<Any?>(951L, "POSIX", PG_CATALOG, 10L, "c", true, -1, "POSIX", "POSIX", null, null, null), arrayOf<Any?>(962L, "ucs_basic", PG_CATALOG, 10L, "c", true, 6, "C", "C", null, null, null))
+        builtin + s.db.allCollations().map { c -> arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(c.schema), ownerOid(s, c.owner), c.provider.toString(), true, c.encoding, c.collate, c.ctype, null, null, c.version) }
+    }
+
     /** Extended statistics objects. */
     private val pgStatisticExt = VirtualRelation("pg_catalog", "pg_statistic_ext", listOf(col("oid", oid), col("stxrelid", oid), col("stxname", Name), col("stxnamespace", oid), col("stxowner", oid), col("stxstattarget", Int4),
         col("stxkeys", int2vec), col("stxkind", ArrayType(Text)), col("stxexprs"))) { s ->
@@ -679,7 +687,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val pgRelations = listOf(pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }

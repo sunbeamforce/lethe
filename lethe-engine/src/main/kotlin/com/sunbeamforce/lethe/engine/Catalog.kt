@@ -518,6 +518,12 @@ internal class Database(public val name: String = "lethe") {
     internal fun allFunctions(): List<UserFunction> = functions.values.flatten().filter { creatorCommittedOrMine(it.createdBy) { it.createdBy = 0 } }
     internal fun addFunction(f: UserFunction) { oidOf(f); if (f.owner.isEmpty()) { f.owner = creatingRole(); f.acl = initialAcl('f', f.owner, f.schema) }; functions.computeIfAbsent(f.schema to f.name) { java.util.concurrent.CopyOnWriteArrayList() } += f }
     internal fun removeFunction(f: UserFunction) { functions[f.schema to f.name]?.remove(f) }
+    /** Collations made with CREATE COLLATION, in creation order. */
+    private val userCollations = java.util.concurrent.CopyOnWriteArrayList<UserCollation>()
+    internal fun allCollations(): List<UserCollation> = userCollations.toList()
+    internal fun addCollation(c: UserCollation) { oidOf(c); if (c.owner.isEmpty()) c.owner = creatingRole(); userCollations += c }
+    internal fun removeCollation(c: UserCollation) { userCollations.remove(c) }
+
     /** Extended statistics objects (`CREATE STATISTICS`), in creation order. */
     private val statistics = java.util.concurrent.CopyOnWriteArrayList<StatsObject>()
     internal fun allStatistics(): List<StatsObject> = statistics.toList()
@@ -617,12 +623,18 @@ internal data class RoleAttrs(val superuser: Boolean = false, val createDb: Bool
 internal object Collations {
     private val oids = linkedMapOf("default" to 100L, "C" to 950L, "POSIX" to 951L, "ucs_basic" to 962L)
     private val others = setOf("en_US", "en_US.utf8", "und-x-icu")
-    /** [name] as the catalog spells it, or null when no such collation exists (names are case sensitive, as in the server). */
-    fun canonical(name: String): String? = if (name in oids || name in others) name else null
-    fun oid(name: String?): Long = if (name == null) 100L else oids[name] ?: (16384L + (name.hashCode().toLong() and 0xFFFF))
-    fun nameOf(oid: Long): String? = oids.entries.firstOrNull { it.value == oid }?.key
-    fun lookup(name: String): Long? = oids[name]
+    /** The collations the server has from the start, by name. */
+    val builtin: Set<String> get() = oids.keys + others
+    private fun session() = PlScopes.session.get()
+    /** [name] as the catalog spells it, or null when no such collation exists (names are case sensitive, as in the server). A collation made with CREATE COLLATION is found in the session's database. */
+    fun canonical(name: String): String? = if (name in oids || name in others) name else session()?.userCollation(name)?.let { c -> if (name.contains('.')) name else c.name }
+    fun oid(name: String?): Long = if (name == null) 100L else oids[name] ?: session()?.userCollation(name)?.let { session()!!.db.oidOf(it) } ?: (16384L + (name.hashCode().toLong() and 0xFFFF))
+    fun nameOf(oid: Long): String? = oids.entries.firstOrNull { it.value == oid }?.key ?: session()?.let { s -> s.db.allCollations().firstOrNull { s.db.oidOf(it) == oid }?.name }
+    fun lookup(name: String): Long? = oids[name] ?: session()?.userCollation(name)?.let { session()!!.db.oidOf(it) }
 }
+
+/** A collation made with `CREATE COLLATION`: a name for one of the orderings Lethe has ([base] is `C` for byte order, `en_US` for the default order). */
+internal class UserCollation(var schema: String, var name: String, var owner: String, val provider: Char, val collate: String, val ctype: String, val encoding: Int, val base: String, val version: String?)
 
 /** The text search dictionaries `regdictionary` knows. */
 internal object Dictionaries {

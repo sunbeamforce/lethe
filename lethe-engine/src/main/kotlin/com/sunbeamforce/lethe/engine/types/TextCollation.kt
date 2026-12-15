@@ -25,7 +25,15 @@ internal object TextCollation {
     fun overrideForTests(name: String?) { forced = name; defaultBytewise = defaultName in bytewise }
 
     /** True when [collation] (null or `default` meaning the database default) orders text by code point. */
-    fun isBytewise(collation: String?): Boolean = if (collation == null || collation == "default") defaultBytewise else collation in bytewise
+    fun isBytewise(collation: String?): Boolean {
+        if (collation == null || collation == "default") return defaultBytewise
+        if (collation in bytewise) return true
+        val base = resolver.get()?.invoke(collation) ?: return false          // a collation made with CREATE COLLATION orders as the one it was made from
+        return base in bytewise
+    }
+
+    /** Set by the session running on this thread: the ordering a name made with CREATE COLLATION stands for, or null for a name it does not know. */
+    val resolver = ThreadLocal<((String) -> String?)?>()
 
     private val collator = ThreadLocal.withInitial {
         Collator.getInstance(Locale.US).apply { strength = Collator.TERTIARY; decomposition = Collator.CANONICAL_DECOMPOSITION }

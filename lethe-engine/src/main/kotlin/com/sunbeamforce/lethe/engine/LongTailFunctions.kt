@@ -199,6 +199,19 @@ internal object LongTailFunctions {
                     val view = session.db.allViews().firstOrNull { session.db.oidOf(it) == (v[0] as Long) }
                         ?: return@BCall null
                     try { ViewDeparser(session, v.getOrNull(1) == true).view(view) } catch (e: ViewDeparser.Unsupported) { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot write the definition of this view yet: ${e.what}") } } }
+            "pg_collation_for" -> { arity(1)
+                val b = args[0]
+                if (b.type !== UnknownType && !TypeSupport.isTextLike(b.type)) throw PgException(SqlState.DATATYPE_MISMATCH, "collations are not supported by type ${TypeSupport.display(b.type)}")
+                BCall(Text, listOf(b), false, name) { _, c ->
+                    val name0 = b.collation ?: if (TypeSupport.unwrap(b.type) === Name) "C" else "default"
+                    val user = (c.env as EngineSession).userCollation(name0)
+                    val shown = if (user != null) Library.quoteIdent(user.name).let { q -> if (c.env.relationPath().contains(user.schema)) q else Library.quoteIdent(user.schema) + "." + q } else "\"$name0\""
+                    if (user != null) shown else Library.quoteIdent(name0).let { if (it == name0 && name0 != "default") "\"$name0\"" else it }.let { "\"$name0\"" }
+                } }
+            "pg_collation_is_visible" -> { arity(1)
+                BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> val s = c.env as EngineSession
+                    val uc = s.db.allCollations().firstOrNull { s.db.oidOf(it) == (v[0] as Long) }
+                    if (uc != null) uc.schema in s.relationPath() else Collations.nameOf(v[0] as Long)?.let { true } } }
             "pg_get_statisticsobjdef", "pg_get_statisticsobjdef_columns", "pg_get_statisticsobjdef_expressions" -> { arity(1)
                 BCall(if (name.endsWith("expressions")) ArrayType(Text) else Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->
                     val sess = c.env as EngineSession

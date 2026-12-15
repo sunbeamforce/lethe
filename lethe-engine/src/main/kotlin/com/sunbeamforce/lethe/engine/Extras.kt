@@ -84,9 +84,10 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             val tables = db.allTables().filter { it.schema == n }; val views = db.allViews().filter { it.schema == n }
             val seqs = db.allSequences().filter { it.first == n }; val enums = db.allEnums().filter { it.schema == n }; val domains = db.allDomains().filter { it.schema == n }
             val fns = db.allFunctions().filter { it.schema == n }
-            val contents = tables.size + views.size + seqs.size + enums.size + domains.size + fns.size
+            val colls = db.allCollations().filter { it.schema == n }; val stats = db.allStatistics().filter { it.schema == n }
+            val contents = tables.size + views.size + seqs.size + enums.size + domains.size + fns.size + colls.size + stats.size
             if (contents > 0 && !st.cascade) {
-                val first = tables.firstOrNull()?.let { "table $n.${it.name}" } ?: views.firstOrNull()?.let { "view $n.${it.name}" } ?: seqs.firstOrNull()?.let { "sequence $n.${it.second.name}" } ?: enums.firstOrNull()?.let { "type $n.${it.name}" } ?: domains.firstOrNull()?.let { "type $n.${it.name}" } ?: "function $n.${fns.first().name}()"
+                val first = tables.firstOrNull()?.let { "table $n.${it.name}" } ?: views.firstOrNull()?.let { "view $n.${it.name}" } ?: seqs.firstOrNull()?.let { "sequence $n.${it.second.name}" } ?: colls.firstOrNull()?.let { "collation $n.${it.name}" } ?: stats.firstOrNull()?.let { "statistics object $n.${it.name}" } ?: enums.firstOrNull()?.let { "type $n.${it.name}" } ?: domains.firstOrNull()?.let { "type $n.${it.name}" } ?: "function $n.${fns.first().name}()"
                 throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop schema $n because other objects depend on it").withDetail("$first depends on schema $n").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             }
             for (v in views) ddl.dropView(S.DropView(listOf(QName(n, v.name)), true, true))
@@ -95,6 +96,8 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             for (e in enums) { db.dropEnum(e); s.undo += { db.addEnum(e) } }
             for (d in domains) { db.dropDomain(d); s.undo += { db.addDomain(d) } }
             for (f in fns) { db.removeFunction(f); s.undo += { db.addFunction(f) } }
+            for (c in colls) { db.removeCollation(c); s.undo += { db.addCollation(c) } }
+            for (o in stats) { db.removeStatistics(o); s.undo += { db.addStatistics(o) } }
             db.removeSchema(n); s.undo += { db.addSchemaIfMissing(n) }
         }
         return Result.Command("DROP SCHEMA")

@@ -240,6 +240,11 @@ internal sealed interface Statement {
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { /** [savepoint] holds the identifier of PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. */ enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO, PREPARE, COMMIT_PREPARED, ROLLBACK_PREPARED } }
+    /** `CREATE COLLATION [IF NOT EXISTS] name (option = value, ...)` or `... FROM existing` ([from]); [options] are lower-cased names with their values as text. */
+    data class CreateCollation(val name: QName, val options: Map<String, String>, val from: QName?, val ifNotExists: Boolean) : Statement
+    data class DropCollation(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean) : Statement
+    /** `ALTER COLLATION name RENAME TO | OWNER TO | SET SCHEMA | REFRESH VERSION`: [action] is RENAME, OWNER, SCHEMA or REFRESH. */
+    data class AlterCollation(val name: QName, val action: String, val argument: String?, val ifExists: Boolean) : Statement
     /** One item of `CREATE STATISTICS`: a column name or an expression. */
     data class StatsItem(val column: String?, val expr: Expr?)
     /** `CREATE STATISTICS [IF NOT EXISTS] [name] [(kinds)] ON items FROM table`; [name] is null when the server picks one. */

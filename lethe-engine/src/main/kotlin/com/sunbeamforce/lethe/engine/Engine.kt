@@ -102,7 +102,16 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
     private val userTypeLookup: (String) -> PgType? = { n -> db.enumType(n) ?: db.domainType(n) ?: db.compositeType(n) ?: db.rangeTypeNamed(n) ?: (if (n == "citext" && db.extensions.containsKey("citext")) Citext else if (n == "hstore" && db.extensions.containsKey("hstore")) Hstore else null) }
     /** Makes this session the one whose statement runs on the current thread (for what it can see of uncommitted DDL and of user-defined types). */
-    private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this) }
+    private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase) }
+    private val collationBase: (String) -> String? = { n -> userCollation(n)?.base }
+    /** The collation a name (as written, maybe with a schema) stands for among those CREATE COLLATION made, or null. */
+    internal fun userCollation(written: String): UserCollation? {
+        if (db.allCollations().isEmpty()) return null
+        val parts = try { QualifiedNames.parse(written) } catch (e: PgException) { return null }
+        if (parts.size == 2) return db.allCollations().firstOrNull { it.schema == schemaFor(parts[0]) && it.name == parts[1] }
+        val path = relationPath()
+        return path.firstNotNullOfOrNull { sch -> db.allCollations().firstOrNull { it.schema == sch && it.name == parts.last() } }
+    }
 
     // ---- user-defined functions and PL/pgSQL ---------------------------------------------------------------------------------------------
     internal val plFrames = java.util.ArrayDeque<PlFrame>()
@@ -354,7 +363,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -939,6 +948,13 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 val d = db.domainType(domainName) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${st.names.dropLast(1).last()}\" does not exist")
                 if (d.checks.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "constraint \"${st.names.last()}\" for domain ${d.name} does not exist")
             }
+            "OBJECT_COLLATION" -> {
+                val written = st.names.joinToString(".")
+                val c = userCollation(written) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "collation \"${st.names.last()}\" for encoding \"UTF8\" does not exist")
+                val key = "OBJECT_COLLATION:" + db.oidOf(c)
+                if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
+                return Result.Command("COMMENT")
+            }
             "OBJECT_STATISTIC_EXT" -> {
                 val o = statistics.lookup(QName(if (st.names.size == 2) st.names[0] else null, st.names.last())) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "statistics object \"${st.names.last()}\" does not exist")
                 val key = "OBJECT_STATISTIC_EXT:" + db.oidOf(o)
@@ -1085,6 +1101,9 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropPolicy -> prepared(null) { checkWritable("DROP POLICY"); schemaChanged { ddl.dropPolicy(stmt) } }
             is S.RenamePolicy -> prepared(null) { checkWritable("ALTER POLICY"); schemaChanged { ddl.renamePolicy(stmt) } }
             is S.CreateFunction -> prepared(null) { checkWritable("CREATE FUNCTION"); schemaChanged { ddl.createFunction(stmt) } }
+            is S.CreateCollation -> prepared(null) { checkWritable("CREATE COLLATION"); schemaChanged { collations.create(stmt) } }
+            is S.AlterCollation -> prepared(null) { checkWritable("ALTER COLLATION"); schemaChanged { collations.alter(stmt) } }
+            is S.DropCollation -> prepared(null) { checkWritable("DROP COLLATION"); schemaChanged { collations.drop(stmt) } }
             is S.CreateStatistics -> prepared(null) { checkWritable("CREATE STATISTICS"); schemaChanged { statistics.create(stmt) } }
             is S.AlterStatistics -> prepared(null) { checkWritable("ALTER STATISTICS"); schemaChanged { statistics.alter(stmt) } }
             is S.DropStatistics -> prepared(null) { checkWritable("DROP STATISTICS"); schemaChanged { statistics.drop(stmt) } }
