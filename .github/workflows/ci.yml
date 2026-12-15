@@ -132,14 +132,14 @@ jobs:
           -Dsurefire.failIfNoSpecifiedTests=false
           -Dlethe.test.postgres.version=${{ matrix.pg }} -DargLine="-Dlethe.oracle=zonky-c"
 
-  # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST and PG17_LATEST to the zonky binaries version).
+  # Nightly: the newest PostgreSQL minor of each major (set the repository variables PG16_LATEST, PG17_LATEST, PG18_LATEST and PG19_LATEST to the zonky binaries version).
   differential-newest-minor:
     needs: [deps]
-    if: vars.PG16_LATEST != '' && vars.PG17_LATEST != '' && ((github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && inputs.only == 'differential'))
+    if: vars.PG16_LATEST != '' && vars.PG17_LATEST != '' && vars.PG18_LATEST != '' && vars.PG19_LATEST != '' && ((github.event_name == 'schedule' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && inputs.only == 'differential'))
     strategy:
       fail-fast: false
       matrix:
-        pg: ['16', '17']
+        pg: ['16', '17', '18', '19']
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -149,7 +149,7 @@ jobs:
         with: { distribution: temurin, java-version: '21', }
       - run: >
           tools/ci-retry.sh mvn -B test -pl lethe-testkit,lethe-sql,lethe-engine,lethe-server,lethe-bench,lethe-conformance
-          -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || vars.PG17_LATEST }}
+          -Dzonky.binaries.version=${{ matrix.pg == '16' && vars.PG16_LATEST || matrix.pg == '17' && vars.PG17_LATEST || matrix.pg == '18' && vars.PG18_LATEST || vars.PG19_LATEST }}
           -Dtest='com.sunbeamforce.lethe.conformance.*Test'
           -Dsurefire.failIfNoSpecifiedTests=false
           -Dlethe.test.postgres.version=${{ matrix.pg }} -DargLine="-Dlethe.oracle=zonky-c"
