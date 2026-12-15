@@ -110,7 +110,7 @@ internal object TextSearchSql {
 
     fun call(a: Analyzer, name: String, args: List<Bound>): Bound? {
         fun text(i: Int) = a.coerce(args[i], Text)
-        fun cfgArg(i: Int) = if (args[i].type === RegConfig) args[i] else a.coerce(args[i], RegConfig)
+        fun cfgArg(i: Int): Bound = (if (args[i].type === RegConfig) args[i] else a.coerce(args[i], RegConfig)).let { b -> BCall(RegConfig, listOf(b), true, "ts_config") { v, _ -> TextSearch.config(v[0] as String) } }          // the configuration a name stands for: one made by CREATE TEXT SEARCH CONFIGURATION runs as the one it copies
         fun vec(i: Int) = a.coerce(args[i], TsVectorType)
         fun qry(i: Int) = a.coerce(args[i], TsQueryType)
         return when (name) {
@@ -187,7 +187,7 @@ internal object TextSearchSql {
                     TsVector.build((v[0] as TsVectorValue).lexemes.mapNotNull { l -> val ps = l.positions.filter { it.weight in ws }; if (ps.isEmpty()) null else TsLexeme(l.text, ps) })
                 }
             }
-            "get_current_ts_config" -> BCall(RegConfig, emptyList(), false, name) { _, c -> defaultConfig(c) }
+            "get_current_ts_config" -> BCall(RegConfig, emptyList(), false, name) { _, c -> RegConfig.parse((c.env as EngineSession).settingsSnapshot()["default_text_search_config"] ?: "english", c.env.session) }
             "ts_rank", "ts_rank_cd" -> TextRank.call(a, name, args)
             else -> null
         }

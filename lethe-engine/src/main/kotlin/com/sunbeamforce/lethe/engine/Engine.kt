@@ -104,6 +104,14 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     /** Makes this session the one whose statement runs on the current thread (for what it can see of uncommitted DDL and of user-defined types). */
     private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase) }
     private val collationBase: (String) -> String? = { n -> userCollation(n)?.base }
+    /** The text search configuration a name (as written, maybe with a schema) stands for among those CREATE TEXT SEARCH CONFIGURATION made, or null. */
+    internal fun userTsConfig(written: String): UserTsConfig? {
+        if (db.allTsConfigs().isEmpty()) return null
+        val parts = try { QualifiedNames.parse(written) } catch (e: PgException) { return null }
+        if (parts.size == 2) return db.allTsConfigs().firstOrNull { it.schema == schemaFor(parts[0]) && it.name == parts[1] }
+        return relationPath().firstNotNullOfOrNull { sch -> db.allTsConfigs().firstOrNull { it.schema == sch && it.name == parts.last() } }
+    }
+
     /** The collation a name (as written, maybe with a schema) stands for among those CREATE COLLATION made, or null. */
     internal fun userCollation(written: String): UserCollation? {
         if (db.allCollations().isEmpty()) return null
@@ -363,7 +371,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -957,6 +965,12 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 val d = db.domainType(domainName) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${st.names.dropLast(1).last()}\" does not exist")
                 if (d.checks.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "constraint \"${st.names.last()}\" for domain ${d.name} does not exist")
             }
+            "OBJECT_TSCONFIGURATION" -> {
+                val c = userTsConfig(st.names.joinToString(".")) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "text search configuration \"${st.names.last()}\" does not exist")
+                val key = "OBJECT_TSCONFIGURATION:" + db.oidOf(c)
+                if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
+                return Result.Command("COMMENT")
+            }
             "OBJECT_CAST" -> {
                 val c = st.args?.let { a -> casts.find(TypeSupport.unwrap(TypeSupport.resolve(a[0])), TypeSupport.unwrap(TypeSupport.resolve(a[1]))) }
                     ?: throw PgException(SqlState.UNDEFINED_OBJECT, "cast from type ${st.names.firstOrNull()} to type ${st.names.lastOrNull()} does not exist")
@@ -1125,6 +1139,9 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropPolicy -> prepared(null) { checkWritable("DROP POLICY"); schemaChanged { ddl.dropPolicy(stmt) } }
             is S.RenamePolicy -> prepared(null) { checkWritable("ALTER POLICY"); schemaChanged { ddl.renamePolicy(stmt) } }
             is S.CreateFunction -> prepared(null) { checkWritable("CREATE FUNCTION"); schemaChanged { ddl.createFunction(stmt) } }
+            is S.CreateTsConfig -> prepared(null) { checkWritable("CREATE TEXT SEARCH CONFIGURATION"); schemaChanged { tsConfigs.create(stmt) } }
+            is S.AlterTsConfig -> prepared(null) { checkWritable("ALTER TEXT SEARCH CONFIGURATION"); schemaChanged { tsConfigs.alter(stmt) } }
+            is S.DropTsConfig -> prepared(null) { checkWritable("DROP TEXT SEARCH CONFIGURATION"); schemaChanged { tsConfigs.drop(stmt) } }
             is S.CreateCast -> prepared(null) { checkWritable("CREATE CAST"); schemaChanged { casts.create(stmt) } }
             is S.DropCast -> prepared(null) { checkWritable("DROP CAST"); schemaChanged { casts.drop(stmt) } }
             is S.CreateOperator -> prepared(null) { checkWritable("CREATE OPERATOR"); schemaChanged { operators.create(stmt) } }
@@ -1283,6 +1300,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             S.Transaction.Kind.PREPARE -> {
                 if (!explicit || implicit) return Result.Command("ROLLBACK")          // no transaction block: a warning, and the statement's own transaction ends
                 if (failed) { implicit = false; explicit = false; failed = false; finish(false); return Result.Command("ROLLBACK") }
+                implicit = false; explicit = false; failed = false; finish(false)          // the failed PREPARE ends the transaction block, it does not leave it aborted
                 throw PgException("55000", "prepared transactions are disabled").also { it.hint = "Set \"max_prepared_transactions\" to a nonzero value." }
             }
             S.Transaction.Kind.COMMIT_PREPARED, S.Transaction.Kind.ROLLBACK_PREPARED -> {
@@ -1378,7 +1396,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             name == "search_path" -> settings[name] = canonicalList(s.values.joinToString(","))
             name == "default_transaction_isolation" -> settings[name] = isolationLevel(s.values.single())
             name == "default_transaction_read_only" || name == "transaction_read_only" -> settings["default_transaction_read_only"] = when (s.values.single().lowercase()) { "on", "true", "yes", "1", "t", "y" -> "on"; "off", "false", "no", "0", "f", "n" -> "off"; else -> throw PgException("22023", "parameter \"default_transaction_read_only\" requires a Boolean value") }
-            name == "default_text_search_config" -> { val v = s.values.singleOrNull() ?: ""; settings[name] = try { "pg_catalog." + TextSearch.config(v) } catch (e: PgException) { if (e.sqlState == SqlState.UNDEFINED_OBJECT) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "invalid value for parameter \"default_text_search_config\": \"$v\"") else throw e } }
+            name == "default_text_search_config" -> { val v = s.values.singleOrNull() ?: ""; settings[name] = try { userTsConfig(v)?.let { it.schema + "." + it.name } ?: ("pg_catalog." + TextSearch.config(v)) } catch (e: PgException) { if (e.sqlState == SqlState.UNDEFINED_OBJECT) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "invalid value for parameter \"default_text_search_config\": \"$v\"") else throw e } }
             name.contains('.') -> settings[name] = s.values.joinToString(", ")
             else -> settings[name] = checkedValue(name, s.values.joinToString(", ")) ?: if (name in defaults) s.values.joinToString(", ") else throw PgException(SqlState.UNDEFINED_OBJECT, "unrecognized configuration parameter \"${s.name}\"")
         }

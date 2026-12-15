@@ -240,6 +240,11 @@ internal sealed interface Statement {
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { /** [savepoint] holds the identifier of PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. */ enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO, PREPARE, COMMIT_PREPARED, ROLLBACK_PREPARED } }
+    /** `CREATE TEXT SEARCH CONFIGURATION name (COPY = other | PARSER = default)`: [options] are lower-cased names with their values as qualified names. */
+    data class CreateTsConfig(val name: QName, val options: Map<String, String>) : Statement
+    data class DropTsConfig(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean) : Statement
+    /** `ALTER TEXT SEARCH CONFIGURATION ... RENAME TO | OWNER TO | SET SCHEMA`: [action] is RENAME, OWNER or SCHEMA. */
+    data class AlterTsConfig(val name: QName, val action: String, val argument: String, val ifExists: Boolean) : Statement
     /** `CREATE CAST (source AS target) WITH FUNCTION f(args) | WITHOUT FUNCTION | WITH INOUT [AS IMPLICIT | AS ASSIGNMENT]`: [context] is `e`, `a` or `i`; [method] is `f` (function), `b` (without function) or `i` (inout). */
     data class CreateCast(val source: TypeRef, val target: TypeRef, val function: QName?, val functionArgs: List<TypeRef>?, val method: Char, val context: Char) : Statement
     data class DropCast(val source: TypeRef, val target: TypeRef, val ifExists: Boolean) : Statement

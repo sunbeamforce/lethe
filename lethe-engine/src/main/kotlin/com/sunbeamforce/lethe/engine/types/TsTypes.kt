@@ -226,6 +226,7 @@ internal object TsQueryType : PgType(3615, "tsquery", -1) {
 /** `regconfig`: the name of a text search configuration. */
 internal object RegConfig : PgType(3734, "regconfig", 4) {
     override fun parse(input: String, session: Session): Any {
+        com.sunbeamforce.lethe.engine.PlScopes.session.get()?.let { s -> s.userTsConfig(input.trim())?.let { c -> return if (c.schema in s.relationPath()) c.name else c.schema + "." + c.name } }          // made by CREATE TEXT SEARCH CONFIGURATION
         val n = input.trim().removeSurrounding("\"").lowercase().removePrefix("pg_catalog.")
         if (n != "simple" && n != "english") throw PgException(SqlState.UNDEFINED_OBJECT, "text search configuration \"$input\" does not exist")
         return n

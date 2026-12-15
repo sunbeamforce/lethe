@@ -12,6 +12,7 @@ internal object TextSearch {
     private val otherLanguages = setOf("danish", "dutch", "finnish", "french", "german", "hungarian", "italian", "norwegian", "portuguese", "romanian", "russian", "spanish", "swedish", "turkish")
 
     fun config(name: String): String {
+        PlScopes.session.get()?.userTsConfig(name.trim())?.let { return it.base ?: "empty" }          // a configuration made by CREATE TEXT SEARCH CONFIGURATION behaves as the one it copies
         val n = name.trim().removeSurrounding("\"").lowercase().removePrefix("pg_catalog.")
         if (n !in configs) {
             if (n in otherLanguages) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "text search configuration \"$name\" is not supported by Lethe yet").withDetail("Only the simple and english configurations are available.")
@@ -137,6 +138,7 @@ internal object TextSearch {
 
     /** What a token becomes under [config]: null for a token no dictionary handles (no position is used), empty for a stop word (a position is used), otherwise the lexeme. */
     fun lexeme(config: String, t: Token): String? {
+        if (config == "empty") return null          // no mappings: no token is kept
         if (config == "simple") return if (t.type == "protocol" || t.type == "blank") null else lower(t.text)
         return when (t.type) {
             in stemmedTypes -> { val w = lower(t.text); if (w in englishStop) "" else EnglishStemmer.stem(w) }
