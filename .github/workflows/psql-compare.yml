@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+#
+# Not executed until a remote exists (none yet; approval needed).
+#
+# Runs psql's own meta commands (\d, \df, \dx+, ...) against a real PostgreSQL and against Lethe and fails when the text differs (plan M10 W4e, gate G6).
+# The nightly schedule runs only when the repository is public, like the nightly jobs of ci.yml. Locally: tools/psql-compare/run.py --oracle-image postgres:17
+name: psql-compare
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '43 3 * * *'
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.event_name != 'schedule' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pg: ['16', '17', '18']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Compare psql output with PostgreSQL ${{ matrix.pg }}
+        run: python3 tools/psql-compare/run.py --oracle-image postgres:${{ matrix.pg }} --online
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: psql-compare-${{ matrix.pg }}
+          path: bench/psql-compare/*/report.md
+          if-no-files-found: ignore

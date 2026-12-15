@@ -8,13 +8,13 @@ psql of the oracle's image, so both servers meet the same psql. Output goes to b
 
 SECURITY: as in tools/regress/run.py: Lethe has no authentication, so every server runs in a container on a private network with NO published ports.
 
-Usage: tools/psql-compare/run.py [--oracle-image postgres:17] [--only SUBSTRING] [--keep]
+Usage: tools/psql-compare/run.py [--oracle-image postgres:17] [--only SUBSTRING] [--keep] [--online]
 Needs: Docker, JDK 21 and Maven (offline, to compile the Lethe modules)."""
 import argparse, datetime, difflib, pathlib, subprocess, sys, time, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
-ap.add_argument("--oracle-image", default="postgres:17"); ap.add_argument("--only", default=""); ap.add_argument("--keep", action="store_true", help="leave the containers running (stop them with docker rm -f); prints their names")
+ap.add_argument("--oracle-image", default="postgres:17"); ap.add_argument("--only", default=""); ap.add_argument("--online", action="store_true", help="let Maven download (CI); the default builds offline"); ap.add_argument("--keep", action="store_true", help="leave the containers running (stop them with docker rm -f); prints their names")
 args = ap.parse_args()
 corpus = ROOT / "lethe-bench" / "corpus" / "psql"
 run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S"); base = ROOT / "bench" / "psql-compare" / run_id
@@ -23,7 +23,7 @@ uid = uuid.uuid4().hex[:8]; net = f"lethe-psql-{uid}"; names = {k: f"lethe-psql-
 def sh(*cmd, check=True, **kw): return subprocess.run(cmd, check=check, capture_output=True, text=True, errors="surrogateescape", **kw)
 
 cp_file = base / "lethe-classpath.txt"
-sh("mvn", "-o", "-B", "-q", "compile", "dependency:build-classpath", "-pl", "lethe-server", "-am", "-Dmdep.excludeGroupIds=com.sunbeamforce", f"-Dmdep.outputFile={cp_file}", cwd=ROOT)
+sh("mvn", *([] if args.online else ["-o"]), "-B", "-q", "compile", "dependency:build-classpath", "-pl", "lethe-server", "-am", "-Dmdep.excludeGroupIds=com.sunbeamforce", f"-Dmdep.outputFile={cp_file}", cwd=ROOT)
 classpath = cp_file.read_text().strip() + ":" + ":".join(str(ROOT / m / "target" / "classes") for m in ("lethe-server", "lethe-engine", "lethe-sql"))
 bind_dir = base / "bind"; bind_dir.mkdir()
 sh("javac", "-cp", classpath, "-d", str(bind_dir), str(ROOT / "tools" / "regress" / "Bind.java"))
@@ -69,6 +69,8 @@ try:
         lines += [f"## {i:03d} `{cmd}`", "", "```diff"] + list(difflib.unified_diff(outs["oracle"].splitlines(), outs["lethe"].splitlines(), "oracle", "lethe", lineterm="", n=2))[:60] + ["```", ""]
     (base / "report.md").write_text("\n".join(lines))
     print(f"{len(differ)} of {len(commands)} differ; report: {base / 'report.md'}")
+    exitcode = 1 if differ else 0
 finally:
     if args.keep: print("kept:", " ".join(names.values()))
     else: cleanup()
+sys.exit(exitcode if "exitcode" in globals() else 0)

@@ -291,7 +291,24 @@ internal object Functions {
             "current_database" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.databaseName } }
             "current_user", "user", "current_role" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.currentUserName() } }
             "session_user" -> { arity(0); BCall(Name, emptyList(), false, name) { _, c -> c.env.sessionUserName() } }
-            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: LongTailFunctions.call(a, name, args) ?: Trigrams.call(a, name, args) ?: Hstores.call(a, name, args) ?: Ltrees.call(a, name, args) ?: Unaccent.call(a, name, args) ?: typeNamedCall(a, name, args) ?: run { if (RecordFunctions.handles(name)) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "could not determine row type for result of $name"); null } ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+            else -> Library.call(a, name, args) ?: MathFunctions.call(a, name, args) ?: JsonOps.call(a, name, args) ?: ExtensionFunctions.call(a, name, args) ?: TextSearchSql.call(a, name, args) ?: LongTailFunctions.call(a, name, args) ?: Trigrams.call(a, name, args) ?: Hstores.call(a, name, args) ?: Ltrees.call(a, name, args) ?: Unaccent.call(a, name, args) ?: typeNamedCall(a, name, args) ?: run { if (RecordFunctions.handles(name)) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "could not determine row type for result of $name"); null } ?: throw (if (registryHasSignature(name, args))
+                PgException(SqlState.FEATURE_NOT_SUPPORTED, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) is not supported by Lethe yet").also { it.hint = "PostgreSQL ${PostgresVersion.default.major} has this function; it is listed in pg_proc." }
+            else PgException(SqlState.UNDEFINED_FUNCTION, "function $name(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist"))
+        }
+    }
+
+    /** Whether PostgreSQL has a function of this name that takes these arguments (an untyped literal takes any type; a type the registry names that Lethe has no object for matches anything). */
+    private fun registryHasSignature(name: String, args: List<Bound>): Boolean {
+        val major = PostgresVersion.default.major
+        return RegistryTypes.functionsNamed(major, name).any { f ->
+            val declared = f.text("proargtypes").orEmpty().split(' ').filter { it.isNotEmpty() }.map { it.toLong() }
+            val variadic = f.text("provariadic").let { it != null && it != "0" }
+            if (declared.size != args.size && !(variadic && args.size >= declared.size - 1)) return@any false
+            args.indices.all { i ->
+                val want = PgTypes.byOid((declared.getOrNull(i) ?: declared.last()).toInt())
+                val have = args[i].type
+                want == null || have === UnknownType || have.oid == want.oid || TypeSupport.implicitlyCastable(have, want)
+            }
         }
     }
 
