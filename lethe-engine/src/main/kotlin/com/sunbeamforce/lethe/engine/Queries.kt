@@ -376,6 +376,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val name = f.call.name.name
         val argScope = if (outer == null) Scope.EMPTY else Scope.EMPTY.withParent(outer)
         RecordFunctions.plan(s, f, a, argScope)?.let { return it }
+        Tablefunc.plan(s, f, a, argScope)?.let { return it }
         if (f.columnDefs.isNotEmpty()) throw PgException(SqlState.SYNTAX_ERROR, "a column definition list is only allowed for functions returning \"record\"")
         s.db.functionsNamed(f.call.name.schema ?: "public", name).takeIf { it.isNotEmpty() }?.let { cands ->
             val (fn, bound) = UserFunctions.resolve(a, cands, f.call.args.map { a.bind(it, argScope) }, f.call.variadic) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name does not exist")
