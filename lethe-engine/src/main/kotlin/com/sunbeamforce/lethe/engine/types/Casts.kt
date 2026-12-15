@@ -68,6 +68,7 @@ internal object Casts {
         if (to is NumericType) return numericTarget(value, from, to)
         if (from === to) return value
         if (from is RecordType && to is RecordType && from.fields.size == to.fields.size) return (value as List<*>).mapIndexed { i, e -> e?.let { cast(it, from.fields[i].second, to.fields[i].second, session) } }
+        if (to is VectorType && from !is VectorType && from is ArrayType) noCast(from, to)          // an array does not become an int2vector
         if (from is ArrayType && to is ArrayType) return ArrayValues.map(value as List<*>) { e -> e?.let { cast(it, from.element, to.element, session) } }      // element by element
         if (to === Oid || to === RegClass) return when (from) { Int2 -> (value as Short).toLong() and 0xFFFFFFFFL; Int4 -> (value as Int).toLong() and 0xFFFFFFFFL; Int8 -> value as Long; Oid, RegClass -> value; Text, UnknownType -> to.parse(value as String, session); else -> noCast(from, to) }
         if ((from === Oid || from === RegClass) && (to === Int8 || to === Int4)) return if (to === Int8) value else (value as Long).toInt()

@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgAggregateData : RegistryRelation {
     override val name = "pg_aggregate"
     override val columns = listOf("aggfnoid", "aggkind", "aggnumdirectargs", "aggtransfn", "aggfinalfn", "aggcombinefn", "aggserialfn", "aggdeserialfn", "aggmtransfn", "aggminvtransfn", "aggmfinalfn", "aggfinalextra", "aggmfinalextra", "aggfinalmodify", "aggmfinalmodify", "aggsortop", "aggtranstype", "aggtransspace", "aggmtranstype", "aggmtransspace", "agginitval", "aggminitval")
+    override val columnTypes = listOf("regproc", "\"char\"", "smallint", "regproc", "regproc", "regproc", "regproc", "regproc", "regproc", "regproc", "regproc", "boolean", "boolean", "\"char\"", "\"char\"", "oid", "oid", "integer", "oid", "integer", "text", "text")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgAggregateChunk0.TEXT)
 }

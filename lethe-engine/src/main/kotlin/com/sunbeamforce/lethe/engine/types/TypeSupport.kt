@@ -36,6 +36,7 @@ internal object TypeSupport {
             else -> if (rank(a) >= rank(b)) a else b
         }
         a === Citext && b === Citext -> Citext
+        a is VectorType && a === b -> a
         isTextLike(a) && isTextLike(b) -> Text
         a is RegObjType && (b === Text || b === Name) -> Text
         b is RegObjType && (a === Text || a === Name) -> Text
@@ -57,6 +58,7 @@ internal object TypeSupport {
     /** Postgres's implicit cast rules (the ones that apply without writing `::`). */
     public fun implicitlyCastable(from: PgType, to: PgType): Boolean = when {
         from === to || from === UnknownType -> true
+        from is VectorType && to is ArrayType && to !is VectorType && from.element === to.element -> true          // int2vector and oidvector are arrays of their element type
         isNumberLike(from) && isNumberLike(to) -> if (isFloat(from) && !isFloat(to)) false else if (to is NumericType) !isFloat(from) else rank(from) <= rank(to) || (to is NumericType)
         isTextLike(from) && isTextLike(to) -> true
         from is RegObjType && (to === Text || to === Name) -> true
@@ -85,7 +87,7 @@ internal object TypeSupport {
         if (n > max) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "length for type $type cannot exceed $max")
     }
 
-    public fun display(t: PgType): String = when (t) { is ArrayType -> display(t.element) + "[]"; is VarbitType -> "bit varying"; is VarcharType -> "character varying"; is CharType -> "character"; is NumericType -> "numeric"; else -> t.name }
+    public fun display(t: PgType): String = when (t) { is VectorType -> t.name; is ArrayType -> display(t.element) + "[]"; is VarbitType -> "bit varying"; is VarcharType -> "character varying"; is CharType -> "character"; is NumericType -> "numeric"; else -> t.name }
 
     /** Resolves a type as written in SQL (`varchar(20)`, `int4`, `timestamptz`, `bigserial`) to an engine type. Serial pseudo-types resolve to their integer type. */
     /** Finds a type the database defines (enums) by its name as written, with or without schema; set by the session around each statement. */
@@ -95,6 +97,8 @@ internal object TypeSupport {
         if (r.isArray) return ArrayType(resolve(r.copy(isArray = false)))
         val m = r.mods
         return when (r.name) {
+            "int2vector" -> VectorType.Int2Vector
+            "oidvector" -> VectorType.OidVector
             "int2", "smallint", "smallserial", "serial2" -> Int2
             "int4", "int", "integer", "serial", "serial4" -> Int4
             "int8", "bigint", "bigserial", "serial8" -> Int8

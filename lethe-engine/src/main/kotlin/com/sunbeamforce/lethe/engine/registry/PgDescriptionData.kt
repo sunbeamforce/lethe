@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgDescriptionData : RegistryRelation {
     override val name = "pg_description"
     override val columns = listOf("objoid", "classoid", "objsubid", "description")
+    override val columnTypes = listOf("oid", "oid", "integer", "text")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgDescriptionChunk0.TEXT, PgDescriptionChunk1.TEXT, PgDescriptionChunk2.TEXT, PgDescriptionChunk3.TEXT, PgDescriptionChunk4.TEXT, PgDescriptionChunk5.TEXT, PgDescriptionChunk6.TEXT)
 }

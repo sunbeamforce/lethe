@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgLanguageData : RegistryRelation {
     override val name = "pg_language"
     override val columns = listOf("oid", "lanname", "lanowner", "lanispl", "lanpltrusted", "lanplcallfoid", "laninline", "lanvalidator", "lanacl")
+    override val columnTypes = listOf("oid", "name", "oid", "boolean", "boolean", "oid", "oid", "oid", "aclitem[]")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgLanguageChunk0.TEXT)
 }

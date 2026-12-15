@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgTsTemplateData : RegistryRelation {
     override val name = "pg_ts_template"
     override val columns = listOf("oid", "tmplname", "tmplnamespace", "tmplinit", "tmpllexize")
+    override val columnTypes = listOf("oid", "name", "oid", "regproc", "regproc")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgTsTemplateChunk0.TEXT)
 }

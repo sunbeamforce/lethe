@@ -106,6 +106,7 @@ internal object Catalogs {
     private fun indexOid(s: EngineSession, ix: Indexed): Long = ix.exclusion?.let { s.db.oidOf(Pair(it, "index")) } ?: ix.constraint?.let { idxOid(s, it) } ?: s.db.oidOf(ix.table.plainIndexes.entries.first { it.key == ix.name })
 
     internal fun typeOidOf(t: PgType): Long = when (t) {
+        is VectorType -> t.oid.toLong()
         is ArrayType -> ArrayType.arrayOid(t.element).toLong()
         is VarcharType -> 1043; is CharType -> 1042; is NumericType -> 1700
         else -> t.oid

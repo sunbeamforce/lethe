@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgCastData : RegistryRelation {
     override val name = "pg_cast"
     override val columns = listOf("oid", "castsource", "casttarget", "castfunc", "castcontext", "castmethod")
+    override val columnTypes = listOf("oid", "oid", "oid", "oid", "\"char\"", "\"char\"")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgCastChunk0.TEXT)
 }

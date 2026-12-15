@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgOperatorData : RegistryRelation {
     override val name = "pg_operator"
     override val columns = listOf("oid", "oprname", "oprnamespace", "oprowner", "oprkind", "oprcanmerge", "oprcanhash", "oprleft", "oprright", "oprresult", "oprcom", "oprnegate", "oprcode", "oprrest", "oprjoin")
+    override val columnTypes = listOf("oid", "name", "oid", "oid", "\"char\"", "boolean", "boolean", "oid", "oid", "oid", "oid", "oid", "regproc", "regproc", "regproc")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgOperatorChunk0.TEXT, PgOperatorChunk1.TEXT)
 }

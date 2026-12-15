@@ -31,10 +31,13 @@ class CatalogDumpTest {
             for (rel in relations) {
                 val where = if (rel == "pg_description") " where objoid < 16384" else ""
                 val cols = c.createStatement().use { st -> st.executeQuery("select * from $rel limit 0").use { rs -> (1..rs.metaData.columnCount).map { rs.metaData.getColumnName(it) } } }
+                val types = c.createStatement().use { st -> st.executeQuery("select a.attname, format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = '$rel'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum").use { rs ->
+                    buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }
                 val select = cols.joinToString(", ") { "\"$it\"::text" }
                 val order = (1..minOf(cols.size, 4)).joinToString(", ")          // the first columns identify a row (oid, or the keys of a link table)
                 File(dir, "$rel.tsv").bufferedWriter().use { out ->
                     out.write(cols.joinToString("\t")); out.newLine()
+                    out.write(cols.joinToString("\t") { types[it] ?: "text" }); out.newLine()          // the second line: the type of each column
                     c.createStatement().use { st -> st.executeQuery("select $select from $rel$where order by $order").use { rs ->
                         while (rs.next()) { out.write((1..cols.size).joinToString("\t") { escape(rs.getString(it)) }); out.newLine() }
                     } }

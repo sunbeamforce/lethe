@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgConversionData : RegistryRelation {
     override val name = "pg_conversion"
     override val columns = listOf("oid", "conname", "connamespace", "conowner", "conforencoding", "contoencoding", "conproc", "condefault")
+    override val columnTypes = listOf("oid", "name", "oid", "oid", "integer", "integer", "regproc", "boolean")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgConversionChunk0.TEXT)
 }

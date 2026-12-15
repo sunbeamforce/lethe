@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgCollationData : RegistryRelation {
     override val name = "pg_collation"
     override val columns = listOf("oid", "collname", "collnamespace", "collowner", "collprovider", "collisdeterministic", "collencoding", "collcollate", "collctype", "colliculocale", "collicurules", "collversion", "colllocale")
+    override val columnTypes = listOf("oid", "name", "oid", "oid", "\"char\"", "boolean", "integer", "text", "text", "text", "text", "text", "text")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16", "16,17,18,19", "16,17,18,19", "17,18,19")
     override val chunks: List<String> get() = listOf(PgCollationChunk0.TEXT)
 }

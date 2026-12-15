@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgTsConfigData : RegistryRelation {
     override val name = "pg_ts_config"
     override val columns = listOf("oid", "cfgname", "cfgnamespace", "cfgowner", "cfgparser")
+    override val columnTypes = listOf("oid", "name", "oid", "oid", "oid")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgTsConfigChunk0.TEXT)
 }

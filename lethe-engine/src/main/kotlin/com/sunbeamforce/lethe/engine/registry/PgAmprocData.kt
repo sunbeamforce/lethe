@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgAmprocData : RegistryRelation {
     override val name = "pg_amproc"
     override val columns = listOf("oid", "amprocfamily", "amproclefttype", "amprocrighttype", "amprocnum", "amproc")
+    override val columnTypes = listOf("oid", "oid", "oid", "oid", "smallint", "regproc")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgAmprocChunk0.TEXT, PgAmprocChunk1.TEXT)
 }

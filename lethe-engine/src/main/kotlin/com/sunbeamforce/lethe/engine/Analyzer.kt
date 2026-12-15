@@ -229,7 +229,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
             val slice = e.subs.any { it.slice }
             // the bounds are evaluated in order; a missing bound is passed as a null with its "given" flag false
             val bounds = e.subs.flatMap { s -> listOf(s.lower?.let { coerce(bind(it, scope), Int4) } ?: BConst(null, Int4), s.upper?.let { coerce(bind(it, scope), Int4) } ?: BConst(null, Int4)) }
-            fold(BCall(if (slice) arr.type else at.element, listOf(arr) + bounds, false, "subscript") { v, _ ->
+            fold(BCall(if (slice) (if (arr.type is VectorType) ArrayType(at.element) else arr.type) else at.element, listOf(arr) + bounds, false, "subscript") { v, _ ->
                 if (v[0] == null) return@BCall null
                 val subs = e.subs.mapIndexed { i, s -> ArrayFunctions.SubValue(v[1 + 2 * i] as Int?, v[2 + 2 * i] as Int?, s.slice, s.lower != null, s.upper != null) }
                 @Suppress("UNCHECKED_CAST") ArrayFunctions.subscript(v[0] as List<Any?>, subs)

@@ -296,7 +296,7 @@ internal object Functions {
     }
 
     fun formatType(oid: Int, typmod: Int): String = when (oid) {
-        16 -> "boolean"; 17 -> "bytea"; 18 -> "\"char\""; 19 -> "name"; 20 -> "bigint"; 21 -> "smallint"; 23 -> "integer"; 25 -> "text"; 26 -> "oid"; 700 -> "real"; 701 -> "double precision"; 1082 -> "date"
+        22 -> "int2vector"; 30 -> "oidvector"; 16 -> "boolean"; 17 -> "bytea"; 18 -> "\"char\""; 19 -> "name"; 20 -> "bigint"; 21 -> "smallint"; 23 -> "integer"; 25 -> "text"; 26 -> "oid"; 700 -> "real"; 701 -> "double precision"; 1082 -> "date"
         1083 -> "time without time zone"; 1114 -> "timestamp without time zone"; 1184 -> "timestamp with time zone"; 1186 -> "interval"; 2950 -> "uuid"; 2205 -> "regclass"; 3802 -> "jsonb"; 114 -> "json"
         1043 -> if (typmod >= 4) "character varying(${typmod - 4})" else "character varying"
         1042 -> if (typmod >= 4) "character(${typmod - 4})" else "character"

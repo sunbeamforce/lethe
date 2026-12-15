@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgTsDictData : RegistryRelation {
     override val name = "pg_ts_dict"
     override val columns = listOf("oid", "dictname", "dictnamespace", "dictowner", "dicttemplate", "dictinitoption")
+    override val columnTypes = listOf("oid", "name", "oid", "oid", "oid", "text")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgTsDictChunk0.TEXT)
 }

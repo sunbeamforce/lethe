@@ -7,6 +7,8 @@ internal interface RegistryRelation {
     val name: String
     /** Every column any major has, in the order of the first major that has it. */
     val columns: List<String>
+    /** For each column, its type as `format_type` writes it on the server (`oid`, `"char"[]`, `oidvector`, ...). */
+    val columnTypes: List<String>
     /** For each column, the majors (comma separated) that have it. */
     val columnMajors: List<String>
     /** The rows as text: one line per row, the majors that have it first, then the fields, separated by a broken bar; text fields escape backslash, tab, newline and return; `\N` is NULL. */
@@ -14,7 +16,7 @@ internal interface RegistryRelation {
 }
 
 /** The rows of a relation as PostgreSQL [major] has them. */
-internal class RegistryRows(val columns: List<String>, val rows: List<Array<String?>>) {
+internal class RegistryRows(val columns: List<String>, val types: List<String>, val rows: List<Array<String?>>) {
     private val index = columns.withIndex().associate { it.value to it.index }
     fun column(name: String): Int = index[name] ?: throw IllegalArgumentException("no column $name")
 }
@@ -42,7 +44,7 @@ internal object Registry {
             val fields = split(line.substring(at + 1))
             out += Array(keepColumns.size) { fields[keepColumns[it]] }
         }
-        RegistryRows(keepColumns.map { r.columns[it] }, out)
+        RegistryRows(keepColumns.map { r.columns[it] }, keepColumns.map { r.columnTypes[it] }, out)
     }
 
     private fun split(s: String): List<String?> {

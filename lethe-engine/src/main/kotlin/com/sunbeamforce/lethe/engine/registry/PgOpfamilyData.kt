@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgOpfamilyData : RegistryRelation {
     override val name = "pg_opfamily"
     override val columns = listOf("oid", "opfmethod", "opfname", "opfnamespace", "opfowner")
+    override val columnTypes = listOf("oid", "oid", "name", "oid", "oid")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgOpfamilyChunk0.TEXT)
 }

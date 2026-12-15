@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgTsParserData : RegistryRelation {
     override val name = "pg_ts_parser"
     override val columns = listOf("oid", "prsname", "prsnamespace", "prsstart", "prstoken", "prsend", "prsheadline", "prslextype")
+    override val columnTypes = listOf("oid", "name", "oid", "regproc", "regproc", "regproc", "regproc", "regproc")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgTsParserChunk0.TEXT)
 }

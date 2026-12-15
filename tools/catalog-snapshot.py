@@ -32,8 +32,9 @@ def read(dump, major, rel):
     if lines and lines[-1] == "":
         lines.pop()
     cols = lines[0].split("\t")
-    rows = [l.split("\t") for l in lines[1:]]
-    return cols, rows
+    types = lines[1].split("\t")
+    rows = [l.split("\t") for l in lines[2:]]
+    return cols, types, rows
 
 
 def keep(rel, cols, row):
@@ -62,15 +63,16 @@ def generate(dump):
         # the union of the columns, in the order of the first major that has each, with the majors that have it
         columns = []
         present = {}
+        ctypes = {}
         for m in MAJORS:
-            for c in per[m][0]:
+            for c, t in zip(per[m][0], per[m][1]):
                 if c not in present:
-                    columns.append(c); present[c] = []
+                    columns.append(c); present[c] = []; ctypes[c] = t
                 present[c].append(m)
         merged = {}                          # full row (union columns) -> list of majors
         order = []
         for m in MAJORS:
-            cols, rows = per[m]
+            cols, _, rows = per[m]
             idx = {c: i for i, c in enumerate(cols)}
             for row in rows:
                 if not keep(rel, cols, row):
@@ -83,7 +85,7 @@ def generate(dump):
         def ranges(ms):
             return ",".join(str(x) for x in ms)
         lines = [ranges(merged[full]) + SEP + SEP.join(escape(v) for v in full) for full in order]
-        files[rel] = (columns, present, lines)
+        files[rel] = (columns, present, ctypes, lines)
         summary.append((rel, len(order), sum(len(l.encode("utf-8")) + 1 for l in lines)))
     return files, summary
 
@@ -92,7 +94,7 @@ def kotlin_name(rel):
     return "".join(p.capitalize() for p in rel.split("_"))
 
 
-def render(rel, columns, present, lines):
+def render(rel, columns, present, ctypes, lines):
     name = kotlin_name(rel)
     chunks = []; cur = []; size = 0
     for l in lines:
@@ -113,6 +115,7 @@ def render(rel, columns, present, lines):
     out.append("internal object %sData : RegistryRelation {" % name)
     out.append("    override val name = \"%s\"" % rel)
     out.append("    override val columns = listOf(" + ", ".join("\"%s\"" % c for c in columns) + ")")
+    out.append("    override val columnTypes = listOf(" + ", ".join("\"%s\"" % ctypes[c].replace("\"", "\\\"") for c in columns) + ")")
     out.append("    override val columnMajors = listOf(" + ", ".join("\"%s\"" % ",".join(str(x) for x in present[c]) for c in columns) + ")")
     out.append("    override val chunks: List<String> get() = listOf(" + ", ".join("%sChunk%d.TEXT" % (name, i) for i in range(len(chunks))) + ")")
     out.append("}")

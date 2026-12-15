@@ -8,6 +8,7 @@ package com.sunbeamforce.lethe.engine.registry
 internal object PgTsConfigMapData : RegistryRelation {
     override val name = "pg_ts_config_map"
     override val columns = listOf("mapcfg", "maptokentype", "mapseqno", "mapdict")
+    override val columnTypes = listOf("oid", "integer", "integer", "oid")
     override val columnMajors = listOf("16,17,18,19", "16,17,18,19", "16,17,18,19", "16,17,18,19")
     override val chunks: List<String> get() = listOf(PgTsConfigMapChunk0.TEXT)
 }
