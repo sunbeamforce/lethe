@@ -14,7 +14,7 @@ import java.io.File
  */
 class CatalogDumpTest {
     private val relations = listOf("pg_proc", "pg_operator", "pg_cast", "pg_aggregate", "pg_language", "pg_am", "pg_opclass", "pg_opfamily", "pg_amop", "pg_amproc", "pg_collation", "pg_ts_config",
-        "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_conversion", "pg_type", "pg_description")
+        "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_conversion", "pg_type", "pg_description", "pg_class", "pg_attribute", "pg_index")
 
     private fun escape(s: String?) = if (s == null) "\\N" else s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
 
@@ -29,7 +29,7 @@ class CatalogDumpTest {
             val dir = File("target/catalog-dump/$major").also { it.mkdirs() }
             File(dir, "VERSION").writeText(version + "\n")
             for (rel in relations) {
-                val where = if (rel == "pg_description") " where objoid < 16384" else ""
+                val where = when (rel) { "pg_description" -> " where objoid < 16384"; "pg_class" -> " where oid < 16384"; "pg_attribute" -> " where attrelid < 16384"; "pg_index" -> " where indexrelid < 16384"; else -> "" }
                 val cols = c.createStatement().use { st -> st.executeQuery("select * from $rel limit 0").use { rs -> (1..rs.metaData.columnCount).map { rs.metaData.getColumnName(it) } } }
                 val types = c.createStatement().use { st -> st.executeQuery("select a.attname, format_type(a.atttypid, a.atttypmod) from pg_attribute a where a.attrelid = '$rel'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum").use { rs ->
                     buildMap { while (rs.next()) put(rs.getString(1), rs.getString(2)) } } }

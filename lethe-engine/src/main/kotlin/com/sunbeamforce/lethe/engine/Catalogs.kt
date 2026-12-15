@@ -166,10 +166,13 @@ internal object Catalogs {
         else -> -1
     }
 
-    private val classes = VirtualRelation("pg_catalog", "pg_class", listOf(col("oid", oid), col("relname"), col("relnamespace", oid), col("reltype", oid), col("reloftype", oid), col("relowner", oid), col("relam", oid), col("relfilenode", oid),
-        col("reltablespace", oid), col("relpages", Int4), col("reltuples", Float4), col("relallvisible", Int4), col("reltoastrelid", oid), col("relhasindex", Bool), col("relisshared", Bool), col("relpersistence"), col("relkind"),
-        col("relnatts", Int2), col("relchecks", Int2), col("relhasrules", Bool), col("relhastriggers", Bool), col("relhassubclass", Bool), col("relrowsecurity", Bool), col("relforcerowsecurity", Bool), col("relispopulated", Bool),
-        col("relreplident"), col("relispartition", Bool), col("relrewrite", oid), col("relfrozenxid", Int4), col("relminmxid", Int4), col("relacl", aclArr), col("reloptions"), col("relpartbound")) ) { s ->
+    /** A relation that was written positionally: [source] gives rows in the order of [oldNames]; they are named, typed as the registry types the columns, and added after the registry's built-in rows. */
+    private fun legacyBacked(name: String, oldNames: List<String>, source: (EngineSession) -> List<Array<Any?>>) = RegistryBackedRelation(name) { s, _ ->
+        source(s).map { r -> oldNames.indices.associate { i -> oldNames[i] to r.getOrNull(i).let { v -> if (v is Int && oldNames[i] in xidColumns) v.toLong() else v } } + mapOf("relallfrozen" to 0) }
+    }
+    private val xidColumns = setOf("relfrozenxid", "relminmxid")
+
+    private val classes = legacyBacked("pg_class", listOf("oid", "relname", "relnamespace", "reltype", "reloftype", "relowner", "relam", "relfilenode", "reltablespace", "relpages", "reltuples", "relallvisible", "reltoastrelid", "relhasindex", "relisshared", "relpersistence", "relkind", "relnatts", "relchecks", "relhasrules", "relhastriggers", "relhassubclass", "relrowsecurity", "relforcerowsecurity", "relispopulated", "relreplident", "relispartition", "relrewrite", "relfrozenxid", "relminmxid", "relacl", "reloptions", "relpartbound")) { s ->
         val out = ArrayList<Array<Any?>>()
         for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
             t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty(), t.partitions.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
@@ -181,9 +184,7 @@ internal object Catalogs {
         out
     }
 
-    private val attributes = VirtualRelation("pg_catalog", "pg_attribute", listOf(col("attrelid", oid), col("attname"), col("atttypid", oid), col("attstattarget", Int4), col("attlen", Int2), col("attnum", Int2), col("attndims", Int4),
-        col("attcacheoff", Int4), col("atttypmod", Int4), col("attbyval", Bool), col("attalign"), col("attstorage"), col("attcompression"), col("attnotnull", Bool), col("atthasdef", Bool), col("atthasmissing", Bool),
-        col("attidentity"), col("attgenerated"), col("attisdropped", Bool), col("attislocal", Bool), col("attinhcount", Int4), col("attcollation", oid), col("attacl", aclArr), col("attoptions"), col("attfdwoptions"), col("attmissingval"))) { s ->
+    private val attributes = legacyBacked("pg_attribute", listOf("attrelid", "attname", "atttypid", "attstattarget", "attlen", "attnum", "attndims", "attcacheoff", "atttypmod", "attbyval", "attalign", "attstorage", "attcompression", "attnotnull", "atthasdef", "atthasmissing", "attidentity", "attgenerated", "attisdropped", "attislocal", "attinhcount", "attcollation", "attacl", "attoptions", "attfdwoptions", "attmissingval")) { s ->
         val out = ArrayList<Array<Any?>>()
         for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
             out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, "i", "p", "", c.notNull, c.default != null, false,
@@ -205,9 +206,7 @@ internal object Catalogs {
         s.db.allTables().flatMap { t -> t.columns.mapIndexedNotNull { i, c -> c.default?.let { d -> arrayOf<Any?>(s.db.oidOf(Pair(t, c)), relOid(s, t), (i + 1).toShort(), Deparse.expr(d, c.type)) } } }
     }
 
-    private val indexRel = VirtualRelation("pg_catalog", "pg_index", listOf(col("indexrelid", oid), col("indrelid", oid), col("indnatts", Int2), col("indnkeyatts", Int2), col("indisunique", Bool), col("indnullsnotdistinct", Bool),
-        col("indisprimary", Bool), col("indisexclusion", Bool), col("indimmediate", Bool), col("indisclustered", Bool), col("indisvalid", Bool), col("indcheckxmin", Bool), col("indisready", Bool), col("indislive", Bool),
-        col("indisreplident", Bool), col("indkey", int2vector), col("indcollation", oidvector), col("indclass", oidvector), col("indoption", int2vector), col("indexprs"), col("indpred"))) { s ->
+    private val indexRel = legacyBacked("pg_index", listOf("indexrelid", "indrelid", "indnatts", "indnkeyatts", "indisunique", "indnullsnotdistinct", "indisprimary", "indisexclusion", "indimmediate", "indisclustered", "indisvalid", "indcheckxmin", "indisready", "indislive", "indisreplident", "indkey", "indcollation", "indclass", "indoption", "indexprs", "indpred")) { s ->
         indexes(s).map { ix ->
             arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, false,
                 VectorType.of(ix.cols.map { (it + 1).toShort() }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0.toShort() }), ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
@@ -240,11 +239,9 @@ internal object Catalogs {
 
     init {          // PostgreSQL 18: pg_class gains relallfrozen, pg_constraint conenforced and conperiod, pg_attribute loses attcacheoff
         fun insertAfter(cols: List<Column>, after: String, vararg add: Column) = cols.flatMap { if (it.name == after) listOf(it) + add else listOf(it) }
-        classes.from18({ insertAfter(it, "relallvisible", col("relallfrozen", Int4)) }) { r -> r.toMutableList().also { m -> m.add(classes.baseColumns.indexOfFirst { it.name == "relallvisible" } + 1, 0) } }
         constraints.from18({ insertAfter(insertAfter(it, "condeferred", col("conenforced", Bool)), "connoinherit", col("conperiod", Bool)) }) { r ->
             r.toMutableList().also { m -> m.add(6, true); m.add(19, false) }          // after condeferred; after connoinherit (which moved one place to the right)
         }
-        attributes.from18({ cols -> cols.filter { it.name != "attcacheoff" } }) { r -> r.toMutableList().also { m -> m.removeAt(attributes.baseColumns.indexOfFirst { it.name == "attcacheoff" }) } }
     }
 
     /** User triggers (the server also lists the internal triggers behind foreign keys; Lethe has none). */

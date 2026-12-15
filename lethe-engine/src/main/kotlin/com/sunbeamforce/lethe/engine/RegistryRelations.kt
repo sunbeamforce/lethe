@@ -42,7 +42,7 @@ internal object RegistryTypes {
         "boolean" -> Bool; "smallint" -> Int2; "integer" -> Int4; "bigint" -> Int8; "real" -> Float4; "double precision" -> Float8
         "regproc" -> RegObjType.RegProc; "oidvector" -> VectorType.OidVector; "int2vector" -> VectorType.Int2Vector
         "oid[]" -> ArrayType(Oid); "text[]", "\"char\"[]" -> ArrayType(Text); "aclitem[]" -> ArrayType(AclItem); "smallint[]" -> ArrayType(Int2)
-        "bytea" -> Bytea; "timestamp with time zone" -> Timestamptz; "pg_lsn" -> Text
+        "xid" -> Xid; "anyarray" -> Text; "bytea" -> Bytea; "timestamp with time zone" -> Timestamptz; "pg_lsn" -> Text
         else -> { fallbacks += pgType; Text }
     }
 

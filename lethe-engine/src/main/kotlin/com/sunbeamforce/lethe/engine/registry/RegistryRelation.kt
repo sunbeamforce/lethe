@@ -28,7 +28,7 @@ internal object Registry {
 
     private val all: Map<String, RegistryRelation> by lazy {
         listOf<RegistryRelation>(PgProcData, PgOperatorData, PgCastData, PgAggregateData, PgLanguageData, PgAmData, PgOpclassData, PgOpfamilyData, PgAmopData, PgAmprocData, PgCollationData,
-            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData).associateBy { it.name }
+            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData, PgClassData, PgAttributeData, PgIndexData).associateBy { it.name }
     }
 
     fun relations(): Set<String> = all.keys

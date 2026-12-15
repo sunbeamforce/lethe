@@ -16,6 +16,7 @@ SPEC = {
     "pg_proc": ("oid < 10000", "oid"), "pg_type": ("oid < 10000", "oid"), "pg_operator": ("oid < 10000", "oid"), "pg_cast": ("oid < 10000", "oid"),
     "pg_aggregate": ("aggfnoid::oid < 10000", "aggfnoid::oid"), "pg_language": ("oid < 10000", "oid"), "pg_am": ("oid < 10000", "oid"),
     "pg_collation": ("collname in ('default', 'C', 'POSIX', 'ucs_basic')", "oid"), "pg_description": ("objoid < 10000", "objoid, classoid, objsubid"),
+    "pg_class": ("oid < 16384", "oid"), "pg_attribute": ("attrelid < 16384", "attrelid, attnum"), "pg_index": ("indexrelid < 16384", "indexrelid"),
 }
 
 def columns(rel):
