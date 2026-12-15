@@ -709,6 +709,54 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         return Catalogs.catalogIndexDefinition(oid, column)
     }
 
+    private fun catalogMaps(relation: String): List<Map<String, Any?>> {
+        val rel = Catalogs.relation("pg_catalog", relation) ?: return emptyList()
+        val names = rel.columns.map { it.name }
+        return rel.rows(this, querySnapshot()).map { r -> names.indices.associate { names[it] to r[it] } }
+    }
+
+    /** `pg_describe_object`: what the object is, as `\dx+` and the dependency messages say it ("function citext(boolean)", "cast from text to citext", ...). */
+    internal fun describeObject(classoid: Long, objoid: Long, sub: Int): String? {
+        fun typeName(oid: Any?) = if (oid == 0L) "NONE" else regName("regtype", oid as Long) ?: oid.toString()
+        fun qualified(schemaOid: Any?, name: String, hiddenBy: Boolean = false) = (db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == schemaOid } ?: "pg_catalog").let { sc -> if ((sc in relationPath() || sc == "pg_catalog") && !hiddenBy) name else "$sc.$name" }
+        fun row(rel: String) = catalogMaps(rel).firstOrNull { it["oid"] == objoid }
+        fun function(r: Map<String, Any?>): String {
+            val args = (r["proargtypes"] as? List<*>) ?: emptyList<Any?>()
+            // another function of the same name and arguments in a schema that comes first on the search path hides this one, so it is written with its schema
+            val order = listOf("pg_catalog") + relationPath()
+            val rank = { schemaOid: Any? -> order.indexOfFirst { Catalogs.namespaceOid(it) == schemaOid }.let { if (it < 0) Int.MAX_VALUE else it } }
+            val hidden = catalogMaps("pg_proc").any { o -> o["oid"] != r["oid"] && o["proname"] == r["proname"] && o["proargtypes"] == r["proargtypes"] && rank(o["pronamespace"]) < rank(r["pronamespace"]) }
+            return qualified(r["pronamespace"], r["proname"] as String, hidden) + "(" + args.joinToString(",") { typeName(it) } + ")"
+        }
+        fun operator(r: Map<String, Any?>) = qualified(r["oprnamespace"], r["oprname"] as String) + "(" + typeName(r["oprleft"]) + "," + typeName(r["oprright"]) + ")"
+        fun amName(oid: Any?) = catalogMaps("pg_am").firstOrNull { it["oid"] == oid }?.get("amname")
+        fun family(oid: Any?) = catalogMaps("pg_opfamily").firstOrNull { it["oid"] == oid }?.let { qualified(it["opfnamespace"], it["opfname"] as String) + " for access method " + amName(it["opfmethod"]) }
+        return when (classoid) {
+            1255L -> row("pg_proc")?.let { "function " + function(it) }
+            1247L -> "type " + typeName(objoid)
+            2605L -> row("pg_cast")?.let { "cast from " + typeName(it["castsource"]) + " to " + typeName(it["casttarget"]) }
+            2617L -> row("pg_operator")?.let { "operator " + operator(it) }
+            2616L -> row("pg_opclass")?.let { "operator class " + qualified(it["opcnamespace"], it["opcname"] as String) + " for access method " + amName(it["opcmethod"]) }
+            2753L -> row("pg_opfamily")?.let { "operator family " + qualified(it["opfnamespace"], it["opfname"] as String) + " for access method " + amName(it["opfmethod"]) }
+            2602L -> row("pg_amop")?.let { a -> catalogMaps("pg_operator").firstOrNull { it["oid"] == a["amopopr"] }?.let { o -> "operator ${a["amopstrategy"]} " + operator(o) + " of operator family " + family(a["amopfamily"]) } }
+            2603L -> row("pg_amproc")?.let { a -> catalogMaps("pg_proc").firstOrNull { it["oid"] == a["amproc"] }?.let { p -> "function ${a["amprocnum"]} " + function(p) + " of operator family " + family(a["amprocfamily"]) } }
+            2612L -> row("pg_language")?.let { "language " + it["lanname"] }
+            3600L -> row("pg_ts_dict")?.let { "text search dictionary " + qualified(it["dictnamespace"], it["dictname"] as String) }
+            3764L -> row("pg_ts_template")?.let { "text search template " + qualified(it["tmplnamespace"], it["tmplname"] as String) }
+            3602L -> row("pg_ts_config")?.let { "text search configuration " + qualified(it["cfgnamespace"], it["cfgname"] as String) }
+            3601L -> row("pg_ts_parser")?.let { "text search parser " + qualified(it["prsnamespace"], it["prsname"] as String) }
+            3456L -> row("pg_collation")?.let { "collation " + qualified(it["collnamespace"], it["collname"] as String) }
+            3079L -> row("pg_extension")?.let { "extension " + it["extname"] }
+            2615L -> db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == objoid }?.let { "schema $it" }
+            1259L -> row("pg_class")?.let { r ->
+                val kind = when (r["relkind"]) { "r" -> "table"; "i" -> "index"; "S" -> "sequence"; "v" -> "view"; "m" -> "materialized view"; "c" -> "composite type"; "f" -> "foreign table"; "p" -> "table"; else -> "relation" }
+                val name = qualified(r["relnamespace"], r["relname"] as String)
+                if (sub > 0) catalogMaps("pg_attribute").firstOrNull { it["attrelid"] == objoid && (it["attnum"] as Number).toInt() == sub }?.let { "column ${it["attname"]} of $kind $name" } else "$kind $name"
+            }
+            else -> null
+        }
+    }
+
     /** `CREATE TRIGGER ...` for the trigger with this oid, as `pg_get_triggerdef` prints it (names qualified unless on the search path). */
     internal fun triggerDefinition(oid: Long, pretty: Boolean = false): String? {
         val d = (db.allTables().flatMap { it.triggers } + db.allViews().flatMap { it.triggers }).firstOrNull { db.oidOf(it) == oid } ?: return null
@@ -827,7 +875,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     internal fun regName(kind: String, oid: Long): String? = when (kind) {
-        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) } ?: userTypeNamed(oid) ?: RegistryTypes.typeName(PostgresVersion.default.major, oid).takeIf { it != oid.toString() }
+        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) } ?: userTypeNamed(oid) ?: RegistryTypes.typeName(PostgresVersion.default.major, oid).takeIf { it != oid.toString() } ?: catalogTypeName(oid)
         "regnamespace" -> db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == oid }
         "regrole" -> if (oid == 10L) userName else if (oid == 6171L) "pg_database_owner" else db.roleNameOf(oid)
         "regcollation" -> Collations.nameOf(oid)?.let { Library.quoteIdent(it) }
@@ -836,6 +884,16 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             val name = Library.quoteIdent(f.name).let { n -> if (f.schema in relationPath()) n else Library.quoteIdent(f.schema) + "." + n }
             if (kind == "regprocedure") name + "(" + f.inputParams.joinToString(",") { TypeSupport.display(it.type) } + ")" else name }
         else -> null
+    }
+
+    /** The name of a type an extension added (`ghstore`, `tablefunc_crosstab_2`), from `pg_type`; arrays print as their element type with `[]`. */
+    private fun catalogTypeName(oid: Long): String? {
+        if (db.extensionBases.isEmpty()) return null
+        val types = catalogMaps("pg_type")
+        val row = types.firstOrNull { it["oid"] == oid } ?: return null
+        fun qualified(r: Map<String, Any?>) = (db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == r["typnamespace"] } ?: "pg_catalog").let { sc -> if (sc in relationPath() || sc == "pg_catalog") r["typname"] as String else "$sc." + r["typname"] }
+        val elem = row["typelem"] as? Long ?: 0L
+        return if ((row["typname"] as String).startsWith("_") && elem != 0L) (regName("regtype", elem) ?: return null) + "[]" else qualified(row)
     }
 
     /** The name of the enum, domain, composite or range type with this oid, as `regtype` prints it. */

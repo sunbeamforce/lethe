@@ -11,7 +11,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
     companion object {
         /** The extensions `CREATE EXTENSION` accepts: name to (default version, one-line description), for `pg_available_extensions`. */
         private val availableBefore18: Map<String, Pair<String, String>> = mapOf(
-            "uuid-ossp" to ("1.1" to "generate universally unique identifiers (UUIDs)"), "pgcrypto" to ("1.3" to "cryptographic functions"), "plpgsql" to ("1.0" to "PL/pgSQL procedural language"),
+            "uuid-ossp" to ("1.1" to "generate universally unique identifiers (UUIDs)"), "unaccent" to ("1.1" to "text search dictionary that removes accents"), "pgcrypto" to ("1.3" to "cryptographic functions"), "plpgsql" to ("1.0" to "PL/pgSQL procedural language"),
             "btree_gin" to ("1.3" to "support for indexing common datatypes in GIN"), "btree_gist" to ("1.7" to "support for indexing common datatypes in GiST"), "hstore" to ("1.8" to "data type for storing sets of (key, value) pairs"), "ltree" to ("1.2" to "data type for hierarchical tree-like structures"), "tablefunc" to ("1.0" to "functions that manipulate whole tables, including crosstab"), "citext" to ("1.6" to "data type for case-insensitive character strings"),
             "pg_trgm" to ("1.6" to "text similarity measurement and index searching based on trigrams"), "pg_stat_statements" to ("1.10" to "track planning and execution statistics of all SQL statements executed"))
         /** The versions `pg_available_extension_versions` lists besides the default one, for the extensions that keep their older install scripts. */
@@ -23,7 +23,8 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
 
         /** What each extension installs by default; PostgreSQL 18 ships newer versions of btree_gist and citext. */
         private fun ltreeVersion() = if (PostgresVersion.default.major >= 17) "1.3" else "1.2"
-        val available: Map<String, Pair<String, String>> get() = availableBefore18.let { m -> m + ("ltree" to (ltreeVersion() to m.getValue("ltree").second)) }.let { m ->
+        val available: Map<String, Pair<String, String>> get() = availableDeclared.let { m -> m.mapValues { (n, v) -> (ExtensionRows.version(n, PostgresVersion.default.major) ?: v.first) to v.second } }
+        private val availableDeclared: Map<String, Pair<String, String>> get() = availableBefore18.let { m -> m + ("ltree" to (ltreeVersion() to m.getValue("ltree").second)) }.let { m ->
             if (PostgresVersion.default.major < 18) m
             else m + listOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8").associate { (n, v) -> n to (v to m.getValue(n).second) } }
     }
@@ -33,7 +34,8 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
     // ---- extensions ---------------------------------------------------------------------------------------------------------------------
 
     /** Extensions whose SQL surface Lethe has (or that only add index support), with the version Postgres 16 installs. */
-    private val supported: Map<String, String> get() = supportedBefore18.let { it + ("ltree" to ltreeVersion()) }.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8") }
+    private val supported: Map<String, String> get() = supportedDeclared.mapValues { (n, v) -> ExtensionRows.version(n, PostgresVersion.default.major) ?: v }
+    private val supportedDeclared: Map<String, String> get() = supportedBefore18.let { it + ("ltree" to ltreeVersion()) }.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8") }
     private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "hstore" to "1.8", "ltree" to "1.2", "tablefunc" to "1.0", "pg_trgm" to "1.6", "unaccent" to "1.1", "pg_stat_statements" to "1.10")
     private val known = setOf("citext", "hstore", "ltree", "postgis", "vector", "pg_cron", "timescaledb", "unaccent", "fuzzystrmatch", "tablefunc", "intarray", "cube", "earthdistance", "pgcrypto", "isn", "lo", "xml2", "postgres_fdw", "file_fdw", "dblink", "pg_buffercache", "pgstattuple", "bloom", "amcheck", "pg_prewarm", "pg_visibility", "seg", "tsm_system_rows", "tsm_system_time", "sslinfo", "uuid-ossp")
 
@@ -47,7 +49,9 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             if (st.ifNotExists) return Result.Command("CREATE EXTENSION")
             throw PgException("42710", "extension \"${st.name}\" already exists")
         }
-        db.extensions[st.name] = version; s.undo += { db.extensions.remove(st.name) }
+        db.extensions[st.name] = version
+        val reserved = if (ExtensionRows.known(st.name)) db.reserveOids(ExtensionRows.span(st.name)).also { db.extensionBases[st.name] = it } else null
+        s.undo += { db.extensions.remove(st.name); if (reserved != null) db.extensionBases.remove(st.name) }
         return Result.Command("CREATE EXTENSION")
     }
 
@@ -63,7 +67,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             }
             if (n in extensionTypes) db.allTables().firstOrNull { t -> t.columns.any { it.type === extensionTypes.getValue(n) } }?.let { t ->
                 throw PgException("2BP01", "cannot drop extension $n because other objects depend on it").withDetail("column ${t.columns.first { it.type === extensionTypes.getValue(n) }.name} of table ${t.name} depends on type $n").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." } }
-            val v = db.extensions.remove(n)!!; s.undo += { db.extensions[n] = v }
+            val v = db.extensions.remove(n)!!; val b = db.extensionBases.remove(n); s.undo += { db.extensions[n] = v; if (b != null) db.extensionBases[n] = b }
         }
         return Result.Command("DROP EXTENSION")
     }

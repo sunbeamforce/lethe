@@ -471,6 +471,9 @@ internal class Database(public val name: String = "lethe") {
     // weak, so that a dropped table (a session's temporary tables above all) is not kept alive, with its rows, by its oid
     private val oids = java.util.WeakHashMap<Any, Long>()
     private var nextOid = 16384L
+    /** Where the catalog rows of each installed extension start (`CREATE EXTENSION` reserves a block of oids for them). */
+    internal val extensionBases = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    internal @Synchronized fun reserveOids(n: Int): Long { val at = nextOid; nextOid += n; return at }
     /** A stable object identifier for a catalog object (table, sequence, constraint, index), allocated on first use. */
     internal @Synchronized fun oidOf(o: Any): Long =
         if (o is Pair<*, *>) pairOids.getOrPut(o.first!!) { HashMap() }.getOrPut(o.second!!) { nextOid++ }          // a Pair is made afresh for each call, so a weak key on the Pair itself would forget it at once

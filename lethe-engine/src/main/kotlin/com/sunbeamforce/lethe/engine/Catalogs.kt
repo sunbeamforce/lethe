@@ -58,13 +58,7 @@ internal object Catalogs {
         "typnotnull", "typbasetype", "typtypmod", "typndims", "typcollation", "typacl")
 
     private fun userTypeRows(s: EngineSession): List<Array<Any?>> {
-        val base = withTypeAcls(s, emptyList<Array<Any?>>() + (if (s.db.extensions.containsKey("ltree")) listOf(arrayOf<Any?>(LtreeType.oid.toLong(), "ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtreeType.ARRAY_OID.toLong(), "ltree_in", "ltree_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtreeType.ARRAY_OID.toLong(), "_ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtreeType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
-            arrayOf<Any?>(LqueryType.oid.toLong(), "lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LqueryType.ARRAY_OID.toLong(), "lquery_in", "lquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LqueryType.ARRAY_OID.toLong(), "_lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
-            arrayOf<Any?>(LtxtqueryType.oid.toLong(), "ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtxtqueryType.ARRAY_OID.toLong(), "ltxtquery_in", "ltxtquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtxtqueryType.ARRAY_OID.toLong(), "_ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtxtqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + (if (s.db.extensions.containsKey("hstore")) listOf(
-            arrayOf<Any?>(Hstore.oid.toLong(), "hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, Hstore.ARRAY_OID.toLong(), "hstore_in", "hstore_out", false, 0L, -1, 0, 0L),
-            arrayOf<Any?>(Hstore.ARRAY_OID.toLong(), "_hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Hstore.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + (if (s.db.extensions.containsKey("citext")) listOf(
-            arrayOf<Any?>(Citext.oid.toLong(), "citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "S", false, true, ",", 0L, 0L, Citext.ARRAY_OID.toLong(), "citextin", "citextout", false, 0L, -1, 0, 0L),
-            arrayOf<Any?>(Citext.ARRAY_OID.toLong(), "_citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Citext.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + s.db.allEnums().flatMap { e -> listOf(
+        val base = withTypeAcls(s, s.db.allEnums().flatMap { e -> listOf(
             arrayOf<Any?>(e.oid.toLong(), e.name, namespaceOid(e.schema), ownerOid(s, e.owner), 4.toShort(), true, "e", "E", false, true, ",", 0L, 0L, e.arrayOid.toLong(), "enum_in", "enum_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(e.arrayOid.toLong(), "_" + e.name, namespaceOid(e.schema), ownerOid(s, e.owner), (-1).toShort(), false, "b", "A", false, true, ",", 0L, e.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) } +
         s.db.allDomains().map { d -> arrayOf<Any?>(d.domainOid.toLong(), d.name, namespaceOid(d.schema), ownerOid(s, d.owner), d.typlen.toShort(), d.typlen in 1..8, "d", typeCategory(d.base), false, true, ",", 0L, 0L, s.db.oidOf(Pair(d, "array")), "domain_in", "domain_out", d.notNull, typeOidOf(d.base).toLong(), -1, 0, 0L) })
@@ -277,7 +271,10 @@ internal object Catalogs {
 
     private val empty = { name: String, cols: List<Column> -> VirtualRelation("pg_catalog", name, cols) { _ -> emptyList() } }
     /** The descriptions: the built-in ones (registry) and the `COMMENT ON` comments of tables, columns, and the objects that are kept by oid (statistics, collations, operators, casts, text search configurations). */
-    private val descriptions = RegistryBackedRelation("pg_description") { s, _ -> userDescriptions(s) + extensionComments(s) }
+    private val descriptions = RegistryBackedRelation("pg_description") { s, _ -> userDescriptions(s) }
+
+    private fun extensionDescriptions(s: EngineSession): List<Map<String, Any?>> =
+        s.db.extensionBases.entries.flatMap { (ext, base) -> ExtensionRows.rows(ext, "pg_description", PostgresVersion.default.major, base) }
 
     private val builtinDescriptions = java.util.concurrent.ConcurrentHashMap<Pair<Int, Boolean>, Map<Triple<Long, Long, Int>, String>>()
 
@@ -285,7 +282,7 @@ internal object Catalogs {
     fun descriptionOf(s: EngineSession, objoid: Long?, catalog: String?, sub: Int, shared: Boolean): String? {
         if (objoid == null) return null
         val classoid = catalog?.let { catalogRelationOid(it.removePrefix("pg_catalog.")) }
-        if (!shared) (userDescriptions(s) + extensionComments(s)).firstOrNull { it["objoid"] == objoid && (classoid == null || it["classoid"] == classoid) && it["objsubid"] == sub }?.let { return it["description"] as String }
+        if (!shared) (userDescriptions(s) + extensionDescriptions(s)).firstOrNull { it["objoid"] == objoid && (classoid == null || it["classoid"] == classoid) && it["objsubid"] == sub }?.let { return it["description"] as String }
         val major = PostgresVersion.default.major
         val index = builtinDescriptions.getOrPut(major to shared) {
             val rel = if (shared) "pg_shdescription" else "pg_description"
@@ -319,7 +316,7 @@ internal object Catalogs {
         }
         return out
     }
-    private val depends = empty("pg_depend", listOf(col("classid", oid), col("objid", oid), col("objsubid", Int4), col("refclassid", oid), col("refobjid", oid), col("refobjsubid", Int4), col("deptype")))
+    private val depends = RegistryBackedRelation("pg_depend")
     private val pgParameterAcl = VirtualRelation("pg_catalog", "pg_parameter_acl", listOf(col("oid", oid), col("parname"), col("paracl", aclArr))) { s ->
         s.db.parameterAcls.entries.sortedBy { it.key }.map { (k, v) -> arrayOf<Any?>(s.db.oidOf(v), k, aclText(v)) }
     }
@@ -562,17 +559,8 @@ internal object Catalogs {
         s.db.allTables().filter { it.matviewQuery != null }.map { t -> arrayOf<Any?>(t.schema, t.name, ownerName(t.owner), null, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), t.populated, null) }
     }
 
-    private val pgExtension = VirtualRelation("pg_catalog", "pg_extension", listOf(col("oid", oid), col("extname", Name), col("extowner", oid), col("extnamespace", oid), col("extrelocatable", Bool), col("extversion"), col("extconfig", ArrayType(Oid)), col("extcondition", ArrayType(Text)))) { s ->
-        s.db.extensions.entries.sortedBy { it.key }.mapIndexed { i, (n, v) -> arrayOf<Any?>(extensionOid(n, i), n, 10L, namespaceOid(if (n == "plpgsql") "pg_catalog" else "public"), n != "plpgsql", v, null, null) }
-    }
-
-    /** The oid of an installed extension: plpgsql has the one the server gave it at initdb (its comment is in the registry), the others take the next ones. */
-    private fun extensionOid(name: String, index: Int): Long =
-        if (name == "plpgsql") RegistryTypes.rows("pg_description", PostgresVersion.default.major).firstOrNull { it[1] == 3079L }?.get(0) as? Long ?: 13000L else 13100L + index
-
-    /** The comment of an extension: PostgreSQL takes it from the control file when the extension is created. */
-    private fun extensionComments(s: EngineSession): List<Map<String, Any?>> =
-        s.db.extensions.keys.sorted().mapIndexedNotNull { i, n -> if (n == "plpgsql") null else Extras.available[n]?.second?.let { c -> mapOf("objoid" to extensionOid(n, i), "classoid" to 3079L, "objsubid" to 0, "description" to c) } }
+    /** The installed extensions: plpgsql from the registry, the others from what `CREATE EXTENSION` placed (see [ExtensionRows]). */
+    private val pgExtension = RegistryBackedRelation("pg_extension")
 
     private val dbRoleSetting = VirtualRelation("pg_catalog", "pg_db_role_setting", listOf(col("setdatabase", oid), col("setrole", oid), col("setconfig", ArrayType(Text)))) { s ->
         s.db.settingDefaults.entries.sortedBy { it.key.first + "/" + it.key.second }.map { (k, v) ->

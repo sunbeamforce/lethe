@@ -55,3 +55,13 @@
 \sf app.double
 \sf app.greet
 \sv app.order_totals
+\dx+ hstore
+\dx+ ltree
+\dx+ tablefunc
+\dx+ pg_trgm
+\dx+ btree_gist
+\dx+ btree_gin
+\dx+ pgcrypto
+\dx+ unaccent
+\dx+ uuid-ossp
+\dx+ pg_stat_statements

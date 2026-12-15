@@ -21,7 +21,7 @@ internal class RegistryBackedRelation(override val name: String, private val use
         val major = PostgresVersion.default.major
         val names = columns.map { it.name }
         val builtin = RegistryTypes.rows(name, major)
-        val user = userRows(session, names)
+        val user = userRows(session, names) + session.db.extensionBases.entries.sortedBy { it.value }.flatMap { (ext, base) -> ExtensionRows.rows(ext, name, major, base) }
         if (user.isEmpty()) return builtin.map { it.clone() }
         val out = ArrayList<Array<Any?>>(builtin.size + user.size)
         for (r in builtin) out += r.clone()
@@ -58,7 +58,7 @@ internal object RegistryTypes {
     }
 
     /** How `regproc` writes a function: its name, or `schema.name` when other functions share the name (then a bare name would not find it). */
-    private fun functionName(major: Int, oid: Long): String? = functionNames.getOrPut(major) {
+    internal fun functionName(major: Int, oid: Long): String? = functionNames.getOrPut(major) {
         val p = Registry.rows("pg_proc", major); val o = p.column("oid"); val n = p.column("proname"); val ns = p.column("pronamespace")
         val counts = p.rows.groupingBy { it[n] }.eachCount()
         p.rows.associate { r -> val name = r[n]!!

@@ -28,13 +28,17 @@ internal object Registry {
 
     private val all: Map<String, RegistryRelation> by lazy {
         listOf<RegistryRelation>(PgProcData, PgOperatorData, PgCastData, PgAggregateData, PgLanguageData, PgAmData, PgOpclassData, PgOpfamilyData, PgAmopData, PgAmprocData, PgCollationData,
-            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData, PgClassData, PgAttributeData, PgIndexData, PgDatabaseData, PgRewriteData, PgConstraintData, PgEventTriggerData, PgForeignDataWrapperData, PgForeignServerData, PgForeignTableData, PgPublicationData, PgPublicationNamespaceData, PgPublicationRelData, PgRangeData, PgShdescriptionData, PgSubscriptionData, PgSubscriptionRelData, PgTablespaceData, PgUserMappingData, PgInitPrivsData, PgSeclabelData, PgShseclabelData, PgTransformData).associateBy { it.name }
+            PgTsConfigData, PgTsConfigMapData, PgTsDictData, PgTsParserData, PgTsTemplateData, PgConversionData, PgTypeData, PgDescriptionData, PgClassData, PgAttributeData, PgIndexData, PgDatabaseData, PgRewriteData, PgConstraintData, PgExtensionData, PgDependData, PgEventTriggerData, PgForeignDataWrapperData, PgForeignServerData, PgForeignTableData, PgPublicationData, PgPublicationNamespaceData, PgPublicationRelData, PgRangeData, PgShdescriptionData, PgSubscriptionData, PgSubscriptionRelData, PgTablespaceData, PgUserMappingData, PgInitPrivsData, PgSeclabelData, PgShseclabelData, PgTransformData).associateBy { it.name }
     }
 
     fun relations(): Set<String> = all.keys
 
     fun rows(relation: String, major: Int): RegistryRows = cache.getOrPut(relation to major) {
-        val r = all[relation] ?: throw IllegalArgumentException("no registry relation $relation")
+        parse(all[relation] ?: throw IllegalArgumentException("no registry relation $relation"), major)
+    }
+
+    /** The rows of one declaration as [major] has them (not cached: the caller keeps what it needs). */
+    fun parse(r: RegistryRelation, major: Int): RegistryRows {
         val keepColumns = r.columns.indices.filter { major.toString() in r.columnMajors[it].split(',') }
         val out = ArrayList<Array<String?>>()
         for (chunk in r.chunks) for (line in chunk.split('\n')) {
@@ -44,7 +48,7 @@ internal object Registry {
             val fields = split(line.substring(at + 1))
             out += Array(keepColumns.size) { fields[keepColumns[it]] }
         }
-        RegistryRows(keepColumns.map { r.columns[it] }, keepColumns.map { r.columnTypes[it] }, out)
+        return RegistryRows(keepColumns.map { r.columns[it] }, keepColumns.map { r.columnTypes[it] }, out)
     }
 
     private fun split(s: String): List<String?> {
