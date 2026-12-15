@@ -10,8 +10,10 @@ internal object Tablefunc {
     private val names = setOf("crosstab", "crosstab2", "crosstab3", "crosstab4", "normal_rand", "connectby")
 
     private fun invalidReturn(): Nothing = throw PgException("42804", "invalid return type")
-    private fun countMismatch(): Nothing = throw PgException(SqlState.SYNTAX_ERROR, "invalid return type")
-    private fun incompatible(): Nothing = throw PgException(SqlState.SYNTAX_ERROR, "return and sql tuple descriptions are incompatible")
+    // 17 reworked the checks of crosstab: the same mistakes get the codes of a type error and of an invalid argument
+    private fun countMismatch(): Nothing = throw if (PostgresVersion.default.major >= 17) PgException("42804", "invalid crosstab return type") else PgException(SqlState.SYNTAX_ERROR, "invalid return type")
+    private fun incompatible(): Nothing = throw if (PostgresVersion.default.major >= 17) PgException("42804", "invalid crosstab return type") else PgException(SqlState.SYNTAX_ERROR, "return and sql tuple descriptions are incompatible")
+    private fun badCategories(): Nothing = throw if (PostgresVersion.default.major >= 17) PgException("22023", "invalid crosstab categories query") else PgException(SqlState.SYNTAX_ERROR, "provided \"categories\" SQL must return 1 column of at least one row")
     private fun invalidSource(detail: String): Nothing = throw PgException("22023", "invalid source data SQL statement").withDetail(detail)
 
     /** Runs [sql] as a read-only query of the calling session: its columns and rows. */
@@ -70,7 +72,7 @@ internal object Tablefunc {
                     val cats: List<String?>? = categories?.let { c ->
                         val csql = c.eval(emptyArray(), ctx) as String? ?: return@FromPlan emptyList<Array<Any?>>()
                         val r = query(ctx, csql)
-                        if (r.columns.size != 1 || r.rows.isEmpty()) throw PgException(SqlState.SYNTAX_ERROR, "provided \"categories\" SQL must return 1 column of at least one row")
+                        if (r.columns.size != 1 || r.rows.isEmpty()) badCategories()
                         r.rows.map { row -> row[0]?.let { r.columns[0].type.format(it, ctx.env.session) } }
                     }
                     val rs = query(ctx, src)
