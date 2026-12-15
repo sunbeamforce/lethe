@@ -51,7 +51,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             if (it.isEmpty()) throw PgException(if (item.qualifier == null) SqlState.SYNTAX_ERROR else SqlState.UNDEFINED_TABLE, if (item.qualifier == null) "SELECT * with no tables specified is not valid" else "missing FROM-clause entry for table \"${item.qualifier}\"")
         }
 
-        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
+        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "pg_partition_ancestors", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
         /** A call of a user-defined function that returns a set. */
         internal fun isUserSrf(e: Expr.Call): Boolean = e.over == null && (PlScopes.session.get()?.db?.functionsNamed(e.name.schema ?: "public", e.name.name)?.any { it.returnKind == ReturnKind.SET_SCALAR || it.returnKind == ReturnKind.SET_ROWS } ?: false)
         private fun containsSrf(e: Expr): Boolean = when (e) {
@@ -314,6 +314,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val lock = lockTargets[item.alias ?: item.name.name]
             val pushed = if (rel is Table && !s.usesSystemColumns) pushdown[item.alias ?: item.name.name].orEmpty() else emptyList()
             if (rel is Table && s.usesSystemColumns && lock == null) systemScan(rel, item)
+            else if (rel !is Table && s.usesSystemColumns && rel.schema == "pg_catalog") catalogScan(rel, item)
             else if (pushed.isNotEmpty()) pushedScan(rel as Table, item, lock != null, pushed, a)
             else if (lock != null && rel is Table) {
                 // locked table: every row carries its version in a hidden trailing column, so the lock stage can lock exactly what was read
@@ -332,6 +333,16 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val plan = planSelect(item.query, Analyzer(s.session, a.paramTypes), outer)
         val names = plan.columns.mapIndexed { i, c -> item.columnAliases.getOrNull(i) ?: c.name }
         return FromPlan(Scope(plan.columns.mapIndexed { i, c -> ScopeColumn(item.alias, names[i], c.type, i, collation = c.collation) })) { ctx, snap -> plan.run(ctx, snap) }
+    }
+
+    /** A scan of a catalog relation with `tableoid` (the oid of the catalog relation itself) and the other system columns empty, as psql's queries ask for them. */
+    private fun catalogScan(rel: Relation, item: TableRef): FromPlan {
+        val cols = scopeOf(rel, item.alias).columns; val w = cols.size; val q = item.alias ?: rel.name
+        val sys = listOf("ctid" to com.sunbeamforce.lethe.engine.types.Tid, "tableoid" to com.sunbeamforce.lethe.engine.types.Oid, "xmin" to com.sunbeamforce.lethe.engine.types.Xid, "xmax" to com.sunbeamforce.lethe.engine.types.Xid,
+            "cmin" to com.sunbeamforce.lethe.engine.types.Xid, "cmax" to com.sunbeamforce.lethe.engine.types.Xid)
+        val scope = Scope(cols + sys.mapIndexed { i, (n, ty) -> ScopeColumn(q, n, ty, w + i, hidden = true, system = true) })
+        val oid = Catalogs.catalogRelationOid(rel.name)
+        return FromPlan(scope) { ctx, snap -> rel.rows(s, snap).map { r -> cat(r, arrayOf<Any?>(null, oid, null, null, null, null)) } }
     }
 
     /** A table scan whose rows also carry the system columns, found by name but not part of `*`: `ctid`, `tableoid`, `xmin`, `xmax`, `cmin`, `cmax`. */
@@ -465,6 +476,10 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val q = f.alias ?: name
             val names = listOf("grantor", "grantee", "privilege_type", "is_grantable").mapIndexed { i, n -> f.columnAliases.getOrNull(i) ?: n }
             return FromPlan(Scope(listOf(ScopeColumn(q, names[0], Oid, 0), ScopeColumn(q, names[1], Oid, 1), ScopeColumn(q, names[2], Text, 2), ScopeColumn(q, names[3], Bool, 3)))) { ctx, _ -> s.grants.explode(arg.eval(emptyArray(), ctx) as List<*>?).map { it.toTypedArray() } }
+        }
+        if (name == "pg_partition_ancestors") {
+            val arg = a.coerce(a.bind(f.call.args.single(), argScope), Oid); val col = f.columnAliases.firstOrNull() ?: f.alias ?: name
+            return FromPlan(Scope(listOf(ScopeColumn(f.alias ?: name, col, Oid, 0)))) { ctx, _ -> s.partitionAncestors(arg.eval(emptyArray(), ctx) as Long?).map { arrayOf<Any?>(it) } }
         }
         if (name == "pg_listening_channels") {
             val col = f.columnAliases.firstOrNull() ?: f.alias ?: name

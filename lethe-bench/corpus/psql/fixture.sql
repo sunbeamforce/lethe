@@ -1,0 +1,46 @@
+-- The objects the psql comparison looks at (plan M10 W4e). Run on the oracle and on Lethe before the commands.
+create schema app;
+create role psql_reader;
+create type app.mood as enum ('sad', 'ok', 'happy');
+create domain app.posint as integer check (value > 0);
+create type app.pair as (a integer, b text);
+create sequence app.seq1 start 10 increment 5;
+create table app.customers (
+  id integer generated always as identity primary key,
+  name text not null,
+  email varchar(120) unique,
+  mood app.mood default 'ok',
+  score app.posint,
+  created timestamptz not null default now(),
+  tags text[],
+  note text collate "C"
+);
+create table app.orders (
+  id bigserial primary key,
+  customer_id integer not null references app.customers (id) on delete cascade,
+  amount numeric(10, 2) not null check (amount >= 0),
+  status text not null default 'new',
+  placed date,
+  constraint orders_status_chk check (status in ('new', 'paid', 'shipped'))
+);
+create index orders_customer_idx on app.orders (customer_id);
+create index orders_placed_idx on app.orders (placed) where status = 'new';
+create unique index customers_lower_name_idx on app.customers (lower(name));
+create view app.order_totals as select customer_id, sum(amount) as total, count(*) as n from app.orders group by customer_id;
+create materialized view app.big_orders as select * from app.orders where amount > 100;
+create function app.double(x integer) returns integer language sql immutable as 'select x * 2';
+create function app.greet(name text default 'world') returns text language plpgsql as $$ begin return 'hello ' || name; end $$;
+create procedure app.noop() language sql as 'select 1';
+create table app.parent_part (id integer, region text) partition by list (region);
+create table app.part_eu partition of app.parent_part for values in ('eu');
+create table app.part_us partition of app.parent_part for values in ('us');
+comment on table app.customers is 'the customers';
+comment on column app.customers.email is 'where we write to';
+comment on function app.double(integer) is 'twice';
+grant select on app.customers to psql_reader;
+grant select (id, name) on app.orders to psql_reader;
+create table plain (a integer, b text);
+create extension citext;
+create function app.trg() returns trigger language plpgsql as 'begin return new; end';
+create trigger t_a before insert or update of status on app.orders for each row when (new.amount > 0) execute function app.trg();
+create trigger t_b after delete on app.orders for each statement execute function app.trg();

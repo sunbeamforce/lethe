@@ -25,8 +25,14 @@ internal class RegistryBackedRelation(override val name: String, private val use
         if (user.isEmpty()) return builtin.map { it.clone() }
         val out = ArrayList<Array<Any?>>(builtin.size + user.size)
         for (r in builtin) out += r.clone()
-        for (m in user) out += Array(names.size) { m[names[it]] }
+        val types = columns.map { it.type }
+        for (m in user) out += Array(names.size) { fit(m[names[it]], types[it]) }
         return out
+    }
+
+    /** A number the legacy sources built as another width, in the width of the column (a smallint column holds a Short). */
+    private fun fit(v: Any?, type: PgType): Any? = if (v !is Number) v else when (type) {
+        Int2 -> v.toShort(); Int4 -> v.toInt(); Int8, Oid, Xid -> v.toLong(); else -> v
     }
 }
 

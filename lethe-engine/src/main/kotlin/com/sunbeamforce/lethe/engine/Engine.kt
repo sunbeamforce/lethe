@@ -102,7 +102,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
     private val userTypeLookup: (String) -> PgType? = { n -> db.enumType(n) ?: db.domainType(n) ?: db.compositeType(n) ?: db.rangeTypeNamed(n) ?: (if (n == "citext" && db.extensions.containsKey("citext")) Citext else if (n == "hstore" && db.extensions.containsKey("hstore")) Hstore else if (db.extensions.containsKey("ltree")) when (n) { "ltree" -> LtreeType; "lquery" -> LqueryType; "ltxtquery" -> LtxtqueryType; else -> null } else null) }
     /** Makes this session the one whose statement runs on the current thread (for what it can see of uncommitted DDL and of user-defined types). */
-    private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase) }
+    private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase)
+        RegClass.resolver.set { n -> relationOid(n) }
+        RegObjects.resolver.set { kind, text -> regObject(kind, text) }
+        RegObjects.namer.set { kind, oid -> regName(kind, oid) }
+    }
     private val collationBase: (String) -> String? = { n -> userCollation(n)?.base }
     /** The text search configuration a name (as written, maybe with a schema) stands for among those CREATE TEXT SEARCH CONFIGURATION made, or null. */
     internal fun userTsConfig(written: String): UserTsConfig? {
@@ -678,19 +682,25 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     /** One key of a unique index as the "Key (...)" detail of a violation prints it: `lower(name)`, `lower(v::text)` for varchar, other expressions in parentheses. */
     internal fun keyDetail(t: Table, e: com.sunbeamforce.lethe.sql.Expr): String = keyText(t, e).replace(Regex("\\((\\w+)\\)::text"), "$1::text")
 
-    internal fun indexDefinition(oid: Long, column: Int = 0): String? {
+    internal fun indexDefinition(oid: Long, column: Int = 0, pretty: Boolean = false): String? {
         for (t in db.allTables()) {
             val c = t.constraints.firstOrNull { db.oidOf(it) == oid }
             if (c != null) {
                 val keys = c.columns.takeIf { c.keyExprs == null }?.map { t.columns[it].name } ?: c.keyExprs!!.map { keyText(t, it) }
                 if (column > 0) return keys.getOrNull(column - 1)
-                return "CREATE UNIQUE INDEX ${c.name} ON ${t.schema}.${t.name} USING btree (${keys.joinToString(", ")})" + (c.where?.let { " WHERE " + it.let { w -> val d = Deparse.expr(w); if (w is com.sunbeamforce.lethe.sql.Expr.ColumnRef) d else d } } ?: "")
+                return "CREATE UNIQUE INDEX ${c.name} ON ${t.schema}.${t.name} USING btree (${keys.joinToString(", ")})" + (c.where?.let { w -> " WHERE " + (ViewDeparser(this, pretty).forRelation(t, w) ?: Deparse.expr(w)) } ?: "")
             }
             t.exclusions.firstOrNull { db.oidOf(Pair(it, "index")) == oid }?.let { ex ->
                 if (column > 0) return ex.elements.getOrNull(column - 1)?.display
                 return "CREATE INDEX ${ex.name} ON ${t.schema}.${t.name} USING ${ex.method} (${ex.elements.joinToString(", ") { it.display }})"
             }
             for ((n, cols) in t.plainIndexes) if (db.oidOf(t.plainIndexes.entries.first { it.key == n }) == oid) {
+                val def = t.plainDefs[n]
+                if (def != null) {
+                    val keys = def.first.map { keyText(t, it) }
+                    if (column > 0) return keys.getOrNull(column - 1)
+                    return "CREATE INDEX $n ON ${t.schema}.${t.name} USING btree (${keys.joinToString(", ")})" + (def.second?.let { w -> " WHERE " + (ViewDeparser(this, pretty).forRelation(t, w) ?: Deparse.expr(w)) } ?: "")
+                }
                 if (column > 0) return cols.getOrNull(column - 1)?.let { t.columns[it].name }
                 return "CREATE INDEX $n ON ${t.schema}.${t.name} USING btree (${cols.joinToString(", ") { t.columns[it].name }})"
             }
@@ -698,12 +708,26 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         return null
     }
 
-    internal fun constraintDefinition(oid: Long): String? {
+    /** `CREATE TRIGGER ...` for the trigger with this oid, as `pg_get_triggerdef` prints it (names qualified unless on the search path). */
+    internal fun triggerDefinition(oid: Long): String? {
+        val d = (db.allTables().flatMap { it.triggers } + db.allViews().flatMap { it.triggers }).firstOrNull { db.oidOf(it) == oid } ?: return null
+        val path = relationPath()
+        fun name(schema: String, n: String) = if (schema in path) Library.quoteIdent(n) else Library.quoteIdent(schema) + "." + Library.quoteIdent(n)
+        val cols = d.table.columns
+        val events = listOf("INSERT", "DELETE", "UPDATE", "TRUNCATE").filter { it in d.events }.joinToString(" OR ") { e ->
+            if (e == "UPDATE" && d.updateColumns != null) "UPDATE OF " + d.updateColumns.sorted().joinToString(", ") { Library.quoteIdent(cols[it].name) } else e }
+        return (if (d.constraint) "CREATE CONSTRAINT TRIGGER " else "CREATE TRIGGER ") + Library.quoteIdent(d.name) + " " + (if (d.timing == "INSTEAD") "INSTEAD OF" else d.timing) + " " + events +
+            " ON " + name(d.table.schema, d.table.name) + (if (d.constraint) (if (d.deferrable) " DEFERRABLE" else "") + (if (d.initiallyDeferred) " INITIALLY DEFERRED" else "") else "") +
+            " FOR EACH " + (if (d.forEachRow) "ROW" else "STATEMENT") + (d.whenText?.let { " WHEN ($it)" } ?: "") +
+            " EXECUTE FUNCTION " + name(d.function.schema, d.function.name) + "(" + d.args.joinToString(", ") { "'" + it.replace("'", "''") + "'" } + ")"
+    }
+
+    internal fun constraintDefinition(oid: Long, pretty: Boolean = false): String? {
         for (t in db.allTables()) {
             for (c in t.constraints) if (db.oidOf(c) == oid) return (if (c.primary) "PRIMARY KEY" else "UNIQUE") + " (" + c.columns.joinToString(", ") { t.columns[it].name } + ")"
-            for (fk in t.foreignKeys) if (db.oidOf(fk) == oid) return "FOREIGN KEY (${fk.columns.joinToString(", ") { t.columns[it].name }}) REFERENCES ${fk.refTable.name}(${fk.refColumns.joinToString(", ") { fk.refTable.columns[it].name }})" +
+            for (fk in t.foreignKeys) if (db.oidOf(fk) == oid) return "FOREIGN KEY (${fk.columns.joinToString(", ") { t.columns[it].name }}) REFERENCES ${if (fk.refTable.schema in relationPath()) fk.refTable.name else fk.refTable.schema + "." + fk.refTable.name}(${fk.refColumns.joinToString(", ") { fk.refTable.columns[it].name }})" +
                 (if (fk.onDelete != FkAction.NO_ACTION) " ON DELETE " + fk.onDelete.name.replace('_', ' ') else "") + (if (fk.onUpdate != FkAction.NO_ACTION) " ON UPDATE " + fk.onUpdate.name.replace('_', ' ') else "")
-            for (ck in t.checks) if (db.oidOf(ck) == oid) return "CHECK (" + Deparse.expr(ck.expr) + ")"
+            for (ck in t.checks) if (db.oidOf(ck) == oid) return "CHECK (" + (ViewDeparser(this, pretty).forRelation(t, ck.expr) ?: Deparse.expr(ck.expr)) + ")"
             for (column in t.notNullNames.keys) if (db.oidOf(Pair(t, "not null $column")) == oid) return "NOT NULL " + Library.quoteIdent(column)
             for (ex in t.exclusions) if (db.oidOf(ex) == oid) return "EXCLUDE USING ${ex.method} (" + ex.elements.joinToString(", ") { it.display + " WITH " + it.op } + ")" +
                 (ex.where?.let { " WHERE (" + Deparse.expr(it) + ")" } ?: "") + (if (ex.deferrable) " DEFERRABLE" + (if (ex.initiallyDeferred) " INITIALLY DEFERRED" else "") else "")
@@ -814,16 +838,18 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
 
     /** The name of the enum, domain, composite or range type with this oid, as `regtype` prints it. */
     private fun userTypeNamed(oid: Long): String? {
-        db.allComposites().firstOrNull { db.oidOf(it) == oid }?.let { return it.typeName }
-        db.allComposites().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return it.typeName + "[]" }
-        db.allCustomRanges().firstOrNull { it.oid.toLong() == oid }?.let { return it.name }
-        db.allCustomRanges().firstOrNull { it.multirange.oid.toLong() == oid }?.let { return it.multirange.name }
-        db.allCustomRanges().firstOrNull { it.multirange.arrayOid.toLong() == oid }?.let { return it.multirange.name + "[]" }
-        db.allCustomRanges().firstOrNull { it.arrayOid.toLong() == oid }?.let { return it.name + "[]" }
-        db.allDomains().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return it.name + "[]" }
-        db.allEnums().firstOrNull { it.arrayOid.toLong() == oid }?.let { return it.name + "[]" }
-        val t: PgType? = db.allEnums().firstOrNull { it.oid.toLong() == oid } ?: db.allDomains().firstOrNull { it.domainOid.toLong() == oid }
-        return t?.let { TypeSupport.display(it) }
+        fun q(schema: String, n: String) = if (schema in relationPath()) n else "$schema.$n"
+        db.allComposites().firstOrNull { db.oidOf(it) == oid }?.let { return q(it.schema, it.typeName!!) }
+        db.allComposites().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return q(it.schema, it.typeName!!) + "[]" }
+        db.allCustomRanges().firstOrNull { it.oid.toLong() == oid }?.let { return q(it.schema, it.name) }
+        db.allCustomRanges().firstOrNull { it.multirange.oid.toLong() == oid }?.let { return q(it.schema, it.multirange.name) }
+        db.allCustomRanges().firstOrNull { it.multirange.arrayOid.toLong() == oid }?.let { return q(it.schema, it.multirange.name) + "[]" }
+        db.allCustomRanges().firstOrNull { it.arrayOid.toLong() == oid }?.let { return q(it.schema, it.name) + "[]" }
+        db.allDomains().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return q(it.schema, it.name) + "[]" }
+        db.allEnums().firstOrNull { it.arrayOid.toLong() == oid }?.let { return q(it.schema, it.name) + "[]" }
+        db.allEnums().firstOrNull { it.oid.toLong() == oid }?.let { return q(it.schema, TypeSupport.display(it)) }
+        db.allDomains().firstOrNull { it.domainOid.toLong() == oid }?.let { return q(it.schema, TypeSupport.display(it)) }
+        return null
     }
 
     /**
@@ -834,6 +860,21 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         is StackOverflowError -> PgException("54001", "stack depth limit exceeded").also { it.hint = "Increase the configuration parameter \"max_stack_depth\" (currently ${settings["max_stack_depth"] ?: "2MB"}), after ensuring the platform's stack depth limit is adequate." }
         is OutOfMemoryError -> PgException("53200", "out of memory").also { it.detail = "Failed on a request that did not fit in the memory of this JVM." }
         else -> e
+    }
+
+    /** The relation with this oid and the partitioned tables above it, nearest first (nothing for a relation that is no partition). */
+    internal fun partitionAncestors(oid: Long?): List<Long> {
+        if (oid == null) return emptyList()
+        var t = db.allTables().firstOrNull { db.oidOf(it) == oid }?.takeIf { it.partitionParent != null } ?: return emptyList()
+        val out = arrayListOf(oid)
+        while (true) { val p = t.partitionParent ?: break; out += db.oidOf(p); t = p }
+        return out
+    }
+
+    /** Reads values the client sent (a bind parameter written as text) with this session's name lookups at hand: `'app.double'::regproc` needs the catalog. */
+    fun <T> reading(body: () -> T): T {
+        enter()
+        return body()
     }
 
     private fun <T> guarded(body: () -> T): T {

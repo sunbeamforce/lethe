@@ -153,13 +153,17 @@ internal object Functions {
             "pg_get_expr" -> { if (args.size !in 2..3) arity(2); BCall(Text, listOf(text(0)), true, name) { v, _ -> v[0] as String } }
             "format_type" -> { arity(2)
                 if (args[0].type === Name) BCall(Text, listOf(args[0], a.coerce(args[1], Int4)), false, name) { v, c -> (v[0] as String?)?.let { n -> (c.env as EngineSession).resolveTypeName(n)?.let { t -> formatType(t.oid, v[1] as Int? ?: -1) } } }
-                else BCall(Text, listOf(a.coerce(args[0], Oid), a.coerce(args[1], Int4)), false, name) { v, _ -> if (v[0] == null) null else formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1) } }
+                else BCall(Text, listOf(a.coerce(args[0], Oid), a.coerce(args[1], Int4)), false, name) { v, c -> if (v[0] == null) null else if ((v[0] as Long) >= 10000L) (c.env as EngineSession).regName("regtype", v[0] as Long) ?: formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1) else formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1) } }
             "pg_table_is_visible" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> c.env.relationVisible(v[0] as Long) } }
             "pg_type_is_visible", "pg_function_is_visible" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { _, _ -> true } }
+            "pg_operator_is_visible", "pg_opclass_is_visible", "pg_opfamily_is_visible", "pg_collation_is_visible", "pg_conversion_is_visible", "pg_statistics_obj_is_visible",
+            "pg_ts_config_is_visible", "pg_ts_dict_is_visible", "pg_ts_parser_is_visible", "pg_ts_template_is_visible" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { _, _ -> true } }
+            "pg_relation_is_publishable" -> { arity(1); BCall(Bool, listOf(a.coerce(args[0], Oid)), true, name) { _, _ -> false } }
+            "pg_tablespace_location" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { _, _ -> "" } }
             "merge_action" -> if (PostgresVersion.default.major < 17) throw PgException(SqlState.UNDEFINED_FUNCTION, "function merge_action() does not exist") else { arity(0)
                 val holder = a.mergeAction ?: throw PgException(SqlState.SYNTAX_ERROR, "MERGE_ACTION() can only be used in the RETURNING list of a MERGE command")
                 BCall(Text, emptyList(), false, name) { _, _ -> holder[0] } }
-            "pg_get_userbyid" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> if ((v[0] as Long) == 10L) c.env.userName else "unknown (OID=${v[0]})" } }
+            "pg_get_userbyid" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> when (v[0] as Long) { 10L -> c.env.userName; 6171L -> "pg_database_owner"; else -> (c.env as EngineSession).db.roleNameOf(v[0] as Long) ?: "unknown (OID=${v[0]})" } } }
             "obj_description", "col_description", "shobj_description" -> BCall(Text, args.map { if (it.type === UnknownType) a.coerce(it, Text) else it }, false, name) { _, _ -> null }
             "has_table_privilege", "has_schema_privilege", "has_database_privilege", "has_column_privilege", "has_sequence_privilege", "has_function_privilege", "has_any_column_privilege", "has_type_privilege", "has_language_privilege" ->
                 BCall(Bool, args.map { if (it.type === UnknownType) a.coerce(it, Text) else it }, false, name) { v, c -> (c.env as EngineSession).grants.hasPrivilege(name, v.toList()) }
@@ -168,8 +172,9 @@ internal object Functions {
             "has_tablespace_privilege", "has_server_privilege", "has_foreign_data_wrapper_privilege" -> BCall(Bool, args.map { if (it.type === UnknownType) a.coerce(it, Text) else it }, false, name) { _, _ -> true }
             "pg_encoding_to_char" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Int4)), true, name) { _, _ -> "UTF8" } }
             "current_setting" -> { if (args.size !in 1..2) arity(1); BCall(Text, listOf(text(0)) + (if (args.size == 2) listOf(a.coerce(args[1], Bool)) else emptyList()), true, name) { v, c -> (c.env as EngineSession).enforce.requireExamine(v[0] as String); (c.env as EngineSession).settingsSnapshot()[(v[0] as String).lowercase()] ?: if (v.getOrNull(1) == true) null else throw PgException(SqlState.UNDEFINED_OBJECT, "unrecognized configuration parameter \"${v[0]}\"") } }
-            "pg_get_indexdef" -> { if (args.size != 1 && args.size != 3) arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)) + (if (args.size == 3) listOf(a.coerce(args[1], Int4), a.coerce(args[2], Bool)) else emptyList()), true, name) { v, c -> (c.env as EngineSession).indexDefinition(v[0] as Long, if (v.size == 3) v[1] as Int else 0) } }
-            "pg_get_constraintdef" -> { if (args.isEmpty()) arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> (c.env as EngineSession).constraintDefinition(v[0] as Long) } }
+            "pg_get_indexdef" -> { if (args.size != 1 && args.size != 3) arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)) + (if (args.size == 3) listOf(a.coerce(args[1], Int4), a.coerce(args[2], Bool)) else emptyList()), true, name) { v, c -> (c.env as EngineSession).indexDefinition(v[0] as Long, if (v.size == 3) v[1] as Int else 0, v.size == 3 && v[2] == true) } }
+            "pg_get_triggerdef" -> { if (args.size !in 1..2) arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c -> (c.env as EngineSession).triggerDefinition(v[0] as Long) } }
+            "pg_get_constraintdef" -> { if (args.isEmpty() || args.size > 2) arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)) + (if (args.size == 2) listOf(a.coerce(args[1], Bool)) else emptyList()), true, name) { v, c -> (c.env as EngineSession).constraintDefinition(v[0] as Long, v.size == 2 && v[1] == true) } }
             "current_schemas" -> { arity(1); BCall(ArrayType(Text), listOf(a.coerce(args[0], Bool)), true, name) { v, c -> c.env.currentSchemas(v[0] as Boolean) } }
             "like_escape" -> {
                 arity(2)

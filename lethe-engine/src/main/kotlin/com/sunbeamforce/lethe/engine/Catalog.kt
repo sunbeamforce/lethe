@@ -295,6 +295,8 @@ internal class Table(override var schema: String, name: String, columns: List<Co
     val checks = ArrayList<CheckConstraint>()
     /** Non-unique indexes: recorded so DROP INDEX and the catalog see them; they change no results (scans are not index-driven yet). */
     val plainIndexes = LinkedHashMap<String, List<Int>>()
+    /** What a plain (non-unique) index with expressions or a predicate was made from: its keys and predicate, for the definition (such an index keeps no entries of its own). */
+    val plainDefs = java.util.concurrent.ConcurrentHashMap<String, Pair<List<Expr>, Expr?>>()
     /** The equality lookup behind each plain index: name -> key (the indexed columns' values) -> every version that ever had that key. NULL keys are not indexed (`= NULL` never matches). */
     internal val plainData = ConcurrentHashMap<String, ConcurrentHashMap<List<Any?>, MutableList<RowVersion>>>()
 

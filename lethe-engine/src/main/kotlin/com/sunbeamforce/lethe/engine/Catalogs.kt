@@ -174,8 +174,9 @@ internal object Catalogs {
 
     private val classes = legacyBacked("pg_class", listOf("oid", "relname", "relnamespace", "reltype", "reloftype", "relowner", "relam", "relfilenode", "reltablespace", "relpages", "reltuples", "relallvisible", "reltoastrelid", "relhasindex", "relisshared", "relpersistence", "relkind", "relnatts", "relchecks", "relhasrules", "relhastriggers", "relhassubclass", "relrowsecurity", "relforcerowsecurity", "relispopulated", "relreplident", "relispartition", "relrewrite", "relfrozenxid", "relminmxid", "relacl", "reloptions", "relpartbound")) { s ->
         val out = ArrayList<Array<Any?>>()
-        for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
-            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty(), t.partitions.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
+        val referenced = s.db.allTables().flatMap { it.foreignKeys }.map { it.refTable }.toSet()     // the server keeps internal triggers on the referenced table too
+        for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null) 0L else 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
+            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
         for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
             v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
         val unloggedSeqs = s.db.allTables().filter { it.unlogged }.flatMap { it.ownedSequences }.toSet()
@@ -184,20 +185,23 @@ internal object Catalogs {
         out
     }
 
+    private fun alignOf(typeOid: Long) = RegistryTypes.alignAndStorage(PostgresVersion.default.major, typeOid)?.first ?: "i"
+    private fun storageOf(typeOid: Long) = RegistryTypes.alignAndStorage(PostgresVersion.default.major, typeOid)?.second ?: "p"
+
     private val attributes = legacyBacked("pg_attribute", listOf("attrelid", "attname", "atttypid", "attstattarget", "attlen", "attnum", "attndims", "attcacheoff", "atttypmod", "attbyval", "attalign", "attstorage", "attcompression", "attnotnull", "atthasdef", "atthasmissing", "attidentity", "attgenerated", "attisdropped", "attislocal", "attinhcount", "attcollation", "attacl", "attoptions", "attfdwoptions", "attmissingval")) { s ->
         val out = ArrayList<Array<Any?>>()
         for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
-            out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, "i", "p", "", c.notNull, c.default != null, false,
+            out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", c.notNull, c.default != null, false,
                 when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, true, 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, null, null)
         }
         for (v in s.db.allViews()) v.columns.forEachIndexed { i, c ->
-            out += arrayOf<Any?>(s.db.oidOf(v), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, "i", "p", "", false, false, false, "", "", false, true, 0,
+            out += arrayOf<Any?>(s.db.oidOf(v), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0,
                 if (TypeSupport.isTextLike(c.type)) 100L else 0L, aclText(v.columnAcls[c.name]), null, null, null)
         }
         for (ix in indexes(s)) ix.cols.forEachIndexed { i, ci ->
             if (ci < 0) return@forEachIndexed
             val c = ix.table.columns[ci]
-            out += arrayOf<Any?>(indexOid(s, ix), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), false, "i", "p", "", false, false, false, "", "", false, true, 0, 0L, null, null, null, null)
+            out += arrayOf<Any?>(indexOid(s, ix), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), false, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0, 0L, null, null, null, null)
         }
         out
     }
@@ -273,7 +277,26 @@ internal object Catalogs {
 
     private val empty = { name: String, cols: List<Column> -> VirtualRelation("pg_catalog", name, cols) { _ -> emptyList() } }
     /** The descriptions: the built-in ones (registry) and the `COMMENT ON` comments of tables, columns, and the objects that are kept by oid (statistics, collations, operators, casts, text search configurations). */
-    private val descriptions = RegistryBackedRelation("pg_description") { s, _ ->
+    private val descriptions = RegistryBackedRelation("pg_description") { s, _ -> userDescriptions(s) }
+
+    private val builtinDescriptions = java.util.concurrent.ConcurrentHashMap<Pair<Int, Boolean>, Map<Triple<Long, Long, Int>, String>>()
+
+    /** The comment on an object (`obj_description`, `col_description`, `shobj_description`): the session's own comments, then PostgreSQL's built-in ones. */
+    fun descriptionOf(s: EngineSession, objoid: Long?, catalog: String?, sub: Int, shared: Boolean): String? {
+        if (objoid == null) return null
+        val classoid = catalog?.let { catalogRelationOid(it.removePrefix("pg_catalog.")) }
+        if (!shared) userDescriptions(s).firstOrNull { it["objoid"] == objoid && (classoid == null || it["classoid"] == classoid) && it["objsubid"] == sub }?.let { return it["description"] as String }
+        val major = PostgresVersion.default.major
+        val index = builtinDescriptions.getOrPut(major to shared) {
+            val rel = if (shared) "pg_shdescription" else "pg_description"
+            RegistryTypes.rows(rel, major).associate { r -> if (shared) Triple(r[0] as Long, r[1] as Long, 0) to r[2] as String else Triple(r[0] as Long, r[1] as Long, (r[2] as Number).toInt()) to r[3] as String }
+        }
+        if (classoid != null) return index[Triple(objoid, classoid, sub)]
+        return index.entries.firstOrNull { it.key.first == objoid && it.key.third == sub }?.value
+    }
+
+    /** The comments the session's database holds, as `pg_description` rows (the built-in ones come from the registry). */
+    internal fun userDescriptions(s: EngineSession): List<Map<String, Any?>> {
         val classOf = mapOf("OBJECT_STATISTIC_EXT" to 3381L, "OBJECT_COLLATION" to 3456L, "OBJECT_OPERATOR" to 2617L, "OBJECT_CAST" to 2605L, "OBJECT_TSCONFIGURATION" to 3602L)
         val out = ArrayList<Map<String, Any?>>()
         for ((key, text) in s.db.comments) {
@@ -283,10 +306,18 @@ internal object Catalogs {
                 "OBJECT_TABLE" -> s.db.allTables().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
                 "OBJECT_COLUMN" -> { val col = rest.substringAfterLast('.'); val tn = rest.substringBeforeLast('.')
                     s.db.allTables().firstOrNull { tn == it.name || tn == it.schema + "." + it.name }?.let { t -> val i = t.columnIndex(col); if (i >= 0) out += row(s.db.oidOf(t), 1259L, i + 1) } }
+                "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_ROUTINE" ->
+                    s.db.allFunctions().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1255L, 0) }
+                "OBJECT_VIEW", "OBJECT_MATVIEW" -> s.db.allViews().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
+                    ?: s.db.allTables().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
+                "OBJECT_SEQUENCE" -> s.db.allSequences().firstOrNull { (sch, q) -> rest == q.name || rest == sch + "." + q.name }?.let { out += row(s.db.oidOf(it.second), 1259L, 0) }
+                "OBJECT_INDEX" -> indexes(s).firstOrNull { rest == it.name || rest == it.table.schema + "." + it.name }?.let { out += row(indexOid(s, it), 1259L, 0) }
+                "OBJECT_SCHEMA" -> if (rest in s.db.schemaNames()) out += row(namespaceOid(rest), 2615L, 0)
+                "OBJECT_TYPE", "OBJECT_DOMAIN" -> try { (s.regObject("regtype", rest) as? PgReg)?.let { out += row(it.oid, 1247L, 0) } } catch (e: PgException) { }
                 else -> classOf[kind]?.let { c -> rest.toLongOrNull()?.let { out += row(it, c, 0) } }
             }
         }
-        out
+        return out
     }
     private val depends = empty("pg_depend", listOf(col("classid", oid), col("objid", oid), col("objsubid", Int4), col("refclassid", oid), col("refobjid", oid), col("refobjsubid", Int4), col("deptype")))
     private val pgParameterAcl = VirtualRelation("pg_catalog", "pg_parameter_acl", listOf(col("oid", oid), col("parname"), col("paracl", aclArr))) { s ->
@@ -364,9 +395,9 @@ internal object Catalogs {
     }
     private val am = RegistryBackedRelation("pg_am")
     private val pgLanguage = RegistryBackedRelation("pg_language")
-    private val databases = VirtualRelation("pg_catalog", "pg_database", listOf(col("oid", oid), col("datname"), col("datdba", oid), col("encoding", Int4), col("datcollate"), col("datctype"), col("datistemplate", Bool), col("datallowconn", Bool), col("datconnlimit", Int4), col("datacl", aclArr))) { s ->
-        listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls[s.databaseName])), arrayOf<Any?>(1L, "template1", 10L, 6, dbCollate, dbCollate, true, true, -1, aclText(s.db.databaseAcls["template1"])),
-            arrayOf<Any?>(4L, "template0", 10L, 6, dbCollate, dbCollate, true, false, -1, aclText(s.db.databaseAcls["template0"])), arrayOf<Any?>(6L, "postgres", 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls["postgres"])))
+    private val databases = legacyBacked("pg_database", listOf("oid", "datname", "datdba", "encoding", "datcollate", "datctype", "datistemplate", "datallowconn", "datconnlimit", "datacl", "dattablespace", "datlocprovider", "datfrozenxid", "datminmxid")) { s ->
+        listOf(arrayOf<Any?>(5L, s.databaseName, 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls[s.databaseName]), 1663L, "c", 0L, 1L), arrayOf<Any?>(1L, "template1", 10L, 6, dbCollate, dbCollate, true, true, -1, (aclText(s.db.databaseAcls["template1"]) ?: listOf("=c/postgres", "postgres=CTc/postgres")), 1663L, "c", 0L, 1L),
+            arrayOf<Any?>(4L, "template0", 10L, 6, dbCollate, dbCollate, true, false, -1, (aclText(s.db.databaseAcls["template0"]) ?: listOf("=c/postgres", "postgres=CTc/postgres")), 1663L, "c", 0L, 1L), arrayOf<Any?>(6L, "postgres", 10L, 6, dbCollate, dbCollate, false, true, -1, aclText(s.db.databaseAcls["postgres"]), 1663L, "c", 0L, 1L))
     }
 
     // ---- settings, namespaces, roles ----------------------------------------------------------------------------------------------------
@@ -463,9 +494,8 @@ internal object Catalogs {
 
     private val regtypeArray = ArrayType(com.sunbeamforce.lethe.engine.types.RegObjType.RegType)
     /** The text search configurations: the two Lethe has and the ones CREATE TEXT SEARCH CONFIGURATION made. */
-    private val pgTsConfig = VirtualRelation("pg_catalog", "pg_ts_config", listOf(col("oid", oid), col("cfgname", Name), col("cfgnamespace", oid), col("cfgowner", oid), col("cfgparser", oid))) { s ->
-        listOf(arrayOf<Any?>(3748L, "simple", PG_CATALOG, 10L, 3722L), arrayOf<Any?>(12000L, "english", PG_CATALOG, 10L, 3722L)) +
-            s.db.allTsConfigs().map { c -> arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(c.schema), ownerOid(s, c.owner), 3722L) }
+    private val pgTsConfig = RegistryBackedRelation("pg_ts_config") { s, _ ->
+        s.db.allTsConfigs().map { c -> mapOf("oid" to s.db.oidOf(c), "cfgname" to c.name, "cfgnamespace" to namespaceOid(c.schema), "cfgowner" to ownerOid(s, c.owner), "cfgparser" to 3722L) }
     }
 
     /** The casts: PostgreSQL's built-in ones from the registry and the ones CREATE CAST made. */
@@ -829,7 +859,33 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_foreign_data_wrapper", "pg_foreign_server", "pg_foreign_table", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
+        "pg_publication_rel", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_user_mapping", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
+        "pg_transform").map { RegistryBackedRelation(it) }
+
+    /** The oid of a catalog table or view (`pg_class`, `pg_proc`, ...) in the major this process runs as. */
+    fun catalogRelationOid(name: String): Long = catalogOids.getOrPut(PostgresVersion.default.major) {
+        val rows = RegistryTypes.rows("pg_class", PostgresVersion.default.major); val cols = RegistryTypes.columns("pg_class", PostgresVersion.default.major).map { it.name }
+        val o = cols.indexOf("oid"); val n = cols.indexOf("relname")
+        rows.associate { it[n] as String to it[o] as Long }
+    }[name] ?: 0L
+    private val catalogOids = java.util.concurrent.ConcurrentHashMap<Int, Map<String, Long>>()
+
+    /** The sequences: their start, step, limits and type, one row for each. */
+    private val pgSequence = VirtualRelation("pg_catalog", "pg_sequence", listOf(col("seqrelid", oid), col("seqtypid", oid), col("seqstart", Int8), col("seqincrement", Int8), col("seqmax", Int8), col("seqmin", Int8), col("seqcache", Int8), col("seqcycle", Bool))) { s ->
+        s.db.allSequences().map { (_, q) ->
+            arrayOf<Any?>(s.db.oidOf(q), when (q.dataType) { "smallint" -> 21L; "integer" -> 23L; else -> 20L }, q.start, q.increment, q.max, q.min, q.cache, q.cycle)
+        }
+    }
+
+    /** The range types: the built-in ones (registry) and the ones CREATE TYPE ... AS RANGE made. */
+    private val pgRange = RegistryBackedRelation("pg_range") { s, _ ->
+        s.db.allCustomRanges().map { r ->
+            mapOf("rngtypid" to r.oid.toLong(), "rngsubtype" to typeOidOf(r.subtype), "rngmultitypid" to r.multirange.oid.toLong(), "rngcollation" to 0L, "rngsubopc" to 0L, "rngcanonical" to PgReg(0L, "-"), "rngsubdiff" to PgReg(0L, "-"))
+        }
+    }
+
+    private val pgRelations = (registryOnly + listOf(pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }

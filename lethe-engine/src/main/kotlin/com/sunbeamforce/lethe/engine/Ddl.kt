@@ -883,7 +883,7 @@ internal class Ddl(private val s: EngineSession) {
         val an = Analyzer(s.session); val scope = Queries.scopeOf(t, null)
         keyExprs.forEach { an.bind(it, scope) }; st.where?.let { an.boolean(an.bind(it, scope)) }
         if (st.unique) addUnique(t, if (plain) UniqueConstraint(name, cols, false, isIndex = true) else UniqueConstraint(name, emptyList(), false, isIndex = true, keyExprs = keyExprs, where = st.where), keyNames = st.keys.map { it.column ?: deparse(it.expr!!) })
-        else { t.plainIndexes[name] = cols; t.rebuildPlainIndex(name); s.undo += { t.plainIndexes.remove(name); t.plainData.remove(name) } }
+        else { t.plainIndexes[name] = cols; if (!plain) t.plainDefs[name] = keyExprs to st.where; t.rebuildPlainIndex(name); s.undo += { t.plainIndexes.remove(name); t.plainData.remove(name); t.plainDefs.remove(name) } }
         if (populated) t.bulkBuilt += name
         for (p in t.partitions) createIndex(st.copy(name = null, table = com.sunbeamforce.lethe.sql.QName(p.table.schema, p.table.name)))          // an index on a partitioned table exists on every partition
         return Result.Command("CREATE INDEX")

@@ -1,0 +1,57 @@
+\l
+\dn
+\dn+
+\dt
+\dt app.*
+\dt+ app.*
+\d app.customers
+\d+ app.customers
+\d app.orders
+\d+ app.orders
+\d app.order_totals
+\d+ app.order_totals
+\d app.big_orders
+\d app.seq1
+\d app.parent_part
+\d+ app.parent_part
+\d plain
+\di app.*
+\di+ app.*
+\dv app.*
+\dm app.*
+\ds app.*
+\dT app.*
+\dT+ app.*
+\dD app.*
+\df app.*
+\df+ app.*
+\do app.*
+\dp app.*
+\ddp
+\du
+\dx
+\dx+ citext
+\dd app.*
+\dC
+\dS pg_class
+\dS+ pg_proc
+\d pg_class
+\d pg_proc
+\df lower
+\df+ lower
+\do ||
+\dT integer
+\dF
+\dc
+\dL
+\db
+\dg
+\dewv
+\dA
+\dO
+\drds
+\dRp
+\dRs
+\sf app.double
+\sf app.greet
+\sv app.order_totals

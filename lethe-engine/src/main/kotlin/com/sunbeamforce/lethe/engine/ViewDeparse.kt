@@ -25,6 +25,11 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
         fun definitionOrNull(s: EngineSession, v: View): String? = try { ViewDeparser(s, false).view(v) } catch (e: Unsupported) { null } catch (e: PgException) { null } catch (e: RuntimeException) { null }
     }
 
+    /** One expression of a table (a CHECK, an index predicate, a trigger's WHEN, a default) written as the server does, or null when this cannot write it exactly. */
+    fun forRelation(rel: Relation, e: Expr, alias: String? = null): String? = try {
+        expr(e, Ctx(Queries.scopeOf(rel, alias), Analyzer(s.session), false), null, Prec.NONE)
+    } catch (x: Unsupported) { null } catch (x: PgException) { null } catch (x: RuntimeException) { null }
+
     private fun no(what: String): Nothing = throw Unsupported(what)
     private fun ident(n: String) = Library.quoteIdent(n)
     private fun typeName(t: PgType): String = when (t) {

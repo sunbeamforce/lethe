@@ -527,7 +527,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         }
     }
 
-    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
+    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "pg_partition_ancestors", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
 
     private fun srfCall(e0: Expr.Call, scope: Scope): Bound {
         val e = SrfRewrites.rewrite(e0)
@@ -568,6 +568,11 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
                 if (args.size != 1) throw PgException(SqlState.UNDEFINED_FUNCTION, "function aclexplode(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
                 val arg = if (args[0].type === UnknownType) coerce(args[0], ArrayType(AclItem)) else args[0]
                 SrfCall(listOf(arg), RecordType(listOf("grantor" to Oid, "grantee" to Oid, "privilege_type" to Text, "is_grantable" to Bool))) { row, c -> (c.env as EngineSession).grants.explode(arg.eval(row, c) as List<*>?) }
+            }
+            "pg_partition_ancestors" -> {
+                if (args.size != 1) throw PgException(SqlState.UNDEFINED_FUNCTION, "function pg_partition_ancestors(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")
+                val arg = coerce(args[0], Oid)
+                SrfCall(listOf(arg), Oid) { row, c -> (c.env as EngineSession).partitionAncestors(arg.eval(row, c) as Long?) }
             }
             "pg_listening_channels" -> {
                 if (args.isNotEmpty()) throw PgException(SqlState.UNDEFINED_FUNCTION, "function pg_listening_channels(${args.joinToString(", ") { TypeSupport.display(it.type) }}) does not exist")

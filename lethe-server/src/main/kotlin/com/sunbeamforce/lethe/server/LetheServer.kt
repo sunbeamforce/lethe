@@ -303,7 +303,7 @@ public class LetheServer internal constructor(internal val engine: Engine, port:
                 if (l < 0) { params += null; continue }
                 val bytes = ByteArray(l); b.get(bytes)
                 val t = prepared.paramTypes[i]
-                params += try { if (formatAt(fmts, i) == 1) t.decode(bytes) else t.parse(String(bytes, UTF_8), session.session) }
+                params += try { if (formatAt(fmts, i) == 1) t.decode(bytes) else session.reading { t.parse(String(bytes, UTF_8), session.session) } }
                 catch (e: PgException) { throw e } catch (e: Exception) { throw PgException("22P03", "incorrect binary data format in bind parameter ${i + 1}") }
             }
             val nr = b.short.toInt(); portals[portal] = Portal(st, params, IntArray(nr) { b.short.toInt() })
@@ -323,7 +323,7 @@ public class LetheServer internal constructor(internal val engine: Engine, port:
                 if (l < 0) continue
                 val bytes = ByteArray(l); b.get(bytes)
                 val t = fn.args[i]
-                args[i] = if (formatAt(fmts, i) == 1) t.decode(bytes) else t.parse(String(bytes, UTF_8), session.session)
+                args[i] = if (formatAt(fmts, i) == 1) t.decode(bytes) else session.reading { t.parse(String(bytes, UTF_8), session.session) }
             }
             val resultFormat = b.short.toInt()
             session.beginImplicit()
