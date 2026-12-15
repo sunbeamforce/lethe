@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml/badge.svg)](https://github.com/sunbeamforce/lethe/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![Maven Central](https://img.shields.io/maven-central/v/com.sunbeamforce/lethe-junit)](https://central.sonatype.com/namespace/com.sunbeamforce) ![Status](https://img.shields.io/badge/status-experimental-orange.svg)
 
-A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase or Hibernate, and it behaves like PostgreSQL 16 where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
+A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase or Hibernate, and it behaves like PostgreSQL (16, 17, 18 or 19, your choice; 19 by default) where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
-> **Status: experimental, version 0.1.0.** Everything here is verified against real PostgreSQL 16.16 and 17.12 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
+> **Status: experimental, version 0.1.0.** Everything here is verified against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
 
 Not affiliated with or endorsed by the PostgreSQL project. PostgreSQL is a trademark of the PostgreSQL Community Association of Canada.
 
@@ -55,7 +55,7 @@ Standalone: `java -cp ... com.sunbeamforce.lethe.server.MainKt [port]` starts a 
 
 ## What it covers
 
-* **SQL and types:** a wide PostgreSQL 16 dialect (CTEs, window functions, `MERGE`, `ON CONFLICT`, `RETURNING`, arrays, ranges, `jsonb`, enums, domains, partitions, generated columns, full text search, geometric and network types), PL/pgSQL, triggers, cursors, `COPY` forms.
+* **SQL and types:** a wide PostgreSQL dialect (CTEs, window functions, `MERGE`, `ON CONFLICT`, `RETURNING`, arrays, ranges, `jsonb` with SQL/JSON (`JSON_TABLE`, `JSON_QUERY`, jsonpath), enums, domains, partitions, generated columns, full text search, geometric and network types), PL/pgSQL, triggers, cursors, `COPY` forms.
 * **Transactions and locks:** MVCC, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` (with the server's read/write dependency rules), all eight table lock modes, row locks with `SKIP LOCKED`/`NOWAIT`, advisory locks, deadlock detection.
 * **Catalogs:** `pg_catalog` and `information_schema` as queryable tables for what Flyway, Liquibase, Hibernate and drivers read; sizes and `ctid` follow the server's physical layout model.
 * **Security model:** roles, ownership, `GRANT`/`REVOKE`, default privileges, `SECURITY DEFINER`, row level security.
@@ -63,11 +63,11 @@ Standalone: `java -cp ... com.sunbeamforce.lethe.server.MainKt [port]` starts a 
 
 ## How we know it matches
 
-Behaviour is derived from the PostgreSQL documentation and checked statement by statement against a real PostgreSQL 16.16 server (never from its source code): 127 SQL corpora compared on result sets, column types, update counts and the exact SQLSTATE (decimals with their scale, doubles to 15 digits); hundreds of generated lock scenarios and multi-session scripts with observed blocking; a schedule fuzzer for `SERIALIZABLE`; migration scripts from public open-source projects. Results and the known differences are in [docs/compat/](docs/compat/). An unsupported construct fails with a named error; where Lethe knowingly differs, the compat pages say so.
+Behaviour is derived from the PostgreSQL documentation and checked statement by statement against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 servers (never from their source code): 147 SQL corpora compared on result sets, column types, update counts and the exact SQLSTATE (decimals with their scale, doubles to 15 digits); hundreds of generated lock scenarios and multi-session scripts with observed blocking; a schedule fuzzer for `SERIALIZABLE`; migration scripts from public open-source projects. Results and the known differences are in [docs/compat/](docs/compat/). An unsupported construct fails with a named error; where Lethe knowingly differs, the compat pages say so.
 
 ## Limits to know about
 
-* PostgreSQL 16 (default) and 17 (`-Dlethe.postgres.version=17`, one version per JVM); not a performance benchmark of PostgreSQL; no extensions, no replication, no persistence (data lives in memory).
+* PostgreSQL 16 to 19, one version per JVM, chosen by a `lethe-profile-pgNN` dependency or `-Dlethe.postgres.version` (default 19; [how](docs/guides/compatibility-and-versioning.md)); not a performance benchmark of PostgreSQL; only a few extensions (`citext`, `hstore`, `pg_trgm`, `unaccent`, `pgcrypto`, `uuid-ossp`, `btree_gin`, `btree_gist`, `pg_stat_statements`), no replication, no persistence (data lives in memory).
 * `EXPLAIN` is exact or refused; costs are modelled, not copied.
 * Outer join reduction, full joins and semi/anti joins in `EXPLAIN` are refused; a `SERIALIZABLE` remainder at larger tables is documented in [docs/compat/serializable.md](docs/compat/serializable.md).
 * The SQL parser is PostgreSQL's own, compiled to WebAssembly and run in pure Java: no native code, so no JDK native-access warning and no platform list (any JDK 17+ platform; CI runs the build and unit tests on Linux x86-64 and arm64, macOS arm64 and Windows, see [docs/compat/ci-claims.md](docs/compat/ci-claims.md)). It costs about 0.1 s once per JVM and about 60 microseconds per distinct statement. An optional module, `lethe-parser-native`, runs the native library instead (`-Dlethe.parser=native`; macOS and Linux glibc).

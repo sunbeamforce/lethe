@@ -10,14 +10,14 @@ Lethe replaces the database in your tests, not the one in production. People mov
 | **Replace Testcontainers with Lethe** | Your tests start a PostgreSQL container on every run and you want them faster and Docker-free. |
 | **Lethe for most runs, a real PostgreSQL for some** (recommended) | You want both: fast runs on every change, and the same tests on a real server before a release or nightly. [One profile does it](#keep-a-real-postgresql-run). |
 
-Lethe behaves like PostgreSQL 16 and 17 where the differential suites can tell the difference, but it is not PostgreSQL ([What Lethe is not](what-lethe-is-not.md)). Keeping one real run is cheap insurance.
+Lethe behaves like PostgreSQL 16, 17, 18 and 19 where the differential suites can tell the difference, but it is not PostgreSQL ([What Lethe is not](what-lethe-is-not.md)). Keeping one real run is cheap insurance.
 
 ## Before you start
 
 1. **Baseline.** Run your tests once against a real PostgreSQL (your current Testcontainers set-up, or a local server) so you know which failures are yours. A test that fails on real PostgreSQL will fail on Lethe too.
 2. **Find the test-only database set-up.** Typical leftovers: an H2 URL with `MODE=PostgreSQL`, a dialect setting, `ddl-auto=create-drop`, `schema-h2.sql` or `data-h2.sql`, a Testcontainers configuration class, a `@Container` field.
 3. **Check what the tests depend on.** Extensions outside the allow-list (PostGIS, pgvector, TimescaleDB), replication, or several processes sharing one database stay on a real server ([What Lethe is not](what-lethe-is-not.md)).
-4. **Note the PostgreSQL version production runs.** Lethe supports 16 (default) and 17 (`-Dlethe.postgres.version=17`).
+4. **Note the PostgreSQL version production runs.** Lethe supports 16, 17, 18 and 19 (default 19): add the matching `lethe-profile-pgNN` artifact or pass `-Dlethe.postgres.version=NN` ([how to choose](compatibility-and-versioning.md)).
 
 ## From H2 with Spring Boot
 

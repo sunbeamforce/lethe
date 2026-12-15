@@ -1,10 +1,10 @@
 # Status
 
-**Date:** 2026-12-13. **Phase:** `0.1.0` (experimental) is released on Maven Central. Feature work through the planned scope is done and verified; documentation and a website are in progress.
+**Date:** 2026-12-15. **Phase:** `0.1.0` (experimental) is released on Maven Central. `0.2.0` is being built on the local integration branch `release/0.2` (not pushed): PostgreSQL 16 to 19 profiles (default 19), an en_US-like default collation, SQL/JSON, `JSON_TABLE`, `MERGE ... RETURNING`, `RETURNING OLD/NEW`, `CREATE AGGREGATE`, `pg_get_viewdef` and `pg_get_functiondef`, and the `hstore`, `pg_trgm` and `unaccent` extensions. What is left before a release is review, the nightly job variables for 18 and 19, the consumer checks for the four profile artifacts, and the maintainers' approval to push.
 
 ## What works
 * An in-memory PostgreSQL-compatible engine behind the PostgreSQL wire protocol, used with the unchanged `pgjdbc` driver, Flyway, Liquibase and Hibernate; a JUnit 5 extension and Spring Boot 3.2+ and 4.x starters.
-* Differential evidence against real PostgreSQL 16.16 and 17.12: 127 synthetic statement corpora, 296 lock scenarios, 217 multi-session scripts and 8 public schema scripts identical; the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes on Lethe as on PostgreSQL. Details: [compat/matrix.md](compat/matrix.md), [compat/g2-report.md](compat/g2-report.md).
+* Differential evidence against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 (0.2 work: all 147 synthetic statement corpora agree on every profile; 0.1.0 numbers below were measured on 16 and 17): 127 synthetic statement corpora, 296 lock scenarios, 217 multi-session scripts and 8 public schema scripts identical; the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes on Lethe as on PostgreSQL. Details: [compat/matrix.md](compat/matrix.md), [compat/g2-report.md](compat/g2-report.md).
 * CI (`.github/workflows/ci.yml`) is green on Linux x86-64 and arm64 (JDK 17, 21, 25), macOS arm64, Windows, and builds the optional native parser on four platforms; see [compat/ci-claims.md](compat/ci-claims.md) for exactly what is claimed.
 * `EXPLAIN` prints exact plans for the shapes it models (single-table queries, two-table inner, left and right joins) and refuses the rest with SQLSTATE `0A000`.
 

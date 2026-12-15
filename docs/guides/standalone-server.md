@@ -17,4 +17,4 @@ It prints `Lethe listening on jdbc:postgresql://127.0.0.1:5433/lethe`. Connect w
 
 * **Not a security boundary.** Authentication is `trust`; never bind it to a public address or put real data in it ([What Lethe is not](what-lethe-is-not.md), [SECURITY.md](../../SECURITY.md)).
 * **In code,** `com.sunbeamforce.lethe.server.LetheServer` (port, bind address, auto-create databases) and `EmbeddedLethe` are public ([API](../api.md)).
-* **Choose the PostgreSQL version** with `-Dlethe.postgres.version=17` (default 16; one version per JVM).
+* **Choose the PostgreSQL version** with `-Dlethe.postgres.version=17` (16 to 19; default 19; one version per JVM). Text ordering is `en_US`-like unless you pass `-Dlethe.collation=C`. See [compatibility and versioning](compatibility-and-versioning.md).
