@@ -37,6 +37,10 @@ internal object AstBuilder {
             "SelectStmt" -> selectStatement(v)
             "CreateStmt" -> createTable(v)
             "DropStmt" -> drop(v)
+            "CreateStatsStmt" -> createStatistics(v)
+            "AlterStatsStmt" -> {
+                val n = strings(v["defnames"]); AlterStatistics(QName(if (n.size == 2) n[0] else null, n.last()), "TARGET", null, v["stxstattarget"]?.let { t -> if (t is Json.Num) t.text.toInt() else t["Integer"]?.let { (it["ival"] as? Json.Num)?.text?.toInt() ?: 0 } } ?: 0, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+            }
             "CreateSeqStmt" -> CreateSequence(qname(v["sequence"]!!), seqOptions(v["options"]), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, persistenceOf(v["sequence"]!!))
             "IndexStmt" -> createIndex(v)
             "AlterSeqStmt" -> alterSequence(v)
@@ -162,7 +166,7 @@ internal object AstBuilder {
                 if (v["schemaElts"] != null) unsupported("CREATE SCHEMA with embedded statements", v)
                 CreateSchema(v["schemaname"]?.str ?: roleName(v["authrole"]!!), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, v["authrole"]?.let(::roleName))
             }
-            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
             "CreateRoleStmt" -> CreateRole(v["role"]!!.str!!, roleOptions(v["options"]), when (v["stmt_type"]?.str) { "ROLESTMT_USER" -> "USER"; "ROLESTMT_GROUP" -> "GROUP"; else -> "ROLE" })
             "AlterRoleStmt" -> alterRole(v)
             "AlterFunctionStmt" -> alterFunction(v)
@@ -428,6 +432,7 @@ internal object AstBuilder {
 
     private fun rename(v: Json): Statement {
         if (v["renameType"]?.str == "OBJECT_SCHEMA") return RenameSchema(v["subname"]!!.str!!, v["newname"]!!.str!!)
+        if (v["renameType"]?.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); return AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "RENAME", v["newname"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) }
         if (v["renameType"]?.str == "OBJECT_ROLE") return RenameRole(v["subname"]!!.str!!, v["newname"]!!.str!!)
         if (v["renameType"]?.str == "OBJECT_FUNCTION" || v["renameType"]?.str == "OBJECT_PROCEDURE") { val (n, a, _) = functionRef(v["object"]!!["ObjectWithArgs"]!!); return RenameFunction(v["renameType"]!!.str == "OBJECT_PROCEDURE", n, a, v["newname"]!!.str!!) }
         val missing0 = v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
@@ -511,6 +516,7 @@ internal object AstBuilder {
         val owner = roleName(v["newowner"]!!)
         val obj = v["object"]
         return when (val t = v["objectType"]?.str) {
+            "OBJECT_STATISTIC_EXT" -> { val p = strings(obj!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "OWNER", owner, null, false) }
             "OBJECT_SCHEMA" -> AlterOwner("SCHEMA", QName(null, obj!!["String"]!!["sval"]!!.str!!), owner, null, false)
             "OBJECT_FUNCTION", "OBJECT_PROCEDURE" -> {
                 val w = obj!!["ObjectWithArgs"]!!; val parts = strings(w["objname"])
@@ -558,8 +564,17 @@ internal object AstBuilder {
 
     private fun names(t: Json?): List<String> = t?.get("names")?.let(::strings) ?: emptyList()
 
+    private fun createStatistics(v: Json): Statement {
+        val n = v["defnames"]?.let { strings(it) } ?: emptyList()
+        val items = v["exprs"]!!.items.map { e -> val el = e["StatsElem"]!!; StatsItem(el["name"]?.str, el["expr"]?.let(::expr)) }
+        val rel = v["relations"]!!.items.single()["RangeVar"] ?: unsupported("CREATE STATISTICS from a join", v)
+        return CreateStatistics(if (n.isEmpty()) null else QName(if (n.size == 2) n[0] else null, n.last()), v["stat_types"]?.let { strings(it) } ?: emptyList(), items,
+            QName(rel["schemaname"]?.str, rel["relname"]!!.str!!), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false)
+    }
+
     private fun drop(v: Json): Statement {
         val cascade = v["behavior"]?.str == "DROP_CASCADE"
+        if (v["removeType"]!!.str == "OBJECT_STATISTIC_EXT") return DropStatistics(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
         if (v["removeType"]!!.str == "OBJECT_TRIGGER") {
             if (cascade) unsupported("DROP TRIGGER ... CASCADE", v)
@@ -984,6 +999,9 @@ internal object AstBuilder {
         "TRANS_STMT_SAVEPOINT" -> Transaction(Transaction.Kind.SAVEPOINT, v["savepoint_name"]!!.str)
         "TRANS_STMT_RELEASE" -> Transaction(Transaction.Kind.RELEASE, v["savepoint_name"]!!.str)
         "TRANS_STMT_ROLLBACK_TO" -> Transaction(Transaction.Kind.ROLLBACK_TO, v["savepoint_name"]!!.str)
+        "TRANS_STMT_PREPARE" -> Transaction(Transaction.Kind.PREPARE, v["gid"]!!.str)
+        "TRANS_STMT_COMMIT_PREPARED" -> Transaction(Transaction.Kind.COMMIT_PREPARED, v["gid"]!!.str)
+        "TRANS_STMT_ROLLBACK_PREPARED" -> Transaction(Transaction.Kind.ROLLBACK_PREPARED, v["gid"]!!.str)
         else -> unsupported("transaction statement ${v["kind"]!!.str}", v)
     }
 

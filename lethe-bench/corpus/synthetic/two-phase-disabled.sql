@@ -1,0 +1,21 @@
+-- sqlstate: exact
+prepare transaction 'x';
+select 1;
+begin;
+select 2;
+prepare transaction 'x';
+select 3;
+commit;
+begin;
+create table tpc_t (a int);
+prepare transaction 'y';
+select 4;
+rollback;
+select count(*) from pg_class where relname = 'tpc_t';
+commit prepared 'x';
+rollback prepared 'x';
+begin;
+commit prepared 'x';
+rollback;
+select count(*) from pg_prepared_xacts;
+show max_prepared_transactions;

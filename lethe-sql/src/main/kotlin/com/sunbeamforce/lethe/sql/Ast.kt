@@ -239,7 +239,14 @@ internal sealed interface Statement {
     data class Merge(val table: TableRef, val source: FromItem, val on: Expr, val clauses: List<MergeClause>, val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returning: List<SelectItem> = emptyList(), val returningNames: Pair<String?, String?>? = null) : Statement
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
-    data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO } }
+    data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { /** [savepoint] holds the identifier of PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. */ enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO, PREPARE, COMMIT_PREPARED, ROLLBACK_PREPARED } }
+    /** One item of `CREATE STATISTICS`: a column name or an expression. */
+    data class StatsItem(val column: String?, val expr: Expr?)
+    /** `CREATE STATISTICS [IF NOT EXISTS] [name] [(kinds)] ON items FROM table`; [name] is null when the server picks one. */
+    data class CreateStatistics(val name: QName?, val kinds: List<String>, val items: List<StatsItem>, val table: QName, val ifNotExists: Boolean) : Statement
+    /** `ALTER STATISTICS name RENAME TO | OWNER TO | SET SCHEMA | SET STATISTICS`: [action] is RENAME, OWNER, SCHEMA or TARGET; [argument] the new name, owner or schema; [target] the new target. */
+    data class AlterStatistics(val name: QName, val action: String, val argument: String?, val target: Int?, val ifExists: Boolean) : Statement
+    data class DropStatistics(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean) : Statement
     data class SetVariable(val name: String, val values: List<String>, val local: Boolean) : Statement
     data class ShowVariable(val name: String) : Statement
     /** `SET TRANSACTION ...` (this transaction) or, with [session], `SET SESSION CHARACTERISTICS AS TRANSACTION ...` (the defaults). [isolation] is the lower-case level text. */

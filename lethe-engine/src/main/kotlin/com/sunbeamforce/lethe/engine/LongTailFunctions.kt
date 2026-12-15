@@ -199,6 +199,16 @@ internal object LongTailFunctions {
                     val view = session.db.allViews().firstOrNull { session.db.oidOf(it) == (v[0] as Long) }
                         ?: return@BCall null
                     try { ViewDeparser(session, v.getOrNull(1) == true).view(view) } catch (e: ViewDeparser.Unsupported) { throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot write the definition of this view yet: ${e.what}") } } }
+            "pg_get_statisticsobjdef", "pg_get_statisticsobjdef_columns", "pg_get_statisticsobjdef_expressions" -> { arity(1)
+                BCall(if (name.endsWith("expressions")) ArrayType(Text) else Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->
+                    val sess = c.env as EngineSession
+                    val o = sess.db.allStatistics().firstOrNull { sess.db.oidOf(it) == (v[0] as Long) } ?: return@BCall null
+                    when (name) {
+                        "pg_get_statisticsobjdef" -> ExtendedStatistics.definition(sess, o)
+                        "pg_get_statisticsobjdef_columns" -> ExtendedStatistics.items(o).joinToString(", ")
+                        else -> if (o.exprs.isEmpty()) null else o.exprs.map { Deparse.expr(it) }
+                    }
+                } }
             "pg_get_functiondef", "pg_get_function_arguments", "pg_get_function_identity_arguments", "pg_get_function_result" -> { arity(1)
                 val session = PlScopes.session.get()
                 BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->

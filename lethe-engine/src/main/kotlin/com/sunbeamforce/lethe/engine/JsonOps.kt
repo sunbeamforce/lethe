@@ -242,8 +242,8 @@ internal object JsonOps {
     }
 
     /** `jsonb_path_exists`, `_match`, `_query_array` and `_query_first` on already evaluated arguments; null stands for SQL NULL (an error that `silent` hides). */
-    private fun pathResult(fn: String, target: Json, path: JsonPathValue, vars: Json?, silent: Boolean): Any? {
-        val items = try { JsonPaths.query(target, path, vars, silent) } catch (e: JsonPaths.JsonPathFailed) { return when (fn) { "jsonb_path_query_array" -> jv(Json.Arr(emptyList())); else -> null } }
+    private fun pathResult(fn: String, target: Json, path: JsonPathValue, vars: Json?, silent: Boolean, zone: java.time.ZoneId? = null): Any? {
+        val items = try { JsonPaths.query(target, path, vars, silent, zone) } catch (e: JsonPaths.JsonPathFailed) { return when (fn) { "jsonb_path_query_array" -> jv(Json.Arr(emptyList())); else -> null } }
         return when (fn) {
             "jsonb_path_exists" -> items.isNotEmpty()
             "jsonb_path_match" -> if (items.size == 1 && items[0] is Json.Bool) (items[0] as Json.Bool).value else if (items.size == 1 && items[0] == Json.Null) null
@@ -263,7 +263,8 @@ internal object JsonOps {
     /** The items `jsonb_path_query` returns, as a jsonb array (the set-returning call unnests it). */
     fun pathQueryArray(a: Analyzer, name: String, args: List<Bound>): Bound {
         val bound = pathArguments(a, name, args)
-        return BCall(Jsonb, bound, true, name) { v, _ -> pathResult("jsonb_path_query_array", parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
+        return BCall(Jsonb, bound, true, name) { v, c -> pathResult("jsonb_path_query_array", parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false,
+            if (name.endsWith("_tz")) c.env.session.timeZone else null) }
     }
 
     /**
@@ -425,8 +426,8 @@ internal object JsonOps {
             "jsonb_path_exists", "jsonb_path_exists_tz", "jsonb_path_match", "jsonb_path_match_tz", "jsonb_path_query_array", "jsonb_path_query_array_tz", "jsonb_path_query_first", "jsonb_path_query_first_tz" -> {
                 val base = name.removeSuffix("_tz")
                 val bound = pathArguments(a, name, args)
-                BCall(if (base == "jsonb_path_exists" || base == "jsonb_path_match") Bool else Jsonb, bound, true, name) { v, _ ->
-                    pathResult(base, parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false) }
+                BCall(if (base == "jsonb_path_exists" || base == "jsonb_path_match") Bool else Jsonb, bound, true, name) { v, c ->
+                    pathResult(base, parse(v[0]), v[1] as JsonPathValue, v.getOrNull(2)?.let { parse(it) }, v.getOrNull(3) as Boolean? ?: false, if (name.endsWith("_tz")) c.env.session.timeZone else null) }
             }
             "jsonb_typeof", "json_typeof" -> { arity(1); BCall(Text, listOf(jsonArg(0)), true, name) { v, _ -> when (parse(v[0])) { is Json.Obj -> "object"; is Json.Arr -> "array"; is Json.Str -> "string"; is Json.Num -> "number"; is Json.Bool -> "boolean"; Json.Null -> "null" } } }
             "jsonb_array_length", "json_array_length" -> { arity(1); BCall(Int4, listOf(jsonArg(0)), true, name) { v, _ -> (parse(v[0]) as? Json.Arr)?.elements?.size ?: throw PgException("22023", "cannot get array length of a ${kind(parse(v[0]))}") } }

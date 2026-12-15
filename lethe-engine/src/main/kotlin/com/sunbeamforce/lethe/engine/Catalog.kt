@@ -518,6 +518,12 @@ internal class Database(public val name: String = "lethe") {
     internal fun allFunctions(): List<UserFunction> = functions.values.flatten().filter { creatorCommittedOrMine(it.createdBy) { it.createdBy = 0 } }
     internal fun addFunction(f: UserFunction) { oidOf(f); if (f.owner.isEmpty()) { f.owner = creatingRole(); f.acl = initialAcl('f', f.owner, f.schema) }; functions.computeIfAbsent(f.schema to f.name) { java.util.concurrent.CopyOnWriteArrayList() } += f }
     internal fun removeFunction(f: UserFunction) { functions[f.schema to f.name]?.remove(f) }
+    /** Extended statistics objects (`CREATE STATISTICS`), in creation order. */
+    private val statistics = java.util.concurrent.CopyOnWriteArrayList<StatsObject>()
+    internal fun allStatistics(): List<StatsObject> = statistics.toList()
+    internal fun addStatistics(o: StatsObject) { oidOf(o); statistics += o }
+    internal fun removeStatistics(o: StatsObject) { statistics.remove(o) }
+
     /** User-defined aggregates (`CREATE AGGREGATE`), by schema and name. */
     private val aggregates = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, java.util.concurrent.CopyOnWriteArrayList<UserAggregate>>()
     internal fun aggregatesNamed(schema: String, name: String): List<UserAggregate> = aggregates[schema to name].orEmpty()

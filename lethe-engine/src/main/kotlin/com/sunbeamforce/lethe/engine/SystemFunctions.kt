@@ -128,7 +128,9 @@ internal object SystemFunctions {
                 BCall(Text, keyArgs, true, name) { v, c ->
                     val s = c.env as EngineSession
                     val t = tableByOid(c, v[0] as Long)
+                    val stat = if (args.size == 2 && v[1] == "pg_statistic_ext") s.db.allStatistics().firstOrNull { s.db.oidOf(it) == (v[0] as Long) } else null
                     when {
+                        stat != null -> s.db.comments["OBJECT_STATISTIC_EXT:" + s.db.oidOf(stat)]
                         t == null -> null
                         name == "col_description" -> { val col = t.columns.getOrNull((v[1] as Int) - 1)?.name; col?.let { s.db.comments["OBJECT_COLUMN:${t.name}.$it"] ?: s.db.comments["OBJECT_COLUMN:${t.schema}.${t.name}.$it"] } }
                         else -> s.db.comments["OBJECT_TABLE:${t.name}"] ?: s.db.comments["OBJECT_TABLE:${t.schema}.${t.name}"]

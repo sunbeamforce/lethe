@@ -720,6 +720,7 @@ internal class Ddl(private val s: EngineSession) {
             val link = t.partitionParent?.partitions?.firstOrNull { it.table === t }
             link?.let { t.partitionParent!!.partitions.remove(it) }
             for (d in below) { db.dropTable(d); d.ownedSequences.forEach { x -> db.dropSequence(d.schema, x.name) } }
+            s.statistics.dropFor(t)
             db.dropTable(t); t.ownedSequences.forEach { db.dropSequence(schema, it.name) }
             s.undo += { db.addTable(t); t.ownedSequences.forEach { db.addSequence(schema, it) }; for (d in below) { db.addTable(d); d.ownedSequences.forEach { x -> db.addSequence(d.schema, x) } }; link?.let { t.partitionParent!!.partitions += it } }
         }
@@ -1228,6 +1229,7 @@ internal class Ddl(private val s: EngineSession) {
         val referencing = s.db.allTables().filter { o -> o.foreignKeys.any { it.refTable === t && i in it.refColumns } }
         if (referencing.isNotEmpty() && !cmd.cascade)
             throw PgException("2BP01", "cannot drop column ${cmd.name} of table ${t.name} because other objects depend on it").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
+        s.statistics.dropFor(t, cmd.name)          // statistics that name the column go with it
         for (o in referencing) { val gone = o.foreignKeys.filter { it.refTable === t && i in it.refColumns }; o.foreignKeys.removeAll(gone.toSet()); s.undo += { o.foreignKeys.addAll(gone) } }          // CASCADE: foreign keys on the column go with it
         // like Postgres, dropping a column takes with it the indexes, unique and foreign-key constraints and check constraints that involve it
         val dropCons = t.constraints.filter { i in it.columns }; val dropFks = t.foreignKeys.filter { i in it.columns }
@@ -1454,6 +1456,7 @@ internal class Ddl(private val s: EngineSession) {
     }
 
     private fun renameColumn(t: Table, cmd: S.AlterCommand.RenameColumn) {
+        s.statistics.renameColumn(t, cmd.from, cmd.to)
         val i = t.columnIndex(cmd.from).also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${cmd.from}\" does not exist") }
         if (t.columnIndex(cmd.to) >= 0) throw PgException(SqlState.DUPLICATE_COLUMN, "column \"${cmd.to}\" of relation \"${t.name}\" already exists")
         val before = t.columns

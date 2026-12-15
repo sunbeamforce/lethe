@@ -354,7 +354,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -939,6 +939,12 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 val d = db.domainType(domainName) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"${st.names.dropLast(1).last()}\" does not exist")
                 if (d.checks.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "constraint \"${st.names.last()}\" for domain ${d.name} does not exist")
             }
+            "OBJECT_STATISTIC_EXT" -> {
+                val o = statistics.lookup(QName(if (st.names.size == 2) st.names[0] else null, st.names.last())) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "statistics object \"${st.names.last()}\" does not exist")
+                val key = "OBJECT_STATISTIC_EXT:" + db.oidOf(o)
+                if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
+                return Result.Command("COMMENT")
+            }
             "OBJECT_TABLE", "OBJECT_COLUMN" -> {
                 val tn = if (st.objectType == "OBJECT_TABLE") st.names else st.names.dropLast(1)
                 val t = tableOf(QName(if (tn.size == 2) tn[0] else null, tn.last()))
@@ -1079,6 +1085,9 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.DropPolicy -> prepared(null) { checkWritable("DROP POLICY"); schemaChanged { ddl.dropPolicy(stmt) } }
             is S.RenamePolicy -> prepared(null) { checkWritable("ALTER POLICY"); schemaChanged { ddl.renamePolicy(stmt) } }
             is S.CreateFunction -> prepared(null) { checkWritable("CREATE FUNCTION"); schemaChanged { ddl.createFunction(stmt) } }
+            is S.CreateStatistics -> prepared(null) { checkWritable("CREATE STATISTICS"); schemaChanged { statistics.create(stmt) } }
+            is S.AlterStatistics -> prepared(null) { checkWritable("ALTER STATISTICS"); schemaChanged { statistics.alter(stmt) } }
+            is S.DropStatistics -> prepared(null) { checkWritable("DROP STATISTICS"); schemaChanged { statistics.drop(stmt) } }
             is S.CreateAggregate -> prepared(null) { checkWritable("CREATE AGGREGATE"); schemaChanged { ddl.createAggregate(stmt) } }
             is S.DropAggregate -> prepared(null) { checkWritable("DROP AGGREGATE"); schemaChanged { ddl.dropAggregate(stmt) } }
             is S.DropFunction -> prepared(null) { checkWritable("DROP FUNCTION"); schemaChanged { ddl.dropFunction(stmt) } }
@@ -1222,6 +1231,17 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 explicit = true; failed = false; xid = mgr.begin(); family.clear(); family += xid; txStart = engine.nowMicros(); xactStartMicros = txStart }
             S.Transaction.Kind.COMMIT -> if (explicit) { val ok = !failed; implicit = false; explicit = false; failed = false; finish(ok); return Result.Command(if (ok) "COMMIT" else "ROLLBACK") }
             S.Transaction.Kind.ROLLBACK -> if (explicit) { implicit = false; explicit = false; failed = false; finish(false) }
+            // max_prepared_transactions is 0, as in a server started with its defaults: nothing can be prepared, so there is nothing to commit or roll back
+            S.Transaction.Kind.PREPARE -> {
+                if (!explicit || implicit) return Result.Command("ROLLBACK")          // no transaction block: a warning, and the statement's own transaction ends
+                if (failed) { implicit = false; explicit = false; failed = false; finish(false); return Result.Command("ROLLBACK") }
+                throw PgException("55000", "prepared transactions are disabled").also { it.hint = "Set \"max_prepared_transactions\" to a nonzero value." }
+            }
+            S.Transaction.Kind.COMMIT_PREPARED, S.Transaction.Kind.ROLLBACK_PREPARED -> {
+                val what = if (kind == S.Transaction.Kind.COMMIT_PREPARED) "COMMIT PREPARED" else "ROLLBACK PREPARED"
+                if (explicit && !implicit) throw PgException("25001", "$what cannot run inside a transaction block")
+                throw PgException("42704", "prepared transaction with identifier \"${stmt.savepoint}\" does not exist")
+            }
             S.Transaction.Kind.SAVEPOINT -> {
                 if (!explicit || implicit) throw PgException("25P01", "SAVEPOINT can only be used in transaction blocks")
                 if (failed) throw PgException(SqlState.IN_FAILED_SQL_TRANSACTION, "current transaction is aborted, commands ignored until end of transaction block")
@@ -1246,7 +1266,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 failed = false
             }
         }
-        return Result.Command(when (kind) { S.Transaction.Kind.SAVEPOINT -> "SAVEPOINT"; S.Transaction.Kind.RELEASE -> "RELEASE"; S.Transaction.Kind.ROLLBACK_TO -> "ROLLBACK"; else -> kind.name })
+        return Result.Command(when (kind) { S.Transaction.Kind.SAVEPOINT -> "SAVEPOINT"; S.Transaction.Kind.RELEASE -> "RELEASE"; S.Transaction.Kind.ROLLBACK_TO -> "ROLLBACK"; S.Transaction.Kind.COMMIT_PREPARED -> "COMMIT PREPARED"; S.Transaction.Kind.ROLLBACK_PREPARED -> "ROLLBACK PREPARED"; else -> kind.name })
     }
 
     /** search_path is a list setting: Postgres re-prints it with `, ` between names and quotes the ones that need it (`"$user"`). */

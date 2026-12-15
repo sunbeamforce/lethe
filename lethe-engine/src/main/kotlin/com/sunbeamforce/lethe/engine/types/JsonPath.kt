@@ -358,8 +358,51 @@ internal object JsonPaths {
     private fun num(j: Json) = BigDecimal((j as Json.Num).text)
     private fun numJson(d: BigDecimal) = Json.Num(d.toPlainString())
 
-    private class Ev(val root: Json, val vars: Json?, val lax: Boolean) {
+    /** A date or time value made by `.datetime()`: it prints as the JSON string PostgreSQL writes and compares as what it is. [kind]: `d` date, `t` time, `T` time with time zone, `s` timestamp, `S` timestamp with time zone. */
+    private class Dt(val kind: Char, val date: java.time.LocalDate?, val time: java.time.LocalTime?, val offset: java.time.ZoneOffset?) {
+        val typeName: String get() = when (kind) { 'd' -> "date"; 't' -> "time without time zone"; 'T' -> "time with time zone"; 's' -> "timestamp without time zone"; else -> "timestamp with time zone" }
+        val short: String get() = when (kind) { 'd' -> "date"; 't' -> "time"; 'T' -> "timetz"; 's' -> "timestamp"; else -> "timestamptz" }
+        private fun timeText(): String {
+            val t = time!!; val sb = StringBuilder("%02d:%02d:%02d".format(t.hour, t.minute, t.second))
+            val micros = t.nano / 1000
+            if (micros != 0) sb.append('.').append("%06d".format(micros).trimEnd('0'))
+            return sb.toString()
+        }
+        private fun offsetText(): String { val s = offset!!.totalSeconds; val a = Math.abs(s); return (if (s < 0) "-" else "+") + "%02d:%02d".format(a / 3600, a / 60 % 60) }
+        fun text(): String = when (kind) { 'd' -> date.toString(); 't' -> timeText(); 'T' -> timeText() + offsetText(); 's' -> date.toString() + "T" + timeText(); else -> date.toString() + "T" + timeText() + offsetText() }
+        fun instant(): java.time.OffsetDateTime = java.time.OffsetDateTime.of(date!!, time!!, offset!!)
+        companion object {
+            private val TIME = "(\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,6}))?"
+            private val ZONE = "(?:\\s*(?:(Z)|([+-])(\\d{2})(?::(\\d{2}))?))?"
+            private val DATE_ONLY = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})")
+            private val TIME_ONLY = Regex(TIME + ZONE)
+            private val TIMESTAMP = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})[ T]" + TIME + ZONE)
+            /** The formats `.datetime()` tries without a template (ISO dates, times and timestamps with an optional zone), or null when none fits. */
+            fun parse(s: String): Dt? {
+                val v = s.trim()
+                if (v.endsWith("Z") && PostgresVersion.default.major < 17) return null          // 17 added the Z suffix
+                try {
+                    DATE_ONLY.matchEntire(v)?.let { m -> return Dt('d', java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()), null, null) }
+                    TIME_ONLY.matchEntire(v)?.let { m -> val t = time(m.groupValues, 1); val off = offset(m.groupValues, 5); return if (off == null) Dt('t', null, t, null) else Dt('T', null, t, off) }
+                    TIMESTAMP.matchEntire(v)?.let { m -> val d = java.time.LocalDate.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt()); val t = time(m.groupValues, 4); val off = offset(m.groupValues, 8)
+                        return if (off == null) Dt('s', d, t, null) else Dt('S', d, t, off) }
+                } catch (e: java.time.DateTimeException) { throw JpErr("22031", "datetime format is not recognized: \"$s\"") }
+                return null
+            }
+            private fun time(g: List<String>, i: Int): java.time.LocalTime = java.time.LocalTime.of(g[i].toInt(), g[i + 1].toInt(), g[i + 2].toInt(), if (g[i + 3].isEmpty()) 0 else g[i + 3].padEnd(9, '0').toInt())
+            private fun offset(g: List<String>, i: Int): java.time.ZoneOffset? {
+                if (g[i] == "Z") return java.time.ZoneOffset.UTC
+                if (g[i + 1].isEmpty()) return null
+                val sign = if (g[i + 1] == "-") -1 else 1
+                return java.time.ZoneOffset.ofTotalSeconds(sign * (g[i + 2].toInt() * 3600 + (if (g[i + 3].isEmpty()) 0 else g[i + 3].toInt() * 60)))
+            }
+        }
+    }
+
+    private class Ev(val root: Json, val vars: Json?, val lax: Boolean, val zone: java.time.ZoneId? = null) {
         var last = 0
+        /** The strings `.datetime()` made, by identity: they are values of a date or time type, not text. */
+        private val dts = java.util.IdentityHashMap<Json, Dt>()
 
         fun unwrap(items: List<Json>): List<Json> = if (!lax) items else items.flatMap { if (it is Json.Arr) it.elements else listOf(it) }
         /** Structural errors (a member of a non-object, an index out of range) are ignored in lax mode, and also in what follows a `.**` in strict mode. */
@@ -480,6 +523,8 @@ internal object JsonPaths {
         }
 
         private fun compareItems(op: String, a: Json, b: Json): Boolean? {
+            val da = dts[a]; val db = dts[b]
+            if (da != null || db != null) return if (da == null || db == null) null else compareDt(op, da, db)
             if (a::class != b::class && !(a is Json.Bool && b is Json.Bool)) {
                 if (a == Json.Null || b == Json.Null) return op == "!="
                 return null
@@ -505,6 +550,59 @@ internal object JsonPaths {
         }
         private fun regexFlags(f: String): Int { var r = 0; if ('i' in f) r = r or java.util.regex.Pattern.CASE_INSENSITIVE; if ('s' in f) r = r or java.util.regex.Pattern.DOTALL; if ('m' in f) r = r or java.util.regex.Pattern.MULTILINE; if ('x' in f) r = r or java.util.regex.Pattern.COMMENTS; return r }
 
+        /** `.date()`, `.time()`, `.time_tz()`, `.timestamp()` and `.timestamp_tz()`: [dt] as the named type, rounded to [precision] digits of seconds; the conversions that depend on the time zone are for the `_tz` functions. */
+        private fun convert(method: String, dt: Dt, text: String, precision: Int?): Dt {
+            val target = when (method) { "date" -> 'd'; "time" -> 't'; "time_tz" -> 'T'; "timestamp" -> 's'; else -> 'S' }
+            fun names(c: Char) = when (c) { 'd' -> "date"; 't' -> "time"; 'T' -> "timetz"; 's' -> "timestamp"; else -> "timestamptz" }
+            fun needZone(): Nothing = throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot convert value from ${dt.short} to ${names(target)} without time zone usage").also { it.hint = "Use *_tz() function for time zone support." }
+            fun notRecognized(): Nothing = throw JpErr("22031", "${method.substringBefore('_')} format is not recognized: \"$text\"")
+            fun rounded(t: java.time.LocalTime?): java.time.LocalTime? {
+                if (t == null || precision == null) return t
+                if (precision !in 0..6) throw JpErr("22023", "time precision must be between 0 and 6")
+                val unit = 1_000_000_000L / Math.pow(10.0, precision.toDouble()).toLong()
+                val nanos = t.toNanoOfDay(); val r = (nanos + unit / 2) / unit * unit
+                return java.time.LocalTime.ofNanoOfDay(Math.min(r, 86_399_999_999_999L).let { if (r >= 86_400_000_000_000L) 86_399_999_999_000L else it })
+            }
+            return when (target) {
+                'd' -> when (dt.kind) { 'd' -> dt; 's' -> Dt('d', dt.date, null, null); 'S' -> { val z = zone ?: needZone(); Dt('d', dt.instant().atZoneSameInstant(z).toLocalDate(), null, null) }; else -> notRecognized() }
+                't' -> when (dt.kind) { 't' -> Dt('t', null, rounded(dt.time), null); 's' -> Dt('t', null, rounded(dt.time), null)
+                    'T' -> { if (zone == null) needZone(); Dt('t', null, rounded(dt.time), null) }
+                    'S' -> { val z = zone ?: needZone(); Dt('t', null, rounded(dt.instant().atZoneSameInstant(z).toLocalTime()), null) }; else -> notRecognized() }
+                'T' -> when (dt.kind) { 'T' -> Dt('T', null, rounded(dt.time), dt.offset)
+                    't' -> { val z = zone ?: needZone(); Dt('T', null, rounded(dt.time), z.rules.getOffset(java.time.Instant.now())) }
+                    'S' -> Dt('T', null, rounded(dt.time), dt.offset)
+                    's' -> { val z = zone ?: needZone(); Dt('T', null, rounded(dt.time), z.rules.getOffset(dt.date!!.atTime(dt.time!!))) }; else -> notRecognized() }
+                's' -> when (dt.kind) { 's' -> Dt('s', dt.date, rounded(dt.time), null); 'd' -> Dt('s', dt.date, java.time.LocalTime.MIDNIGHT, null)
+                    'S' -> { val z = zone ?: needZone(); val l = dt.instant().atZoneSameInstant(z).toLocalDateTime(); Dt('s', l.toLocalDate(), rounded(l.toLocalTime()), null) }; else -> notRecognized() }
+                else -> when (dt.kind) { 'S' -> Dt('S', dt.date, rounded(dt.time), dt.offset)
+                    's' -> { val z = zone ?: needZone(); Dt('S', dt.date, rounded(dt.time), z.rules.getOffset(dt.date!!.atTime(dt.time!!))) }
+                    'd' -> { val z = zone ?: needZone(); Dt('S', dt.date, java.time.LocalTime.MIDNIGHT, z.rules.getOffset(dt.date!!.atStartOfDay())) }; else -> notRecognized() }
+            }
+        }
+
+        /** Two date or time values: of one type they compare directly; a date and a timestamp compare as timestamps; types that need the session time zone to be compared do so only in the `_tz` functions. */
+        private fun compareDt(op: String, x: Dt, y: Dt): Boolean? {
+            fun needZone(): Nothing = throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot convert value from ${x.short} to ${y.short} without time zone usage").also { it.hint = "Use *_tz() function for time zone support." }
+            val c: Int = when {
+                x.kind == y.kind -> when (x.kind) {
+                    'd' -> x.date!!.compareTo(y.date)
+                    't' -> x.time!!.compareTo(y.time)
+                    'T' -> x.time!!.toNanoOfDay().minus(x.offset!!.totalSeconds * 1_000_000_000L).compareTo(y.time!!.toNanoOfDay() - y.offset!!.totalSeconds * 1_000_000_000L)
+                    's' -> x.date!!.atTime(x.time!!).compareTo(y.date!!.atTime(y.time!!))
+                    else -> x.instant().toInstant().compareTo(y.instant().toInstant())
+                }
+                setOf(x.kind, y.kind) == setOf('d', 's') -> (x.date!!.atTime(x.time ?: java.time.LocalTime.MIDNIGHT)).compareTo(y.date!!.atTime(y.time ?: java.time.LocalTime.MIDNIGHT))
+                x.kind in "dsS" && y.kind in "dsS" -> {          // date or timestamp with a timestamp with time zone: needs the zone
+                    val z = zone ?: needZone()
+                    fun inst(d: Dt) = if (d.kind == 'S') d.instant().toInstant() else d.date!!.atTime(d.time ?: java.time.LocalTime.MIDNIGHT).atZone(z).toInstant()
+                    inst(x).compareTo(inst(y))
+                }
+                x.kind in "tT" && y.kind in "tT" -> if (zone == null) needZone() else throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "comparing time and time with time zone is not supported yet")
+                else -> return null          // a date and a time cannot be compared
+            }
+            return when (op) { "==" -> c == 0; "!=" -> c != 0; "<" -> c < 0; "<=" -> c <= 0; ">" -> c > 0; else -> c >= 0 }
+        }
+
         private fun starts(n: JP.Starts, cur: Json): Boolean? {
             val prefix = seq(n.prefix, cur).singleOrNull()
             if (prefix !is Json.Str) return null
@@ -517,7 +615,24 @@ internal object JsonPaths {
             fun refuse(): Nothing = throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "jsonpath item method .${n.name}() is not supported yet")
             fun onNumbers(f: (BigDecimal) -> BigDecimal) = unwrap(items).map { x -> if (x !is Json.Num) throw JpErr("22036", "jsonpath item method .${n.name}() can only be applied to a numeric value") else numJson(f(num(x))) }
             return when (n.name) {
-                "type" -> items.map { Json.Str(kindOf(it)) }
+                "type" -> items.map { Json.Str(dts[it]?.typeName ?: kindOf(it)) }
+                "date", "time", "time_tz", "timestamp", "timestamp_tz" -> {
+                    val precision = n.args.firstOrNull()?.let { ((it as JP.Lit).value as Json.Num).text.toInt() }
+                    unwrap(items).map { x ->
+                        if (x !is Json.Str) throw JpErr("22031", "jsonpath item method .${n.name}() can only be applied to a string")
+                        val dt = dts[x] ?: Dt.parse(x.value) ?: throw JpErr("22031", "${n.name.substringBefore('_')} format is not recognized: \"${x.value}\"")
+                        val out = convert(n.name, dt, x.value, precision)
+                        Json.Str(out.text()).also { dts[it] = out }
+                    }
+                }
+                "datetime" -> {
+                    if (n.args.isNotEmpty()) refuse()          // a template is not supported yet
+                    unwrap(items).map { x ->
+                        if (x !is Json.Str || dts.containsKey(x)) throw JpErr("22031", "jsonpath item method .datetime() can only be applied to a string")
+                        val dt = Dt.parse(x.value) ?: throw JpErr("22031", "datetime format is not recognized: \"${x.value}\"")
+                        Json.Str(dt.text()).also { dts[it] = dt }
+                    }
+                }
                 "size" -> items.map { x -> if (x is Json.Arr) Json.Num(x.elements.size.toString()) else if (lax) Json.Num("1") else throw JpErr("22039", "jsonpath item method .size() can only be applied to an array") }
                 "ceiling" -> onNumbers { it.setScale(0, RoundingMode.CEILING) }
                 "floor" -> onNumbers { it.setScale(0, RoundingMode.FLOOR) }
@@ -541,14 +656,20 @@ internal object JsonPaths {
                             if (r > limit || r < limit.negate().subtract(BigDecimal.ONE)) throw JpErr("22003", "argument \"${x.let { if (it is Json.Num) it.text else (it as Json.Str).value }}\" of jsonpath item method .${n.name}() is invalid for type ${n.name}"); numJson(r) }
                     }
                 }
-                "string" -> unwrap(items).map { x -> when (x) { is Json.Str -> x; is Json.Num -> Json.Str(x.text); is Json.Bool -> Json.Str(x.value.toString()); else -> throw JpErr("22036", "jsonpath item method .string() can only be applied to a boolean, string, numeric, or datetime value") } }
+                "string" -> unwrap(items).map { x -> when (x) { is Json.Str -> Json.Str(x.value); is Json.Num -> Json.Str(x.text); is Json.Bool -> Json.Str(x.value.toString()); else -> throw JpErr("22036", "jsonpath item method .string() can only be applied to a boolean, string, numeric, or datetime value") } }
                 "boolean" -> unwrap(items).map { x -> when (x) {
                     is Json.Bool -> x
                     is Json.Num -> Json.Bool(num(x).signum() != 0)
                     is Json.Str -> when (x.value.trim().lowercase()) { "t", "true", "yes", "on", "y", "1" -> Json.Bool(true); "f", "false", "no", "off", "n", "0" -> Json.Bool(false)
                         else -> throw JpErr("22036", "argument \"${x.value}\" of jsonpath item method .boolean() is invalid for type boolean") }
                     else -> throw JpErr("22036", "jsonpath item method .boolean() can only be applied to a boolean, string, or numeric value") } }
-                else -> refuse()          // datetime(), keyvalue() and the date and time conversions
+                "keyvalue" -> unwrap(items).flatMap { x ->
+                    if (x !is Json.Obj) throw JpErr("2203C", "jsonpath item method .keyvalue() can only be applied to an object")
+                    // `id` is the offset of the object inside the binary form of the document, which is only known here for the document itself (0)
+                    if (x !== root) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "jsonpath item method .keyvalue() on an object inside the document is not supported yet (its id is a storage offset)")
+                    x.fields.entries.map { (k, v) -> Json.Obj(linkedMapOf("id" to Json.Num("0"), "key" to Json.Str(k), "value" to v)) }
+                }
+                else -> refuse()          // datetime() and the date and time conversions
             }
         }
     }
@@ -558,9 +679,9 @@ internal object JsonPaths {
      */
     class JsonPathFailed : RuntimeException(null, null, false, false)
 
-    fun query(target: Json, path: JsonPathValue, vars: Json?, silent: Boolean): List<Json> {
+    fun query(target: Json, path: JsonPathValue, vars: Json?, silent: Boolean, zone: java.time.ZoneId? = null): List<Json> {
         if (vars != null && vars !is Json.Obj) throw PgException("22023", "\"vars\" argument is not an object").also { it.detail = "Jsonpath parameters should be encoded as key-value pairs of \"vars\" object." }
-        val ev = Ev(target, vars, path.lax)
+        val ev = Ev(target, vars, path.lax, zone)
         try { return ev.seq(path.root, null) }
         catch (e: JpErr) { if (silent) throw JsonPathFailed(); throw PgException(e.code, e.message ?: "jsonpath error") }
     }

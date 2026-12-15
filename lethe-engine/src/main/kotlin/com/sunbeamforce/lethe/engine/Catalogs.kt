@@ -342,6 +342,23 @@ internal object Catalogs {
     }
 
     private val regtypeArray = ArrayType(com.sunbeamforce.lethe.engine.types.RegObjType.RegType)
+    /** Extended statistics objects. */
+    private val pgStatisticExt = VirtualRelation("pg_catalog", "pg_statistic_ext", listOf(col("oid", oid), col("stxrelid", oid), col("stxname", Name), col("stxnamespace", oid), col("stxowner", oid), col("stxstattarget", Int4),
+        col("stxkeys", int2vec), col("stxkind", ArrayType(Text)), col("stxexprs"))) { s ->
+        s.db.allStatistics().map { o ->
+            arrayOf<Any?>(s.db.oidOf(o), relOid(s, o.table), o.name, namespaceOid(o.schema), ownerOid(s, o.owner), o.target ?: if (s.engine.version.major >= 17) null else -1,
+                o.columns.map { c -> (o.table.columnIndex(c) + 1).toShort() }, o.kinds.map { it.toString() }, if (o.exprs.isEmpty()) null else o.exprs.joinToString(", ") { Deparse.expr(it) })
+        }
+    }
+    /** What ANALYZE would collect for them: Lethe collects none, so the relation is always empty. */
+    private val pgStatisticExtData = VirtualRelation("pg_catalog", "pg_statistic_ext_data", listOf(col("stxoid", oid), col("stxdinherit", Bool), col("stxdndistinct"), col("stxddependencies"), col("stxdmcv"), col("stxdexpr"))) { _ -> emptyList() }
+    private val pgStatsExt = VirtualRelation("pg_catalog", "pg_stats_ext", listOf(col("schemaname", Name), col("tablename", Name), col("statistics_schemaname", Name), col("statistics_name", Name), col("statistics_owner", Name),
+        col("attnames", ArrayType(Name)), col("exprs", ArrayType(Text)), col("kinds", ArrayType(Text)), col("inherited", Bool), col("n_distinct"), col("dependencies"), col("most_common_vals", ArrayType(Text)),
+        col("most_common_val_nulls", ArrayType(Bool)), col("most_common_freqs", ArrayType(Float8)), col("most_common_base_freqs", ArrayType(Float8)))) { _ -> emptyList() }
+
+    /** Prepared transactions are disabled (`max_prepared_transactions = 0`), so the view is always empty. */
+    private val pgPreparedXacts = VirtualRelation("pg_catalog", "pg_prepared_xacts", listOf(col("transaction", Text), col("gid"), col("prepared", Timestamptz), col("owner", Name), col("database", Name))) { _ -> emptyList() }
+
     private val pgPreparedStatements = VirtualRelation("pg_catalog", "pg_prepared_statements", listOf(col("name"), col("statement"), col("prepare_time", Timestamptz), col("parameter_types", regtypeArray), col("result_types", regtypeArray),
         col("from_sql", Bool), col("generic_plans", Int8), col("custom_plans", Int8))) { s ->
         fun regs(types: List<PgType>?): List<Any?>? = types?.map { com.sunbeamforce.lethe.engine.types.PgReg(it.oid.toLong(), Functions.formatType(it.oid, -1)) }
@@ -662,7 +679,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val pgRelations = listOf(pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
+    private val pgRelations = listOf(pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum).associateBy { it.name }
     private val infoRelations = listOf(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }
