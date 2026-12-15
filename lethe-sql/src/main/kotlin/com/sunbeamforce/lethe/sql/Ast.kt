@@ -240,6 +240,13 @@ internal sealed interface Statement {
     data class Delete(val table: TableRef, val where: Expr?, val returning: List<SelectItem>, val using: List<FromItem> = emptyList(), val with: List<Cte> = emptyList(), val withRecursive: Boolean = false, val returningNames: Pair<String?, String?>? = null) : Statement
 
     data class Transaction(val kind: Kind, val savepoint: String? = null, val isolation: String? = null, val readOnly: Boolean? = null, val deferrable: Boolean? = null) : Statement { /** [savepoint] holds the identifier of PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. */ enum class Kind { BEGIN, COMMIT, ROLLBACK, SAVEPOINT, RELEASE, ROLLBACK_TO, PREPARE, COMMIT_PREPARED, ROLLBACK_PREPARED } }
+    /** An operator as `DROP OPERATOR` and `ALTER OPERATOR` name it: [left] or [right] is null for a prefix or postfix operator (`NONE`). */
+    data class OperatorRef(val name: QName, val left: TypeRef?, val right: TypeRef?)
+    /** `CREATE OPERATOR name (leftarg = ..., rightarg = ..., function = ..., ...)`; [options] are lower-cased names with their values as text (`true` for a bare flag). */
+    data class CreateOperator(val name: QName, val options: Map<String, String>) : Statement
+    data class DropOperator(val targets: List<OperatorRef>, val ifExists: Boolean, val cascade: Boolean) : Statement
+    /** `ALTER OPERATOR ... OWNER TO | SET SCHEMA`: [action] is OWNER or SCHEMA. */
+    data class AlterOperator(val target: OperatorRef, val action: String, val argument: String) : Statement
     /** `CREATE COLLATION [IF NOT EXISTS] name (option = value, ...)` or `... FROM existing` ([from]); [options] are lower-cased names with their values as text. */
     data class CreateCollation(val name: QName, val options: Map<String, String>, val from: QName?, val ifNotExists: Boolean) : Statement
     data class DropCollation(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean) : Statement

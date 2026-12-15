@@ -380,6 +380,9 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         val ownedBy = db.allTables().flatMap { t -> t.ownedSequences.map { it to t } }.toMap()
         for ((schema, q) in db.allSequences()) if (ownerName(q.owner) == role) out += (ownedBy[q]?.let { db.oidOf(it) - 0.5 } ?: db.oidOf(q).toDouble()) to "owner of sequence ${qualified(schema, q.name)}"
         for (f in db.allFunctions()) if (ownerName(f.owner) == role) out += db.oidOf(f).toDouble() to "owner of function ${qualified(f.schema, f.name)}(${f.inputParams.joinToString(",") { TypeSupport.display(it.type) }})"
+        for (o in db.allOperators()) if (ownerName(o.owner) == role) out += db.oidOf(o).toDouble() to "owner of operator ${qualified(o.schema, o.name)}(${listOfNotNull(o.left, o.right).joinToString(",") { TypeSupport.display(it) }})"
+        for (c in db.allCollations()) if (ownerName(c.owner) == role) out += db.oidOf(c).toDouble() to "owner of collation ${qualified(c.schema, c.name)}"
+        for (o in db.allStatistics()) if (ownerName(o.owner) == role) out += db.oidOf(o).toDouble() to "owner of statistics object ${qualified(o.schema, o.name)}"
         for (e in db.allEnums()) if (ownerName(e.owner) == role) out += db.oidOf(e).toDouble() to "owner of type ${qualified(e.schema, e.name)}"
         for (d in db.allDomains()) if (ownerName(d.owner) == role) out += db.oidOf(d).toDouble() to "owner of type ${qualified(d.schema, d.name)}"
         fun names(acl: List<AclEntry>?) = acl?.any { it.grantee == role || it.grantor == role } == true

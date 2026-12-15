@@ -405,7 +405,13 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
     private fun noOperator0(op: String, l: PgType, r: PgType?): Nothing =
         throw PgException(SqlState.UNDEFINED_FUNCTION, if (r == null) "operator does not exist: $op ${TypeSupport.display(l)}" else "operator does not exist: ${TypeSupport.display(l)} $op ${TypeSupport.display(r)}")
 
-    private fun unary(op: String, a: Bound): Bound {
+    private fun unary(op0: String, a: Bound): Bound {
+        var op = op0
+        if (op.startsWith("\u0001")) {
+            val (schema, bare) = op.substring(1).split("\u0001").let { it[0] to it[1] }
+            if (schema != "pg_catalog") { userOperator(op, null, a)?.let { return it }; noOperator0("$schema.$bare", a.type, null) }
+            op = bare
+        } else userOperator(op, null, a)?.let { return it }
         TextSearchSql.unary(this, op, a)?.let { return it }
         val x = if (a.type === UnknownType) coerce(a, Int4.takeIf { false } ?: NumericType.UNCONSTRAINED) else a
         if (x.type === Interval && op == "-") return fold(BCall(Interval, listOf(x), true, "-") { v, _ -> (v[0] as PgInterval).let { PgInterval(-it.months, -it.days, -it.micros) } })
@@ -415,11 +421,25 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         return when (op) {
             "-" -> fold(BCall(x.type, listOf(x), true, "-") { v, _ -> Arithmetic.neg(x.type, v[0]!!) })
             "+" -> x
-            else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "operator $op is not supported yet")
+            else -> if (op in postgresOperators) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "operator $op is not supported yet") else noOperator(op, a.type, null)
         }
     }
 
-    internal fun binary(op: String, l0: Bound, r0: Bound): Bound {
+    /** The call of a user-defined operator (`CREATE OPERATOR`) that [op] means for these operands, or null. */
+    private fun userOperator(op: String, l: Bound?, r: Bound): Bound? = PlScopes.session.get()?.operators?.bind(this, op, l, r)
+
+    /** The operators PostgreSQL has built in, by name: an operator outside this list that nothing defines does not exist (42883), one in it that Lethe lacks is not supported yet (0A000). */
+    private val postgresOperators = setOf("+", "-", "*", "/", "%", "^", "|/", "||/", "@", "&", "|", "#", "~", "<<", ">>", "=", "<>", "!=", "<", ">", "<=", ">=", "||", "@>", "<@", "&&", "<->", "->", "->>", "#>", "#>>", "?", "?|", "?&",
+        "@?", "@@", "-|-", "&<", "&>", "<<|", "|>>", "&<|", "|&>", "<^", ">^", "?#", "?-", "?|", "?-|", "?||", "~=", "@@@", "<%", "%>", "<<%", "%>>", "~*", "!~", "!~*", "~~", "~~*", "!~~", "!~~*", "#-", "<<=", ">>=", "~<~", "~>~", "~<=~", "~>=~", "^@", "<->>", "<<->", "<<->>", "&&&", "!!")
+
+    internal fun binary(op0: String, l0: Bound, r0: Bound): Bound {
+        var op = op0
+        if (op.startsWith("\u0001")) {          // OPERATOR(schema.op): a user operator of that schema, or for pg_catalog a built-in one
+            val (schema, bare) = op.substring(1).split("\u0001").let { it[0] to it[1] }
+            if (schema != "pg_catalog") { userOperator(op, l0, r0)?.let { return it }; noOperator0("$schema.$bare", l0.type, r0.type) }
+            if (bare !in postgresOperators) noOperator0("pg_catalog.$bare", l0.type, r0.type)
+            op = bare
+        } else userOperator(op, l0, r0)?.let { return it }
         BitFunctions.binary(this, op, l0, r0)?.let { return it }
         TimeTzFunctions.binary(this, op, l0, r0)?.let { return it }
         MoneyFunctions.binary(this, op, l0, r0)?.let { return it }
@@ -493,7 +513,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
                 val l = asText(l0); val r = asText(r0)
                 return fold(BCall(Text, listOf(l, r), true, op) { v, _ -> (v[0] as String) + (v[1] as String) })
             }
-            else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "operator $op is not supported yet")
+            else -> if (op in postgresOperators) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "operator $op is not supported yet") else noOperator(op, l0.type, r0.type)
         }
     }
 

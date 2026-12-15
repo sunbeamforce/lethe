@@ -493,6 +493,10 @@ internal class Ddl(private val s: EngineSession) {
             }
             if (matches.size > 1) throw PgException("42725", "function name \"${qn.name}\" is not unique").also { it.hint = "Specify the argument list to select the function unambiguously." }
             val fn = matches[0]
+            val ops = db.operatorsUsing(fn)
+            if (ops.isNotEmpty() && !st.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }}) because other objects depend on it")
+                .withDetail("operator ${ops.first().name}(${listOfNotNull(ops.first().left, ops.first().right).joinToString(",") { TypeSupport.display(it) }}) depends on function ${fn.name}(${fn.inputParams.joinToString(",") { TypeSupport.display(it.type) }})").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
+            for (u in ops) { db.removeOperator(u); s.undo += { db.addOperator(u) } }
             if (st.cascade) {          // the triggers and policies that call it go too
                 for (tb in db.allTables()) {
                     val trs = tb.triggers.filter { it.function === fn }; if (trs.isNotEmpty()) { tb.triggers.removeAll(trs); s.undo += { tb.triggers.addAll(trs) } }

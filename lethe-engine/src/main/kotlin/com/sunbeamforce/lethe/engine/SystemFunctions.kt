@@ -128,9 +128,11 @@ internal object SystemFunctions {
                 BCall(Text, keyArgs, true, name) { v, c ->
                     val s = c.env as EngineSession
                     val t = tableByOid(c, v[0] as Long)
+                    val oper = if (args.size == 2 && v[1] == "pg_operator") s.db.allOperators().firstOrNull { s.db.oidOf(it) == (v[0] as Long) } else null
                     val coll = if (args.size == 2 && v[1] == "pg_collation") s.db.allCollations().firstOrNull { s.db.oidOf(it) == (v[0] as Long) } else null
                     val stat = if (args.size == 2 && v[1] == "pg_statistic_ext") s.db.allStatistics().firstOrNull { s.db.oidOf(it) == (v[0] as Long) } else null
                     when {
+                        oper != null -> s.db.comments["OBJECT_OPERATOR:" + s.db.oidOf(oper)]
                         coll != null -> s.db.comments["OBJECT_COLLATION:" + s.db.oidOf(coll)]
                         stat != null -> s.db.comments["OBJECT_STATISTIC_EXT:" + s.db.oidOf(stat)]
                         t == null -> null

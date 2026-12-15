@@ -174,7 +174,7 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
         "+", "-", "||" -> Prec.ADD
         "*", "/", "%" -> Prec.MUL
         "^" -> Prec.UNARY
-        else -> no("the operator $op")
+        else -> if (s.db.allOperators().any { it.name == op }) Prec.ADD else no("the operator $op")
     }
 
     /** [want] is the type a bare literal takes from its place (the other side of a comparison): a string literal is written with it. */
