@@ -59,6 +59,48 @@ internal object RegistryTypes {
             r[o]!!.toLong() to if (counts[name]!! > 1) (if (r[ns] == "11") "pg_catalog" else "information_schema") + "." + name else name }
     }[oid]
 
+    /** A built-in function as the registry has it, by column name. */
+    class BuiltinFunction(val columns: Map<String, String?>) { fun text(c: String): String? = columns[c]; val oid: Long get() = columns.getValue("oid")!!.toLong(); val name: String get() = columns.getValue("proname")!! }
+
+    private val functionIndex = ConcurrentHashMap<Int, Pair<Map<String, List<BuiltinFunction>>, Map<Long, BuiltinFunction>>>()
+    private fun functions(major: Int) = functionIndex.getOrPut(major) {
+        val p = Registry.rows("pg_proc", major)
+        val all = p.rows.map { r -> BuiltinFunction(p.columns.indices.associate { p.columns[it] to r[it] }) }
+        all.groupBy { it.name } to all.associateBy { it.oid }
+    }
+    fun functionsNamed(major: Int, name: String): List<BuiltinFunction> = functions(major).first[name].orEmpty()
+    fun functionByOid(major: Int, oid: Long): BuiltinFunction? = functions(major).second[oid]
+
+    private val typeIndex = ConcurrentHashMap<Int, Map<String, Long>>()
+    /** The oid of a built-in type by its catalog name (`int4`, `_int4`, `pg_node_tree`), or null. */
+    fun typeOidByName(major: Int, name: String): Long? = typeIndex.getOrPut(major) {
+        val t = Registry.rows("pg_type", major); val o = t.column("oid"); val n = t.column("typname"); val ns = t.column("typnamespace")
+        t.rows.filter { it[ns] == "11" }.associate { it[n]!! to it[o]!!.toLong() }
+    }[name]
+
+    /** A built-in type as `format_type` writes it. */
+    fun typeName(major: Int, id: Long): String {
+        Functions.formatType(id.toInt(), -1).takeIf { it != "unknown" }?.let { return it }
+        val t = Registry.rows("pg_type", major)
+        val row = t.rows.firstOrNull { it[t.column("oid")]!!.toLong() == id } ?: return id.toString()
+        val elem = row[t.column("typelem")]!!.toLong(); val name = row[t.column("typname")]!!
+        return if (name.startsWith("_") && elem != 0L) typeName(major, elem) + "[]" else name
+    }
+
+    /** The name of a built-in type's output function, by the type's oid. */
+    fun typeOutput(major: Int, typeOid: Long): String? {
+        val t = Registry.rows("pg_type", major); val o = t.column("oid"); val out = t.column("typoutput")
+        val row = t.rows.firstOrNull { it[o]!!.toLong() == typeOid } ?: return null
+        return functionByOid(major, row[out]!!.toLong())?.name
+    }
+
+    private val alignments = ConcurrentHashMap<Int, Map<Long, Pair<String, String>>>()
+    /** `typalign` and `typstorage` of a built-in type, by oid. */
+    fun alignAndStorage(major: Int, typeOid: Long): Pair<String, String>? = alignments.getOrPut(major) {
+        val t = Registry.rows("pg_type", major); val o = t.column("oid"); val a = t.column("typalign"); val st = t.column("typstorage")
+        t.rows.associate { it[o]!!.toLong() to (it[a]!! to it[st]!!) }
+    }[typeOid]
+
     fun rows(relation: String, major: Int): List<Array<Any?>> = typed.getOrPut(relation to major) {
         val r: RegistryRows = Registry.rows(relation, major)
         val types = r.types.map { typeOf(it) }

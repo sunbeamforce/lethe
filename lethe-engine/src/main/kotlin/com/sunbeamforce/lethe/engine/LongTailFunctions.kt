@@ -226,7 +226,7 @@ internal object LongTailFunctions {
                 val session = PlScopes.session.get()
                 BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->
                     val db = (c.env as EngineSession).db
-                    val fn = db.allFunctions().firstOrNull { db.oidOf(it) == (v[0] as Long) } ?: return@BCall null
+                    val fn = db.allFunctions().firstOrNull { db.oidOf(it) == (v[0] as Long) } ?: return@BCall RegistryTypes.functionByOid(PostgresVersion.default.major, v[0] as Long)?.let { Definitions.builtin(it, name) }
                     when (name) {
                         "pg_get_functiondef" -> Definitions.functionDef(fn)
                         "pg_get_function_arguments" -> Definitions.arguments(fn)

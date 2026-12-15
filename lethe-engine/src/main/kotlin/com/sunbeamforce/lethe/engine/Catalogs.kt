@@ -58,7 +58,7 @@ internal object Catalogs {
         "typnotnull", "typbasetype", "typtypmod", "typndims", "typcollation", "typacl")
 
     private fun userTypeRows(s: EngineSession): List<Array<Any?>> {
-        return withTypeAcls(s, emptyList<Array<Any?>>() + (if (s.db.extensions.containsKey("ltree")) listOf(arrayOf<Any?>(LtreeType.oid.toLong(), "ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtreeType.ARRAY_OID.toLong(), "ltree_in", "ltree_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtreeType.ARRAY_OID.toLong(), "_ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtreeType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
+        val base = withTypeAcls(s, emptyList<Array<Any?>>() + (if (s.db.extensions.containsKey("ltree")) listOf(arrayOf<Any?>(LtreeType.oid.toLong(), "ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtreeType.ARRAY_OID.toLong(), "ltree_in", "ltree_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtreeType.ARRAY_OID.toLong(), "_ltree", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtreeType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(LqueryType.oid.toLong(), "lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LqueryType.ARRAY_OID.toLong(), "lquery_in", "lquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LqueryType.ARRAY_OID.toLong(), "_lquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(LtxtqueryType.oid.toLong(), "ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, LtxtqueryType.ARRAY_OID.toLong(), "ltxtquery_in", "ltxtquery_out", false, 0L, -1, 0, 0L), arrayOf<Any?>(LtxtqueryType.ARRAY_OID.toLong(), "_ltxtquery", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, LtxtqueryType.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + (if (s.db.extensions.containsKey("hstore")) listOf(
             arrayOf<Any?>(Hstore.oid.toLong(), "hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, Hstore.ARRAY_OID.toLong(), "hstore_in", "hstore_out", false, 0L, -1, 0, 0L),
@@ -67,18 +67,43 @@ internal object Catalogs {
             arrayOf<Any?>(Citext.ARRAY_OID.toLong(), "_citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Citext.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + s.db.allEnums().flatMap { e -> listOf(
             arrayOf<Any?>(e.oid.toLong(), e.name, namespaceOid(e.schema), ownerOid(s, e.owner), 4.toShort(), true, "e", "E", false, true, ",", 0L, 0L, e.arrayOid.toLong(), "enum_in", "enum_out", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(e.arrayOid.toLong(), "_" + e.name, namespaceOid(e.schema), ownerOid(s, e.owner), (-1).toShort(), false, "b", "A", false, true, ",", 0L, e.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) } +
-        s.db.allDomains().map { d -> arrayOf<Any?>(d.domainOid.toLong(), d.name, namespaceOid(d.schema), ownerOid(s, d.owner), d.typlen.toShort(), d.typlen in 1..8, "d", typeCategory(d.base), false, true, ",", 0L, 0L, 0L, "domain_in", "domain_out", d.notNull, typeOidOf(d.base).toLong(), -1, 0, 0L) })
+        s.db.allDomains().map { d -> arrayOf<Any?>(d.domainOid.toLong(), d.name, namespaceOid(d.schema), ownerOid(s, d.owner), d.typlen.toShort(), d.typlen in 1..8, "d", typeCategory(d.base), false, true, ",", 0L, 0L, s.db.oidOf(Pair(d, "array")), "domain_in", "domain_out", d.notNull, typeOidOf(d.base).toLong(), -1, 0, 0L) })
+
+        val composites = s.db.allComposites().flatMap { c ->
+            val oid = s.db.oidOf(c); val array = s.db.oidOf(Pair(c, "array")); val ns = namespaceOid(c.schema)
+            listOf(arrayOf<Any?>(oid, c.typeName, ns, 10L, (-1).toShort(), false, "c", "C", false, true, ",", s.db.oidOf(Pair(c, "relation")), 0L, array, "record_in", "record_out", false, 0L, -1, 0, 0L, null),
+                arrayOf<Any?>(array, "_" + c.typeName, ns, 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, oid, 0L, "array_in", "array_out", false, 0L, -1, 0, 0L, null))
+        }
+        val ranges = s.db.allCustomRanges().flatMap { r ->
+            val ns = namespaceOid(r.schema); val m = r.multirange
+            listOf(arrayOf<Any?>(r.oid.toLong(), r.name, ns, 10L, (-1).toShort(), false, "r", "R", false, true, ",", 0L, 0L, r.arrayOid.toLong(), "range_in", "range_out", false, 0L, -1, 0, 0L, null),
+                arrayOf<Any?>(r.arrayOid.toLong(), "_" + r.name, ns, 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, r.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L, null),
+                arrayOf<Any?>(m.oid.toLong(), m.name, ns, 10L, (-1).toShort(), false, "m", "R", false, true, ",", 0L, 0L, m.arrayOid.toLong(), "multirange_in", "multirange_out", false, 0L, -1, 0, 0L, null),
+                arrayOf<Any?>(m.arrayOid.toLong(), "_" + m.name, ns, 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, m.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L, null))
+        }
+        val domainArrays = s.db.allDomains().map { d ->
+            arrayOf<Any?>(s.db.oidOf(Pair(d, "array")), "_" + d.name, namespaceOid(d.schema), ownerOid(s, d.owner), (-1).toShort(), false, "b", "A", false, true, ",", 0L, d.domainOid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L, null)
+        }
+        return base + composites + ranges + domainArrays
     }
 
     /** The types: PostgreSQL's built-in ones from the registry, and the extension, enum, domain, composite and range types of the database. */
     private val types = RegistryBackedRelation("pg_type") { s, _ ->
+        val compositeOids = s.db.allComposites().map { s.db.oidOf(it) }.toSet()
         userTypeRows(s).map { r ->
             val m = HashMap<String, Any?>()
             for ((i, n) in typeRowColumns.withIndex()) m[n] = r.getOrNull(i)
             for (n in listOf("typinput", "typoutput")) m[n] = PgReg(0L, m[n] as String)
+            if (m["typtype"] == "d") RegistryTypes.typeOutput(PostgresVersion.default.major, m["typbasetype"] as Long)?.let { m["typoutput"] = PgReg(0L, it) }          // a domain writes its values with its base type's output function
             val kind = m["typtype"] as String; val array = m["typcategory"] == "A"
             m["typsubscript"] = PgReg(0L, if (array) "array_subscript_handler" else "-"); m["typreceive"] = PgReg(0L, "-"); m["typsend"] = PgReg(0L, "-"); m["typmodin"] = PgReg(0L, "-"); m["typmodout"] = PgReg(0L, "-"); m["typanalyze"] = PgReg(0L, "-")
-            m["typalign"] = "i"; m["typstorage"] = if (kind == "e") "p" else "x"
+            val alignOf = RegistryTypes.alignAndStorage(PostgresVersion.default.major, ((if (kind == "d") m["typbasetype"] else m["typelem"]) as? Long) ?: 0L)
+            when (kind) {
+                "c" -> { m["typalign"] = "d"; m["typstorage"] = "x" }
+                "e" -> { m["typalign"] = "i"; m["typstorage"] = "p" }
+                "d" -> { m["typalign"] = alignOf?.first ?: "i"; m["typstorage"] = alignOf?.second ?: "x" }
+                else -> { m["typalign"] = if (array && (alignOf?.first == "d" || m["typelem"] in compositeOids)) "d" else "i"; m["typstorage"] = "x" }
+            }
             m
         }
     }
@@ -283,7 +308,7 @@ internal object Catalogs {
         val user = s.db.allFunctions().sortedWith(compareBy({ it.schema }, { it.name }, { it.signature })).map { f ->
             val ins = f.inputParams
             val setReturning = f.returnKind == ReturnKind.SET_SCALAR || f.returnKind == ReturnKind.SET_ROWS
-            val hasOut = f.params.any { it.mode == "OUT" || it.mode == "INOUT" || it.mode == "TABLE" }
+            val hasOut = f.params.any { it.mode != "IN" }          // OUT, INOUT, TABLE and VARIADIC parameters make the server write the modes
             val modeChars = f.params.map { when (it.mode) { "OUT" -> "o"; "INOUT" -> "b"; "VARIADIC" -> "v"; "TABLE" -> "t"; else -> "i" } }
             val retOid = when (f.returnKind) { ReturnKind.VOID -> 2278L; ReturnKind.TRIGGER -> 2279L; ReturnKind.SET_ROWS -> 2249L; else -> f.returnType?.let { typeOidOf(it) } ?: 2278L }
             mapOf("oid" to s.db.oidOf(f), "proname" to f.name, "pronamespace" to namespaceOid(f.schema), "proowner" to ownerOid(s, f.owner), "prolang" to (lang[f.language] ?: if (f.language == "sql") 14L else lang["plpgsql"] ?: 0L),
@@ -295,8 +320,23 @@ internal object Catalogs {
                 "proacl" to aclText(f.acl), "proconfig" to f.config.map { "${it.first}=${it.second}" }.takeIf { it.isNotEmpty() })
         }
         val aggregates = s.db.allAggregates().map { a -> aggregateProc(s, a) }
-        user + aggregates
+        val constructors = s.db.allCustomRanges().flatMap { r -> rangeConstructors(s, r) }
+        user + aggregates + constructors
     }
+    /** The functions CREATE TYPE ... AS RANGE makes: the range constructors with two and three arguments and the three multirange constructors. */
+    private fun rangeConstructors(s: EngineSession, r: RangeType): List<Map<String, Any?>> {
+        val ns = namespaceOid(r.schema); val sub = typeOidOf(r.subtype); val m = r.multirange
+        fun base(oid: Long, name: String, nargs: Int, ret: Long, strict: Boolean, src: String, args: List<Long>) = mapOf("oid" to oid, "proname" to name, "pronamespace" to ns, "proowner" to 10L, "prolang" to 12L, "procost" to 1f, "prorows" to 0f,
+            "provariadic" to 0L, "prosupport" to PgReg(0L, "-"), "prokind" to "f", "prosecdef" to false, "proleakproof" to false, "proisstrict" to strict, "proretset" to false, "provolatile" to "i", "proparallel" to "s",
+            "pronargs" to nargs.toShort(), "pronargdefaults" to 0.toShort(), "prorettype" to ret, "proargtypes" to VectorType.of(args), "prosrc" to src)
+        return listOf(
+            base(s.db.oidOf(Pair(r, "ctor2")), r.name, 2, r.oid.toLong(), false, "range_constructor2", listOf(sub, sub)),
+            base(s.db.oidOf(Pair(r, "ctor3")), r.name, 3, r.oid.toLong(), false, "range_constructor3", listOf(sub, sub, 25L)),
+            base(s.db.oidOf(Pair(m, "ctor0")), m.name, 0, m.oid.toLong(), true, "multirange_constructor0", emptyList()),
+            base(s.db.oidOf(Pair(m, "ctor1")), m.name, 1, m.oid.toLong(), true, "multirange_constructor1", listOf(r.oid.toLong())),
+            base(s.db.oidOf(Pair(m, "ctor2")), m.name, 1, m.oid.toLong(), true, "multirange_constructor2", listOf(r.arrayOid.toLong())) + mapOf("provariadic" to r.oid.toLong(), "proallargtypes" to listOf(r.arrayOid.toLong()), "proargmodes" to listOf("v")))
+    }
+
     private fun aggregateProc(s: EngineSession, a: UserAggregate): Map<String, Any?> = mapOf("oid" to s.db.oidOf(a), "proname" to a.name, "pronamespace" to namespaceOid(a.schema), "proowner" to 10L, "prolang" to 12L, "procost" to 1f,
         "prorows" to 0f, "provariadic" to 0L, "prosupport" to PgReg(0L, "-"), "prokind" to "a", "prosecdef" to false, "proleakproof" to false, "proisstrict" to false, "proretset" to false, "provolatile" to "i", "proparallel" to "u",
         "pronargs" to a.argTypes.size.toShort(), "pronargdefaults" to 0.toShort(), "prorettype" to typeOidOf(a.stateType), "proargtypes" to VectorType.of(a.argTypes.map { typeOidOf(it) }), "prosrc" to "aggregate_dummy")

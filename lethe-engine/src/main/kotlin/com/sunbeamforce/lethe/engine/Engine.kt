@@ -742,11 +742,35 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     /** The `reg*` input functions: looks an object up by name and returns its oid with the name PostgreSQL prints. */
+    /** `'name'::regproc` and `'name(types)'::regprocedure`: a function the user made, else a built-in one (the registry). Extension functions are not in the registry yet, so while an extension is installed an unknown name is accepted as before. */
+    private fun procedureNamed(withArgs: Boolean, text: String): PgReg {
+        val open = text.indexOf('(')
+        val written = if (withArgs && open >= 0) text.substring(0, open).trim() else text.trim()
+        val argTypes: List<Long>? = if (withArgs && open >= 0) text.substring(open + 1, text.lastIndexOf(')').takeIf { it > open } ?: text.length).split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { Catalogs.typeOidOf(resolveTypeName(it) ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"$it\" does not exist")) } else null
+        val parts = QualifiedNames.parse(written)
+        val name = parts.last(); val schema = if (parts.size == 2) parts[0] else null
+        val major = PostgresVersion.default.major
+        fun oidsOf(f: UserFunction) = f.inputParams.map { Catalogs.typeOidOf(it.type) }
+        val users = (if (schema != null) listOf(schemaFor(schema)) else relationPath()).flatMap { db.functionsNamed(it, name) }.filter { argTypes == null || oidsOf(it) == argTypes }
+        val builtins = if (schema == null || schema == "pg_catalog") RegistryTypes.functionsNamed(major, name).filter { b -> argTypes == null || (b.text("proargtypes") ?: "").split(' ').filter { it.isNotEmpty() }.map { it.toLong() } == argTypes } else emptyList()
+        val total = users.size + builtins.size
+        if (total > 1 && !withArgs) throw PgException("42725", "more than one function named \"$name\"")
+        users.firstOrNull()?.let { f -> return PgReg(db.oidOf(f), if (withArgs) name + "(" + f.inputParams.joinToString(",") { TypeSupport.display(it.type) } + ")" else name) }
+        builtins.firstOrNull()?.let { b ->
+            val shown = if (withArgs) name + "(" + (b.text("proargtypes") ?: "").split(' ').filter { it.isNotEmpty() }.joinToString(",") { RegistryTypes.typeName(major, it.toLong()) } + ")" else name
+            return PgReg(b.oid, shown) }
+        if (db.extensions.keys.any { it != "plpgsql" }) return PgReg(16384L + (text.hashCode().toLong() and 0xFFFFF), text.removePrefix("pg_catalog.").removePrefix("public."))
+        throw PgException(SqlState.UNDEFINED_FUNCTION, "function \"$text\" does not exist")
+    }
+
     internal fun regObject(kind: String, text: String): PgReg = when (kind) {
         "regtype" -> {
-            val t = try { resolveTypeName(text) } catch (e: PgException) { null } ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"$text\" does not exist")
-            PgReg(Catalogs.typeOidOf(t), TypeSupport.display(t))
+            val t = try { resolveTypeName(text) } catch (e: PgException) { null }
+            if (t != null) PgReg(Catalogs.typeOidOf(t), TypeSupport.display(t))
+            else RegistryTypes.typeOidByName(PostgresVersion.default.major, text.trim())?.let { PgReg(it, RegistryTypes.typeName(PostgresVersion.default.major, it)) }          // `_int4`, `pg_node_tree`: a catalog name
+                ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"$text\" does not exist")
         }
+        "regproc", "regprocedure" -> procedureNamed(kind == "regprocedure", text)
         "regnamespace" -> {
             val n = text.removeSurrounding("\"")
             if (!(db.hasSchema(n) || n == "pg_catalog" || n == "information_schema")) throw PgException("3F000", "schema \"$n\" does not exist")
@@ -777,7 +801,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
 
     internal fun regName(kind: String, oid: Long): String? = when (kind) {
-        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) } ?: userTypeNamed(oid)
+        "regtype" -> PgTypes.byOid(oid.toInt())?.let { TypeSupport.display(it) } ?: userTypeNamed(oid) ?: RegistryTypes.typeName(PostgresVersion.default.major, oid).takeIf { it != oid.toString() }
         "regnamespace" -> db.schemaNames().firstOrNull { Catalogs.namespaceOid(it) == oid }
         "regrole" -> if (oid == 10L) userName else if (oid == 6171L) "pg_database_owner" else db.roleNameOf(oid)
         "regcollation" -> Collations.nameOf(oid)?.let { Library.quoteIdent(it) }
@@ -790,7 +814,15 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
 
     /** The name of the enum, domain, composite or range type with this oid, as `regtype` prints it. */
     private fun userTypeNamed(oid: Long): String? {
-        val t: PgType? = db.allEnums().firstOrNull { it.oid.toLong() == oid } ?: db.allDomains().firstOrNull { it.oid.toLong() == oid }
+        db.allComposites().firstOrNull { db.oidOf(it) == oid }?.let { return it.typeName }
+        db.allComposites().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return it.typeName + "[]" }
+        db.allCustomRanges().firstOrNull { it.oid.toLong() == oid }?.let { return it.name }
+        db.allCustomRanges().firstOrNull { it.multirange.oid.toLong() == oid }?.let { return it.multirange.name }
+        db.allCustomRanges().firstOrNull { it.multirange.arrayOid.toLong() == oid }?.let { return it.multirange.name + "[]" }
+        db.allCustomRanges().firstOrNull { it.arrayOid.toLong() == oid }?.let { return it.name + "[]" }
+        db.allDomains().firstOrNull { db.oidOf(Pair(it, "array")) == oid }?.let { return it.name + "[]" }
+        db.allEnums().firstOrNull { it.arrayOid.toLong() == oid }?.let { return it.name + "[]" }
+        val t: PgType? = db.allEnums().firstOrNull { it.oid.toLong() == oid } ?: db.allDomains().firstOrNull { it.domainOid.toLong() == oid }
         return t?.let { TypeSupport.display(it) }
     }
 

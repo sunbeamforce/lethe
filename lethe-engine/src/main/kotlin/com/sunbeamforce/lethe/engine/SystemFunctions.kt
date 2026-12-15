@@ -121,6 +121,8 @@ internal object SystemFunctions {
                     try { type.parse(v[0] as String, c.env.session); true } catch (e: PgException) { false }
                 } }
             "to_regtype" -> { arity(1); BCall(RegObjType.RegType, listOf(text(0)), true, name) { v, c -> try { (c.env as EngineSession).regObject("regtype", v[0] as String) } catch (e: PgException) { null } } }
+            "to_regproc", "to_regprocedure" -> { arity(1); BCall(RegObjType.RegProc, listOf(text(0)), true, name) { v, c ->
+                try { (c.env as EngineSession).regObject(if (name == "to_regproc") "regproc" else "regprocedure", v[0] as String) } catch (e: PgException) { if (e.sqlState == SqlState.UNDEFINED_FUNCTION) null else throw e } } }
             "to_regnamespace" -> { arity(1); BCall(RegObjType.RegNamespace, listOf(text(0)), true, name) { v, c -> try { (c.env as EngineSession).regObject("regnamespace", v[0] as String) } catch (e: PgException) { null } } }
             "to_regrole" -> { arity(1); BCall(RegObjType.RegRole, listOf(text(0)), true, name) { v, c -> try { (c.env as EngineSession).regObject("regrole", v[0] as String) } catch (e: PgException) { null } } }
             "obj_description", "col_description", "shobj_description" -> { if (args.size !in 1..2) noFn(name, args)
