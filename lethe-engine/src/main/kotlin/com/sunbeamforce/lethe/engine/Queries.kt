@@ -375,6 +375,8 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         val f = if (f0.call.name.name in SrfRewrites.names) f0.copy(call = SrfRewrites.rewrite(f0.call), alias = f0.alias ?: f0.call.name.name, columnAliases = if (f0.call.name.name == "each" && f0.columnAliases.isEmpty()) listOf("key", "value") else f0.columnAliases) else f0
         val name = f.call.name.name
         val argScope = if (outer == null) Scope.EMPTY else Scope.EMPTY.withParent(outer)
+        RecordFunctions.plan(s, f, a, argScope)?.let { return it }
+        if (f.columnDefs.isNotEmpty()) throw PgException(SqlState.SYNTAX_ERROR, "a column definition list is only allowed for functions returning \"record\"")
         s.db.functionsNamed(f.call.name.schema ?: "public", name).takeIf { it.isNotEmpty() }?.let { cands ->
             val (fn, bound) = UserFunctions.resolve(a, cands, f.call.args.map { a.bind(it, argScope) }, f.call.variadic) ?: throw PgException(SqlState.UNDEFINED_FUNCTION, "function $name does not exist")
             val composite = fn.returnKind == ReturnKind.SCALAR && fn.returnType is RecordType

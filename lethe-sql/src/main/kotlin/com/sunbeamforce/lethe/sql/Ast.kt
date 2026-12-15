@@ -84,7 +84,8 @@ internal data class TableRef(val name: QName, val alias: String?, val sample: Ta
 /** A table function in FROM, e.g. `generate_series(1, 5) AS g(n)`. */
 internal data class FunctionRef(val call: Expr.Call, val alias: String?, val columnAliases: List<String>, val lateral: Boolean = false,
     /** `WITH ORDINALITY`: a numbering column is added. */ val ordinality: Boolean = false,
-    /** `ROWS FROM (f(), g())`: all the calls (the first is also [call]); empty for a single plain call. */ val rowsFrom: List<Expr.Call> = emptyList()) : FromItem
+    /** `ROWS FROM (f(), g())`: all the calls (the first is also [call]); empty for a single plain call. */ val rowsFrom: List<Expr.Call> = emptyList(),
+    /** `AS alias(column type, ...)`: the columns of a function that returns `record`. */ val columnDefs: List<Pair<String, TypeRef>> = emptyList()) : FromItem
 
 internal enum class LockStrength { UPDATE, NO_KEY_UPDATE, SHARE, KEY_SHARE }
 internal enum class LockWait { WAIT, NOWAIT, SKIP_LOCKED }

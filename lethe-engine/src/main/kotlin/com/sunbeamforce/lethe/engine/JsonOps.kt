@@ -532,7 +532,7 @@ internal object JsonOps {
         else -> compactText(toJson(v, type, session))
     }
 
-    private fun compactText(j: Json): String = when (j) {
+    internal fun compactText(j: Json): String = when (j) {
         is Json.Obj -> if (j.sql) compact(j) else j.fields.entries.joinToString(", ", "{", "}") { (k, v) -> jb(Json.Str(k)) + " : " + compactText(v) }
         is Json.Arr -> if (j.sql) compact(j) else j.elements.joinToString(", ", "[", "]") { compactText(it) }
         else -> jb(j)

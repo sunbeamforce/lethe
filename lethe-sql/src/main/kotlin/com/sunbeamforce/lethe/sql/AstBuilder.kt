@@ -958,14 +958,14 @@ internal object AstBuilder {
                 SubSelect(select(r["subquery"]!!["SelectStmt"]!!), r["alias"]?.get("aliasname")?.str, strings(r["alias"]?.get("colnames")), r["lateral"]?.let { it is Json.Bool && it.value } ?: false)
             }
             "RangeFunction" -> {
-                if (r["coldeflist"] != null) unsupported("column definition list of a table function", r)
+                val columnDefs = r["coldeflist"]?.items?.map { c -> val cd = c["ColumnDef"]!!; cd["colname"]!!.str!! to typeRef(cd["typeName"]!!) } ?: emptyList()
                 val ordinality = r["ordinality"]?.let { it is Json.Bool && it.value } == true
                 val rowsFrom = r["is_rowsfrom"]?.let { it is Json.Bool && it.value } == true
                 val calls = r["functions"]!!.items.map { f1 ->
                     f1["List"]!!["items"]!!.items.getOrNull(1)?.let { cd -> if (cd is Json.Obj && cd.fields.isNotEmpty()) unsupported("column definition list of a table function", r) }
                     expr(f1["List"]!!["items"]!![0]!!) as? Expr.Call ?: unsupported("table function expression", r)
                 }
-                FunctionRef(calls[0], r["alias"]?.get("aliasname")?.str, strings(r["alias"]?.get("colnames")), r["lateral"]?.let { it is Json.Bool && it.value } ?: false, ordinality, if (rowsFrom) calls else emptyList())
+                FunctionRef(calls[0], r["alias"]?.get("aliasname")?.str, strings(r["alias"]?.get("colnames")), r["lateral"]?.let { it is Json.Bool && it.value } ?: false, ordinality, if (rowsFrom) calls else emptyList(), columnDefs)
             }
             "JoinExpr" -> {
                 if (r["isNatural"]?.let { it is Json.Bool && it.value } == true) unsupported("NATURAL JOIN", r)
