@@ -100,7 +100,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         val visible = try { relationOid(Library.quoteIdent(name)) == oid } catch (e: PgException) { false }
         return (if (visible) "" else Library.quoteIdent(schema) + ".") + Library.quoteIdent(name)
     }
-    private val userTypeLookup: (String) -> PgType? = { n -> db.enumType(n) ?: db.domainType(n) ?: db.compositeType(n) ?: db.rangeTypeNamed(n) ?: (if (n == "citext" && db.extensions.containsKey("citext")) Citext else null) }
+    private val userTypeLookup: (String) -> PgType? = { n -> db.enumType(n) ?: db.domainType(n) ?: db.compositeType(n) ?: db.rangeTypeNamed(n) ?: (if (n == "citext" && db.extensions.containsKey("citext")) Citext else if (n == "hstore" && db.extensions.containsKey("hstore")) Hstore else null) }
     /** Makes this session the one whose statement runs on the current thread (for what it can see of uncommitted DDL and of user-defined types). */
     private fun enter() { db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this) }
 

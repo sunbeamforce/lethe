@@ -430,6 +430,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         if (op in rowOps && (Rows.isRow(l0) || l0 is BRowSubquery) && (Rows.isRow(r0) || r0 is BRowSubquery)) return Rows.compare(this, op, Rows.fields(l0), Rows.fields(r0))
         if (op in rowOps && (l0.type is RecordType || r0.type is RecordType)) return recordCompare(op, l0, r0)
         Trigrams.binary(this, op, l0, r0)?.let { return it }
+        Hstores.binary(this, op, l0, r0)?.let { return it }
         if (TextSearchSql.handlesBinary(op, l0.type, r0.type)) return TextSearchSql.binary(this, op, l0, r0)
         if (JsonOps.handlesBinary(op, l0.type, r0.type)) return JsonOps.binary(this, op, l0, r0)
         when (op) {
@@ -496,7 +497,7 @@ internal class Analyzer(internal val session: Session, val paramTypes: MutableMa
         }
     }
 
-    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts") + JsonOps.srfNames
+    private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
 
     private fun srfCall(e0: Expr.Call, scope: Scope): Bound {
         val e = SrfRewrites.rewrite(e0)

@@ -210,10 +210,13 @@ internal object LongTailFunctions {
 
 /** Set-returning functions that are another one in disguise: `string_to_table(s, d)` is `unnest(string_to_array(s, d))`, `generate_subscripts(a, n)` counts from `array_lower` to `array_upper`. */
 internal object SrfRewrites {
-    val names = setOf("string_to_table", "generate_subscripts")
+    val names = setOf("string_to_table", "generate_subscripts", "skeys", "svals", "each")
     fun rewrite(e: com.sunbeamforce.lethe.sql.Expr.Call): com.sunbeamforce.lethe.sql.Expr.Call {
         fun call(n: String, vararg args: com.sunbeamforce.lethe.sql.Expr) = com.sunbeamforce.lethe.sql.Expr.Call(com.sunbeamforce.lethe.sql.QName(null, n), args.toList())
         return when (e.name.name) {
+            "each" -> if (e.args.size == 1) call("unnest", call("akeys", e.args[0]), call("avals", e.args[0])) else e
+            "skeys" -> if (e.args.size == 1) call("unnest", call("akeys", e.args[0])) else e
+            "svals" -> if (e.args.size == 1) call("unnest", call("avals", e.args[0])) else e
             "string_to_table" -> if (e.args.size in 2..3) call("unnest", call("string_to_array", *e.args.toTypedArray())) else e
             "generate_subscripts" -> if (e.args.size == 2) call("generate_series", call("array_lower", e.args[0], e.args[1]), call("array_upper", e.args[0], e.args[1]))
                 else if (e.args.size == 3 && (e.args[2] as? com.sunbeamforce.lethe.sql.Expr.Const)?.text?.lowercase() in setOf("f", "false")) rewrite(e.copy(args = e.args.take(2)))

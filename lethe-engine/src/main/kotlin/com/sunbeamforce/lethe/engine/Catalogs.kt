@@ -52,7 +52,9 @@ internal object Catalogs {
 
     private val types = VirtualRelation("pg_catalog", "pg_type", listOf(col("oid", oid), col("typname"), col("typnamespace", oid), col("typowner", oid), col("typlen", Int2), col("typbyval", Bool), col("typtype"), col("typcategory"),
         col("typispreferred", Bool), col("typisdefined", Bool), col("typdelim"), col("typrelid", oid), col("typelem", oid), col("typarray", oid), col("typinput"), col("typoutput"), col("typnotnull", Bool), col("typbasetype", oid), col("typtypmod", Int4), col("typndims", Int4), col("typcollation", oid), col("typacl", aclArr))) { s ->
-        withTypeAcls(s, typeRows + (if (s.db.extensions.containsKey("citext")) listOf(
+        withTypeAcls(s, typeRows + (if (s.db.extensions.containsKey("hstore")) listOf(
+            arrayOf<Any?>(Hstore.oid.toLong(), "hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "U", false, true, ",", 0L, 0L, Hstore.ARRAY_OID.toLong(), "hstore_in", "hstore_out", false, 0L, -1, 0, 0L),
+            arrayOf<Any?>(Hstore.ARRAY_OID.toLong(), "_hstore", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Hstore.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + (if (s.db.extensions.containsKey("citext")) listOf(
             arrayOf<Any?>(Citext.oid.toLong(), "citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "S", false, true, ",", 0L, 0L, Citext.ARRAY_OID.toLong(), "citextin", "citextout", false, 0L, -1, 0, 0L),
             arrayOf<Any?>(Citext.ARRAY_OID.toLong(), "_citext", namespaceOid("public"), 10L, (-1).toShort(), false, "b", "A", false, true, ",", 0L, Citext.oid.toLong(), 0L, "array_in", "array_out", false, 0L, -1, 0, 0L)) else emptyList()) + s.db.allEnums().flatMap { e -> listOf(
             arrayOf<Any?>(e.oid.toLong(), e.name, namespaceOid(e.schema), ownerOid(s, e.owner), 4.toShort(), true, "e", "E", false, true, ",", 0L, 0L, e.arrayOid.toLong(), "enum_in", "enum_out", false, 0L, -1, 0, 0L),

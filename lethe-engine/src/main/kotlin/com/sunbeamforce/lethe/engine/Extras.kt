@@ -12,7 +12,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         /** The extensions `CREATE EXTENSION` accepts: name to (default version, one-line description), for `pg_available_extensions`. */
         private val availableBefore18: Map<String, Pair<String, String>> = mapOf(
             "uuid-ossp" to ("1.1" to "generate universally unique identifiers (UUIDs)"), "pgcrypto" to ("1.3" to "cryptographic functions"), "plpgsql" to ("1.0" to "PL/pgSQL procedural language"),
-            "btree_gin" to ("1.3" to "support for indexing common datatypes in GIN"), "btree_gist" to ("1.7" to "support for indexing common datatypes in GiST"), "citext" to ("1.6" to "data type for case-insensitive character strings"),
+            "btree_gin" to ("1.3" to "support for indexing common datatypes in GIN"), "btree_gist" to ("1.7" to "support for indexing common datatypes in GiST"), "hstore" to ("1.8" to "data type for storing sets of (key, value) pairs"), "citext" to ("1.6" to "data type for case-insensitive character strings"),
             "pg_trgm" to ("1.6" to "text similarity measurement and index searching based on trigrams"), "pg_stat_statements" to ("1.10" to "track planning and execution statistics of all SQL statements executed"))
         /** The versions `pg_available_extension_versions` lists besides the default one, for the extensions that keep their older install scripts. */
         private val olderVersions = mapOf("btree_gist" to listOf("1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9"), "citext" to listOf("1.4", "1.5", "1.6", "1.7", "1.8"), "pg_trgm" to listOf("1.3", "1.4", "1.5", "1.6"))
@@ -32,7 +32,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
 
     /** Extensions whose SQL surface Lethe has (or that only add index support), with the version Postgres 16 installs. */
     private val supported: Map<String, String> get() = supportedBefore18.let { m -> if (PostgresVersion.default.major < 18) m else m + mapOf("btree_gist" to (if (PostgresVersion.default.major >= 19) "1.9" else "1.8"), "citext" to "1.8") }
-    private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "pg_trgm" to "1.6", "unaccent" to "1.1", "pg_stat_statements" to "1.10")
+    private val supportedBefore18 = mapOf("uuid-ossp" to "1.1", "pgcrypto" to "1.3", "plpgsql" to "1.0", "btree_gin" to "1.3", "btree_gist" to "1.7", "citext" to "1.6", "hstore" to "1.8", "pg_trgm" to "1.6", "unaccent" to "1.1", "pg_stat_statements" to "1.10")
     private val known = setOf("citext", "hstore", "ltree", "postgis", "vector", "pg_cron", "timescaledb", "unaccent", "fuzzystrmatch", "tablefunc", "intarray", "cube", "earthdistance", "pgcrypto", "isn", "lo", "xml2", "postgres_fdw", "file_fdw", "dblink", "pg_buffercache", "pgstattuple", "bloom", "amcheck", "pg_prewarm", "pg_visibility", "seg", "tsm_system_rows", "tsm_system_time", "sslinfo", "uuid-ossp")
 
     fun createExtension(st: S.CreateExtension): Result {
@@ -49,15 +49,18 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         return Result.Command("CREATE EXTENSION")
     }
 
+    /** The types extensions create; dropping one of them needs the columns of that type gone first. */
+    private val extensionTypes = mapOf("citext" to Citext, "hstore" to Hstore)
+
     fun dropExtension(st: S.DropExtension): Result {
         for (n in st.names) {
             if (!db.extensions.containsKey(n)) { if (st.ifExists) continue; throw PgException(SqlState.UNDEFINED_OBJECT, "extension \"$n\" does not exist") }
             if (n == "plpgsql") throw PgException("2BP01", "cannot drop extension plpgsql because it is required by the database system")
-            if (n == "citext" && st.cascade) {
-                for (t in db.allTables()) for (c in t.columns.filter { it.type === Citext }.map { it.name }) ddl.dropColumn(t, S.AlterCommand.DropColumn(c, false, true))
+            if (n in extensionTypes && st.cascade) {
+                for (t in db.allTables()) for (c in t.columns.filter { it.type === extensionTypes.getValue(n) }.map { it.name }) ddl.dropColumn(t, S.AlterCommand.DropColumn(c, false, true))
             }
-            if (n == "citext") db.allTables().firstOrNull { t -> t.columns.any { it.type === Citext } }?.let { t ->
-                throw PgException("2BP01", "cannot drop extension citext because other objects depend on it").withDetail("column ${t.columns.first { it.type === Citext }.name} of table ${t.name} depends on type citext").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." } }
+            if (n in extensionTypes) db.allTables().firstOrNull { t -> t.columns.any { it.type === extensionTypes.getValue(n) } }?.let { t ->
+                throw PgException("2BP01", "cannot drop extension $n because other objects depend on it").withDetail("column ${t.columns.first { it.type === extensionTypes.getValue(n) }.name} of table ${t.name} depends on type $n").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." } }
             val v = db.extensions.remove(n)!!; s.undo += { db.extensions[n] = v }
         }
         return Result.Command("DROP EXTENSION")
