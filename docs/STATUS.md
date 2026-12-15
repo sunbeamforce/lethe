@@ -4,7 +4,7 @@
 
 ## What works
 * An in-memory PostgreSQL-compatible engine behind the PostgreSQL wire protocol, used with the unchanged `pgjdbc` driver, Flyway, Liquibase and Hibernate; a JUnit 5 extension and Spring Boot 3.2+ and 4.x starters.
-* Differential evidence against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 (0.2 work: all 148 synthetic statement corpora agree on every profile; 0.1.0 numbers below were measured on 16 and 17): 127 synthetic statement corpora, 296 lock scenarios, 217 multi-session scripts and 8 public schema scripts identical; the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes on Lethe as on PostgreSQL. Details: [compat/matrix.md](compat/matrix.md), [compat/g2-report.md](compat/g2-report.md).
+* Differential evidence against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 (0.2 work: all 160 synthetic statement corpora (171 of 179 feature probes agree) agree on every profile; 0.1.0 numbers below were measured on 16 and 17): 127 synthetic statement corpora, 296 lock scenarios, 217 multi-session scripts and 8 public schema scripts identical; the Hibernate ORM subset, the Spring Data examples and Spring PetClinic give the same outcomes on Lethe as on PostgreSQL. Details: [compat/matrix.md](compat/matrix.md), [compat/g2-report.md](compat/g2-report.md).
 * CI (`.github/workflows/ci.yml`) is green on Linux x86-64 and arm64 (JDK 17, 21, 25), macOS arm64, Windows, and builds the optional native parser on four platforms; see [compat/ci-claims.md](compat/ci-claims.md) for exactly what is claimed.
 * `EXPLAIN` prints exact plans for the shapes it models (single-table queries, two-table inner, left and right joins) and refuses the rest with SQLSTATE `0A000`.
 
