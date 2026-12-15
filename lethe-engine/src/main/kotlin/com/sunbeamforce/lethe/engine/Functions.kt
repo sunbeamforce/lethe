@@ -304,7 +304,7 @@ internal object Functions {
         790 -> "money"; 3220 -> "pg_lsn"; 28 -> "xid"; 5069 -> "xid8"; 5038 -> "pg_snapshot"; 2970 -> "txid_snapshot"; 2283 -> "anyelement"; 2277 -> "anyarray"; 2776 -> "anynonarray"; 5077 -> "anycompatible"; 5078 -> "anycompatiblearray"; 5079 -> "anycompatiblenonarray"; 142 -> "xml"; 600 -> "point"; 601 -> "lseg"; 603 -> "box"; 628 -> "line"; 718 -> "circle"; 602 -> "path"; 604 -> "polygon"; 2206 -> "regtype"; 4089 -> "regnamespace"; 4096 -> "regrole"; 24 -> "regproc"; 2202 -> "regprocedure"; 2203 -> "regoper"; 2204 -> "regoperator"
         1266 -> if (typmod >= 0) "time($typmod) with time zone" else "time with time zone"
         1560 -> if (typmod >= 0) "bit($typmod)" else "bit"; 1562 -> if (typmod >= 0) "bit varying($typmod)" else "bit varying"
-        9_000_001 -> "citext"; 3904 -> "int4range"; 3906 -> "numrange"; 3908 -> "tsrange"; 3910 -> "tstzrange"; 3912 -> "daterange"; 3926 -> "int8range"; 4451 -> "int4multirange"; 4532 -> "nummultirange"; 4533 -> "tsmultirange"; 4534 -> "tstzmultirange"; 4535 -> "datemultirange"; 4536 -> "int8multirange"
+        9_000_001 -> "citext"; 9_000_003 -> "hstore"; 3904 -> "int4range"; 3906 -> "numrange"; 3908 -> "tsrange"; 3910 -> "tstzrange"; 3912 -> "daterange"; 3926 -> "int8range"; 4451 -> "int4multirange"; 4532 -> "nummultirange"; 4533 -> "tsmultirange"; 4534 -> "tstzmultirange"; 4535 -> "datemultirange"; 4536 -> "int8multirange"
         else -> ArrayType.byOid(oid)?.let { formatType(it.element.oid, -1) + "[]" } ?: "unknown"
     }
 

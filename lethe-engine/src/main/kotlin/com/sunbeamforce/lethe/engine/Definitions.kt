@@ -10,25 +10,11 @@ internal object Definitions {
     fun ident(s: String): String = Library.quoteIdent(s)
     private fun typeName(t: PgType): String = TypeSupport.display(t)
 
-    /** A constant default as `pg_get_expr` writes it, or null when it is not one this knows how to write. */
-    private fun constant(e: Expr, type: PgType): String? = when (e) {
-        is Expr.Const -> when (e.kind) {
-            Expr.Const.Kind.NULL -> "NULL::${typeName(type)}"
-            Expr.Const.Kind.STRING -> "'" + (e.text ?: "").replace("'", "''") + "'::${typeName(type)}"
-            Expr.Const.Kind.BOOLEAN -> e.text ?: "false"
-            Expr.Const.Kind.INTEGER, Expr.Const.Kind.NUMERIC -> if (type === Int4 || type is NumericType || type === Int8 || type === Float8) e.text else e.text + "::" + typeName(type)
-            else -> null
-        }
-        is Expr.Cast -> null
-        else -> null
-    }
-
     /** `name type [DEFAULT expr]` of every parameter (with modes), the way `pg_get_function_arguments` prints them. */
     fun arguments(fn: UserFunction, identityOnly: Boolean = false): String = fn.params.filter { it.mode != "TABLE" && (!identityOnly || it.mode != "OUT") }.joinToString(", ") { p ->
         val sb = StringBuilder()
         when (p.mode) { "OUT" -> sb.append("OUT "); "INOUT" -> sb.append("INOUT "); "VARIADIC" -> sb.append("VARIADIC "); "IN" -> if (fn.procedure && !identityOnly) sb.append("IN ") }          // a procedure's IN is written out
-        if (p.name != null && !identityOnly) sb.append(ident(p.name)).append(' ')
-        else if (p.name != null && identityOnly) sb.append(ident(p.name)).append(' ')
+        if (p.name != null) sb.append(ident(p.name)).append(' ')
         sb.append(typeName(p.type))
         if (p.default != null && !identityOnly) sb.append(" DEFAULT ").append(if (p.default is Expr.Const && p.default.kind == Expr.Const.Kind.NULL) "NULL::" + typeName(p.type) else Deparse.expr(p.default, p.type))
         sb.toString()

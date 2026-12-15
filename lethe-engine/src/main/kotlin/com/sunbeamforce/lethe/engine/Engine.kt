@@ -145,9 +145,6 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         return p.run(params)           // the interpreter recompiles its own statements when the schema changed (PlInterpreter.prepared)
     }
 
-    /**
-     * Runs [body] as a sub-transaction: if it throws, everything it did is undone and the exception propagates (an EXCEPTION block catches it), as a savepoint would.
-     */
     /** True while procedures may end the transaction: a top-level `CALL` or `DO` outside a transaction block, reached only through procedures. */
     internal var txControlOk = false
     private var subtransactionDepth = 0
@@ -166,6 +163,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         }
     }
 
+    /** Runs [body] as a sub-transaction: if it throws, everything it did is undone and the exception propagates (an EXCEPTION block catches it), as a savepoint would. */
     internal fun <T> subtransaction(body: () -> T): T {
         val familyIndex = family.size; val undoIndex = undo.size; val parentXid = xid
         xid = mgr.begin(family[0]); family += xid
@@ -711,7 +709,6 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$name\" does not exist")
     }
 
-    /** The `reg*` input functions: looks an object up by name and returns its oid with the name PostgreSQL prints. */
     /** `'name'::regproc` or `'name(types)'::regprocedure` for a function made with CREATE FUNCTION: null when there is none (a built-in, or no such function). */
     private fun userFunction(kind: String, text: String): PgReg? {
         val open = text.indexOf('(')
@@ -727,6 +724,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
         return PgReg(db.oidOf(f), shown)
     }
 
+    /** The `reg*` input functions: looks an object up by name and returns its oid with the name PostgreSQL prints. */
     internal fun regObject(kind: String, text: String): PgReg = when (kind) {
         "regtype" -> {
             val t = try { resolveTypeName(text) } catch (e: PgException) { null } ?: throw PgException(SqlState.UNDEFINED_OBJECT, "type \"$text\" does not exist")

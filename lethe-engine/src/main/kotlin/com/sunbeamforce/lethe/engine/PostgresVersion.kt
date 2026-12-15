@@ -52,6 +52,12 @@ internal data class PostgresVersion(val major: Int, val minor: Int) {
         }
 
         /** What the JVM behaves as: `-Dlethe.postgres.version`, else the profile artifact on the class path, else the newest supported major (ADR 0025). */
-        val default: PostgresVersion get() = choose(System.getProperty("lethe.postgres.version"), profilesOnClassPath)
+        val default: PostgresVersion get() {
+            val property = System.getProperty("lethe.postgres.version")
+            val seen = lastChoice
+            if (seen != null && seen.first == property) return seen.second          // read on hot paths: the answer only changes when the property does
+            return choose(property, profilesOnClassPath).also { lastChoice = property to it }
+        }
+        @Volatile private var lastChoice: Pair<String?, PostgresVersion>? = null
     }
 }

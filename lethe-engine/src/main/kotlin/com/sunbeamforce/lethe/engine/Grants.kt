@@ -107,9 +107,13 @@ internal class Grants(private val s: EngineSession, private val extras: Extras) 
 
     private fun apply(acl0: List<AclEntry>, st: S.Grant, grantees: List<String>, grantor: String, privs: String, owner: String): List<AclEntry> {
         var acl = acl0
-        // 19 lets a superuser name any grantor, but the grantor can only pass on what it holds with the grant option: otherwise nothing is granted (a warning in the server)
-        if (st.isGrant && st.grantedBy != null && s.engine.version.major >= 19 && grantor != owner && privs.any { p -> acl0.none { it.grantee == grantor && p in it.grantable } }) return acl0
-        for (g in grantees) acl = if (st.isGrant) Acls.grant(acl, g, grantor, privs, st.grantOption) else Acls.revoke(acl, g, grantor, privs, st.grantOption, st.cascade, owner)
+        // 19 lets a superuser name any grantor, but the grantor can only pass on what it holds with the grant option: the rest is left out (a warning in the server)
+        var wanted = privs
+        if (st.isGrant && st.grantedBy != null && s.engine.version.major >= 19 && grantor != owner) {
+            wanted = wanted.filter { p -> acl0.any { it.grantee == grantor && p in it.grantable } }
+            if (wanted.isEmpty()) return acl0
+        }
+        for (g in grantees) acl = if (st.isGrant) Acls.grant(acl, g, grantor, wanted, st.grantOption) else Acls.revoke(acl, g, grantor, wanted, st.grantOption, st.cascade, owner)
         return acl
     }
 

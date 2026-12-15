@@ -22,7 +22,7 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
     class Unsupported(val what: String) : RuntimeException(what, null, false, false)
     companion object {
         /** The definition of [v] as `pg_views` shows it, or null for a view this cannot write exactly. */
-        fun definitionOrNull(s: EngineSession, v: View): String? = try { ViewDeparser(s, false).view(v) } catch (e: Unsupported) { null } catch (e: PgException) { null }
+        fun definitionOrNull(s: EngineSession, v: View): String? = try { ViewDeparser(s, false).view(v) } catch (e: Unsupported) { null } catch (e: PgException) { null } catch (e: RuntimeException) { null }
     }
 
     private fun no(what: String): Nothing = throw Unsupported(what)

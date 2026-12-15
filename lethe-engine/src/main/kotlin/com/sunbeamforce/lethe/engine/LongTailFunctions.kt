@@ -75,7 +75,7 @@ internal object LongTailFunctions {
             sum = sum.add(add, mc)
             if (add.abs() < BigDecimal("1e-45")) break
         }
-        return sum.multiply(BigDecimal(2.0 / Math.sqrt(Math.PI)).let { BigDecimal("1.1283791670955125738961589031215451716881012586579977136881714434212849") }, mc)
+        return sum.multiply(BigDecimal("1.1283791670955125738961589031215451716881012586579977136881714434212849"), mc)
     }
     private fun erfc(x: Double): Double {
         if (x.isNaN()) return x
@@ -90,20 +90,29 @@ internal object LongTailFunctions {
     private fun unistr(s: String): String {
         val sb = StringBuilder(); var i = 0
         fun bad(): Nothing = throw PgException("22025", "invalid Unicode escape")
+        fun isHex(h: String) = h.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
         while (i < s.length) {
             val c = s[i]
             if (c != '\\') { sb.append(c); i++; continue }
             if (i + 1 >= s.length) bad()
             when (s[i + 1]) {
                 '\\' -> { sb.append('\\'); i += 2 }
-                '+' -> { val h = s.substring(i + 2, minOf(s.length, i + 8)); if (h.length < 6 || h.any { !it.isLetterOrDigit() }) bad(); sb.appendCodePoint(h.toInt(16)); i += 8 }
-                'u' -> { val h = s.substring(i + 2, minOf(s.length, i + 6)); if (h.length < 4) bad(); sb.append(h.toIntOrNull(16)?.toChar() ?: bad()); i += 6 }
-                'U' -> { val h = s.substring(i + 2, minOf(s.length, i + 10)); if (h.length < 8) bad(); sb.appendCodePoint(h.toIntOrNull(16) ?: bad()); i += 10 }
-                else -> { val h = s.substring(i + 1, minOf(s.length, i + 5)); if (h.length < 4) bad(); sb.append(h.toIntOrNull(16)?.toChar() ?: bad()); i += 5 }
+                '+' -> { val h = s.substring(i + 2, minOf(s.length, i + 8)); if (h.length < 6 || !isHex(h)) bad(); val cp = h.toInt(16); if (cp > 0x10FFFF) bad(); sb.appendCodePoint(cp); i += 8 }
+                'u' -> { val h = s.substring(i + 2, minOf(s.length, i + 6)); if (h.length < 4 || !isHex(h)) bad(); sb.append(h.toInt(16).toChar()); i += 6 }
+                'U' -> { val h = s.substring(i + 2, minOf(s.length, i + 10)); if (h.length < 8 || !isHex(h)) bad(); val cp = h.toLong(16); if (cp > 0x10FFFF) bad(); sb.appendCodePoint(cp.toInt()); i += 10 }
+                else -> { val h = s.substring(i + 1, minOf(s.length, i + 5)); if (h.length < 4 || !isHex(h)) bad(); sb.append(h.toInt(16).toChar()); i += 5 }
             }
         }
-        // surrogate pairs written as two escapes become one code point
-        return String(sb.toString().toByteArray(Charsets.UTF_16), Charsets.UTF_16)
+        // surrogate pairs written as two escapes become one code point; a surrogate left alone is not a character
+        val out = sb.toString()
+        var k = 0
+        while (k < out.length) {
+            val ch = out[k]
+            if (Character.isHighSurrogate(ch) && k + 1 < out.length && Character.isLowSurrogate(out[k + 1])) k += 2
+            else if (Character.isSurrogate(ch)) bad()
+            else k++
+        }
+        return out
     }
 
     private fun parseIdent(s: String, strict: Boolean): List<String> {
@@ -167,8 +176,9 @@ internal object LongTailFunctions {
             "uuid_extract_version" -> if (PostgresVersion.default.major < 17) null else { arity(1); BCall(Int2, listOf(a.coerce(args[0], Uuid)), true, name) { v, _ ->
                 val u = v[0] as java.util.UUID; if (u.variant() != 2) null else u.version().toShort() } }
             "uuidv4" -> if (PostgresVersion.default.major < 18) null else { arity(0); BCall(Uuid, emptyList(), false, name) { _, _ -> java.util.UUID.randomUUID() } }
-            "uuidv7" -> if (PostgresVersion.default.major < 18) null else { arity(0, 1); BCall(Uuid, args.map { a.coerce(it, Interval) }, false, name) { _, _ ->
-                val ms = System.currentTimeMillis(); val r = java.security.SecureRandom()
+            "uuidv7" -> if (PostgresVersion.default.major < 18) null else { arity(0, 1); BCall(Uuid, args.map { a.coerce(it, Interval) }, false, name) { v, _ ->
+                val shift = (v.getOrNull(0) as? PgInterval)?.let { (it.months * 30L + it.days) * 86_400_000L + it.micros / 1000 } ?: 0L
+                val ms = System.currentTimeMillis() + shift; val r = java.security.SecureRandom()
                 val hi = (ms shl 16) or (0x7000L) or (r.nextInt(1 shl 12).toLong())
                 val lo = (r.nextLong() and 0x3FFFFFFFFFFFFFFFL) or Long.MIN_VALUE
                 java.util.UUID(hi, lo) } }

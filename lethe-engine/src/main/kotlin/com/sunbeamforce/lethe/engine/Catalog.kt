@@ -327,10 +327,10 @@ internal class Table(override var schema: String, name: String, columns: List<Co
     override fun rows(session: EngineSession, snapshot: com.sunbeamforce.lethe.engine.storage.Snapshot): List<Array<Any?>> = data.scan().filter { session.tick(); it.visibleTo(snapshot) }.map { it.values }
 }
 
-/** One database: schemas of tables and sequences, and the transaction manager they share. DDL takes effect immediately and is undone if its transaction aborts. */
 /** A user-defined aggregate: the transition function [sfunc] folds each input row into a value of [stateType] (starting from [initcond], which may be NULL), [finalfunc] turns the last state into the result. */
 internal class UserAggregate(val schema: String, val name: String, val argTypes: List<PgType>, val sfunc: String, val stateType: PgType, val initcond: String?, val finalfunc: String?)
 
+/** One database: schemas of tables and sequences, and the transaction manager they share. DDL takes effect immediately and is undone if its transaction aborts. */
 internal class Database(public val name: String = "lethe") {
     /** Roles created with CREATE ROLE (privileges are not enforced) and installed extensions with their versions (plpgsql ships with every database). */
     internal val roles: MutableSet<String> = ConcurrentHashMap.newKeySet()

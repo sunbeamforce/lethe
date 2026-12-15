@@ -111,6 +111,7 @@ internal class BOuterColumn(val depth: Int, val index: Int, type: PgType) : Boun
 
 /** `x op ANY (array)` / `x op ALL (array)` with SQL's three-valued logic. */
 internal class BAnyAll(val left: Bound, val array: Bound, val op: String, val all: Boolean, private val element: PgType, private val common: PgType) : Bound(Bool) {
+    private val collationAll: String? by lazy(LazyThreadSafetyMode.PUBLICATION) { collationOf(left, array) }          // fixed at bind time, so worked out once
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val x = left.eval(row, ctx) ?: return null
         val arr = array.eval(row, ctx) as List<*>? ?: return null
@@ -122,7 +123,7 @@ internal class BAnyAll(val left: Bound, val array: Bound, val op: String, val al
             val hit = when (op) {
                 "~~", "~~*", "!~~", "!~~*" -> Like.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
                 "~", "~*", "!~", "!~*" -> Regex.matches(x as String, y as String, op.endsWith("*")) != op.startsWith("!")
-                else -> { val c = TypeSupport.compare(x, y, collationOf(left, array)); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
+                else -> { val c = TypeSupport.compare(x, y, collationAll); when (op) { "=" -> c == 0; "<>", "!=" -> c != 0; "<" -> c < 0; ">" -> c > 0; "<=" -> c <= 0; else -> c >= 0 } }
             }
             if (!all && hit) return true
             if (all && !hit) return false
@@ -255,10 +256,11 @@ internal class BCoalesce(type: PgType, val args: List<Bound>) : Bound(type) {
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? { for (a in args) { val v = a.eval(row, ctx); if (v != null) return v }; return null }
 }
 internal class BIn(val arg: Bound, val values: List<Bound>, val negated: Boolean) : Bound(Bool) {
+    private val collations: List<String?> by lazy(LazyThreadSafetyMode.PUBLICATION) { values.map { collationOf(arg, it) } }          // fixed at bind time, so worked out once
     override fun eval(row: Array<Any?>, ctx: EvalContext): Any? {
         val x = arg.eval(row, ctx) ?: return null
         var sawNull = false
-        for (v in values) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y, collationOf(arg, v)) == 0) return !negated }
+        for ((i, v) in values.withIndex()) { val y = v.eval(row, ctx); if (y == null) sawNull = true else if (TypeSupport.compare(x, y, collations[i]) == 0) return !negated }
         return if (sawNull) null else negated
     }
 }

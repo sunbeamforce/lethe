@@ -79,7 +79,10 @@ internal class PlInterpreter(private val s: EngineSession) {
     private fun typeOf(typname: String): PgType? {
         val name = typname.trim()
         val array = name.length > 1 && name[0] == '_' && !name.contains('.') && !name.contains('"')
-        return try { s.resolveTypeName(if (array) name.substring(1) + "[]" else name) } catch (e: PgException) { throw e } catch (e: Exception) { null }
+        fun resolve(n: String) = try { s.resolveTypeName(n) } catch (e: PgException) { if (array) null else throw e } catch (e: Exception) { null }
+        // a type whose own name begins with an underscore is tried as written before it is read as an array's catalog name
+        return if (array) resolve(name) ?: try { s.resolveTypeName(name.substring(1) + "[]") } catch (e: PgException) { throw e } catch (e: Exception) { null }
+        else resolve(name)
     }
 
     fun program(fn: UserFunction): PlProgram {

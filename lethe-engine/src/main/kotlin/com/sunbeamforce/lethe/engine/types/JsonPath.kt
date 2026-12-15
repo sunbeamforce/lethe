@@ -488,7 +488,7 @@ internal object JsonPaths {
                 Json.Null -> 0
                 is Json.Bool -> a.value.compareTo((b as Json.Bool).value)
                 is Json.Num -> num(a).compareTo(num(b))
-                is Json.Str -> if (op == "==" || op == "!=") (if (a.value == (b as Json.Str).value) 0 else 1) else TextCollation.compare(a.value, (b as Json.Str).value)
+                is Json.Str -> if (op == "==" || op == "!=") (if (a.value == (b as Json.Str).value) 0 else 1) else TypeSupport.compareCodePoints(a.value, (b as Json.Str).value)
                 else -> return null
             }
             return when (op) { "==" -> c == 0; "!=" -> c != 0; "<" -> c < 0; "<=" -> c <= 0; ">" -> c > 0; else -> c >= 0 }

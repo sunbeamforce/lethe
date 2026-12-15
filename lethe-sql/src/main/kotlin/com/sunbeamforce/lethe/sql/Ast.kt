@@ -100,7 +100,6 @@ internal data class SubSelect(val query: Statement.Select, val alias: String?, v
 /** One column of `XMLTABLE`: `name type PATH expr [DEFAULT expr] [NOT NULL]`, or `name FOR ORDINALITY`; a column without PATH reads the child named like itself. */
 internal data class XmlTableColumn(val name: String, val type: TypeRef?, val ordinality: Boolean, val path: Expr?, val default: Expr?, val notNull: Boolean)
 
-/** `XMLTABLE([XMLNAMESPACES(...),] row PASSING doc COLUMNS ...)` in FROM; a prefix of null stands for `DEFAULT 'uri'`. It may read the FROM items before it, as LATERAL does. */
 /** `JSON_TABLE(context, path [PASSING ...] COLUMNS (...) [ON ERROR ...])` in FROM. [onError] is `E` (ERROR) or `A` (EMPTY, the default). */
 internal data class JsonTableRef(val context: Expr, val path: Expr, val passing: List<Pair<String, Expr>>, val columns: List<JsonTableColumn>, val onError: Char, val alias: String?, val columnAliases: List<String>) : FromItem
 internal sealed interface JsonTableColumn {
@@ -109,6 +108,7 @@ internal sealed interface JsonTableColumn {
     data class Value(val name: String, val type: TypeRef, val path: Expr?, val kind: Char, val onEmpty: Char, val onError: Char, val emptyDefault: Expr?, val errorDefault: Expr?, val wrapper: Char, val quotes: Char) : JsonTableColumn
     data class Nested(val path: Expr, val columns: List<JsonTableColumn>) : JsonTableColumn
 }
+/** `XMLTABLE([XMLNAMESPACES(...),] row PASSING doc COLUMNS ...)` in FROM; a prefix of null stands for `DEFAULT 'uri'`. It may read the FROM items before it, as LATERAL does. */
 internal data class XmlTableRef(val row: Expr, val doc: Expr, val namespaces: List<Pair<String?, Expr>>, val columns: List<XmlTableColumn>, val alias: String?, val columnAliases: List<String>) : FromItem
 
 internal sealed interface FromItem
@@ -346,10 +346,10 @@ internal sealed interface Statement {
     data class CreateFunction(val name: QName, val params: List<FunctionParam>, val returns: TypeRef?, val returnsSet: Boolean, val language: String, val body: String, val replace: Boolean,
         val procedure: Boolean, val strict: Boolean, val volatility: String,
         /** The statements of a `BEGIN ATOMIC ... END` or `RETURN expr` body, already parsed; [body] is empty then. */ val sqlBody: List<Statement>? = null, val securityDefiner: Boolean = false, val config: List<FnConfig> = emptyList()) : Statement
-    /** `DROP FUNCTION|PROCEDURE name[(argument types)]`; [argTypes] is null when the argument list was left out. */
     /** `CREATE [OR REPLACE] AGGREGATE name (argument types) (sfunc = ..., stype = ..., ...)`; [options] hold the definition values as text (type and function names as written). */
     data class CreateAggregate(val name: QName, val args: List<TypeRef>, val options: Map<String, String>, val replace: Boolean) : Statement
     data class DropAggregate(val targets: List<Pair<QName, List<TypeRef>>>, val ifExists: Boolean, val cascade: Boolean = false) : Statement
+    /** `DROP FUNCTION|PROCEDURE name[(argument types)]`; [argTypes] is null when the argument list was left out. */
     data class DropFunction(val targets: List<Pair<QName, List<TypeRef>?>>, val ifExists: Boolean, val procedure: Boolean, val cascade: Boolean = false) : Statement
     /** `DO $$ ... $$` (an anonymous PL/pgSQL block). */
     data class Do(val language: String, val body: String) : Statement
