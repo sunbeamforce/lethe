@@ -93,10 +93,10 @@ internal object Catalogs {
         userTypeRows(s).map { r ->
             val m = HashMap<String, Any?>()
             for ((i, n) in typeRowColumns.withIndex()) m[n] = r.getOrNull(i)
-            for (n in listOf("typinput", "typoutput")) m[n] = PgReg(0L, m[n] as String)
+            for (n in listOf("typinput", "typoutput")) m[n] = builtinProc(m[n] as String)          // array_in, enum_out, record_in...: the real function when it is a built-in one
             if (m["typtype"] == "d") RegistryTypes.typeOutput(PostgresVersion.default.major, m["typbasetype"] as Long)?.let { m["typoutput"] = PgReg(0L, it) }          // a domain writes its values with its base type's output function
             val kind = m["typtype"] as String; val array = m["typcategory"] == "A"
-            m["typsubscript"] = PgReg(0L, if (array) "array_subscript_handler" else "-"); m["typreceive"] = PgReg(0L, "-"); m["typsend"] = PgReg(0L, "-"); m["typmodin"] = PgReg(0L, "-"); m["typmodout"] = PgReg(0L, "-"); m["typanalyze"] = PgReg(0L, "-")
+            m["typsubscript"] = if (array) builtinProc("array_subscript_handler") else PgReg(0L, "-"); m["typreceive"] = PgReg(0L, "-"); m["typsend"] = PgReg(0L, "-"); m["typmodin"] = PgReg(0L, "-"); m["typmodout"] = PgReg(0L, "-"); m["typanalyze"] = PgReg(0L, "-")
             val alignOf = RegistryTypes.alignAndStorage(PostgresVersion.default.major, ((if (kind == "d") m["typbasetype"] else m["typelem"]) as? Long) ?: 0L)
             when (kind) {
                 "c" -> { m["typalign"] = "d"; m["typstorage"] = "x" }
@@ -340,6 +340,13 @@ internal object Catalogs {
     private fun aggregateProc(s: EngineSession, a: UserAggregate): Map<String, Any?> = mapOf("oid" to s.db.oidOf(a), "proname" to a.name, "pronamespace" to namespaceOid(a.schema), "proowner" to 10L, "prolang" to 12L, "procost" to 1f,
         "prorows" to 0f, "provariadic" to 0L, "prosupport" to PgReg(0L, "-"), "prokind" to "a", "prosecdef" to false, "proleakproof" to false, "proisstrict" to false, "proretset" to false, "provolatile" to "i", "proparallel" to "u",
         "pronargs" to a.argTypes.size.toShort(), "pronargdefaults" to 0.toShort(), "prorettype" to typeOidOf(a.stateType), "proargtypes" to VectorType.of(a.argTypes.map { typeOidOf(it) }), "prosrc" to "aggregate_dummy")
+    /** A built-in function as a `regproc` by its name (the first of that name), or an entry with oid 0 for one that is not in the registry (an extension's). */
+    private fun builtinProc(name: String): PgReg {
+        val major = PostgresVersion.default.major
+        val f = RegistryTypes.functionsNamed(major, name).firstOrNull() ?: return PgReg(0L, name)
+        return PgReg(f.oid, if (RegistryTypes.functionsNamed(major, name).size > 1) "pg_catalog.$name" else name)
+    }
+
     /** The function a CREATE AGGREGATE option names, as a `regproc`: a user function, else a built-in one of that name (the first, when overloaded). */
     private fun procRef(s: EngineSession, name: String?): PgReg {
         if (name == null) return PgReg(0L, "-")
