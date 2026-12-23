@@ -245,6 +245,7 @@ internal class Planner(private val s: EngineSession) {
         is Expr.And -> andSel(t, e.args, rel)
         is Expr.Or -> e.args.fold(0.0) { acc, x -> val p = selectivity(t, x, rel); acc + p - acc * p }
         is Expr.Not -> 1.0 - selectivity(t, e.arg, rel)
+        is Expr.ColumnRef -> colIndex(t, e)?.takeIf { t.columns[it].type === Bool }?.let { eqSel(t, it, true, rel) } ?: (1.0 / 3)          // a boolean column on its own is true for the share of rows the statistics give
         is Expr.Like -> { val ci = colIndex(t, e.arg); val pre = likePrefix(e); if (e.negated || e.caseInsensitive || ci == null || pre == null) 0.005 else { val lo = ltSel(t, ci, pre, false, rel); val hi = ltSel(t, ci, pre.dropLast(1) + (pre.last() + 1), false, rel); ((hi - lo).coerceAtLeast(0.0) * 0.5).coerceAtLeast(0.0001) } }
         is Expr.IsNull -> { val ci = colIndex(t, e.arg); val nf = ci?.let { t.stats[t.columns[it].name]?.nullFrac?.toDouble() } ?: 0.005; if (e.negated) 1.0 - nf else nf }
         is Expr.In -> { val ci = colIndex(t, e.arg); if (ci == null) 0.5 else { val p = e.values.sumOf { eqSel(t, ci, constValue(t, ci, it), rel) }.coerceAtMost(1.0); if (e.negated) 1.0 - p else p } }
@@ -365,7 +366,7 @@ internal class Planner(private val s: EngineSession) {
         val wanted: List<Column> = if (countOnly) emptyList() else if (q.items.any { it is com.sunbeamforce.lethe.sql.SelectItem.Star }) t.columns else q.items.mapNotNull { (it as? com.sunbeamforce.lethe.sql.SelectItem.Item)?.expr?.let { x -> colIndex(t, x) }?.let { ci -> t.columns[ci] } }
         val itemWidth = if (q.items.any { it is com.sunbeamforce.lethe.sql.SelectItem.Star } || countOnly) null else q.items.sumOf { (it as? com.sunbeamforce.lethe.sql.SelectItem.Item)?.expr?.let { x -> if (isAgg(x)) 0 else exprWidth(t, x) } ?: 0 }
         val width = widthOverride ?: itemWidth ?: wanted.sumOf { colWidth(it) }
-        val qualCost = cpuOperator * quals.size
+        val qualCost = cpuOperator * quals.count { it !is Expr.ColumnRef }          // a boolean column on its own is tested without an operator
         // operators in the select list (or the new values of an UPDATE) are evaluated for every row the scan returns
         val tlOps = extraOps + q.items.sumOf { (it as? com.sunbeamforce.lethe.sql.SelectItem.Item)?.expr?.let { x -> if (isAgg(x)) 0 else countOps(x) } ?: 0 }
         val seqTotal = rel.pages * seqPage + rel.tuples * (cpuTuple + qualCost) + rows * cpuOperator * tlOps + (if (on("enable_seqscan")) 0.0 else disabled)

@@ -209,6 +209,7 @@ internal object ExplainGuard {
             if (s.distinctOn.isNotEmpty()) refuse("DISTINCT ON")
             if (s.with.isNotEmpty()) refuse("WITH")
             filter(s.where)
+            if (conjunctsOf(s.where).let { cs -> cs.size > 1 && cs.any { it is Expr.ColumnRef } }) refuse("a boolean column among other conditions")
             s.items.forEach { if (it is com.sunbeamforce.lethe.sql.SelectItem.Item) expr(it.expr, true) }
             s.orderBy.forEach { if (it.nullsFirst != null) refuse("NULLS FIRST or NULLS LAST"); expr(it.expr) }
             s.groupBy.forEach { expr(it) }

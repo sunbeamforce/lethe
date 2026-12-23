@@ -1,0 +1,16 @@
+drop table if exists ya, yb, yc cascade;
+create table ya (id int primary key, sku text, stock int, price numeric(8,2), shipped date, tags text, ok boolean);
+insert into ya select g, 'S' || (g % 211), (g * 7) % 400, ((g * 13) % 9000) / 10.0, date '2022-01-01' + (g % 900), case when g % 9 = 0 then null else 'g' || (g % 14) end, g % 4 = 0 from generate_series(1, 15000) g;
+create index ya_sku on ya (sku);
+create index ya_stock_price on ya (stock, price);
+create index ya_shipped on ya (shipped);
+analyze ya;
+create table yb (id serial primary key, ref int, grp text);
+insert into yb (ref, grp) select g % 90, 'G' || (g % 6) from generate_series(1, 900) g;
+create index yb_ref on yb (ref);
+analyze yb;
+create table yc (a int, b int, c int);
+insert into yc select g % 50, g % 70, g from generate_series(1, 5000) g;
+create index yc_ab on yc (a, b);
+create index yc_c on yc (c);
+analyze yc;

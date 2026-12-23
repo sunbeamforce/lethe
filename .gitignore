@@ -1,23 +1,22 @@
-/bench/
-target/
-build/
-.idea/
-.gradle/
-*.iml
-.DS_Store
 
+__pycache__/
+.DS_Store
+.flattened-pom.xml
+.gradle/
+.idea/
+*.iml
+/bench/
+/site/.astro/
+/site/dist/
+/site/node_modules/
+/site/src/content/docs/
+# Native libraries are built locally by tools/build-native.sh and not tracked
 # Throwaway parser spike: generated ANTLR sources and local builds are not tracked
+# website (generated or downloaded; see site/README.md)
+build/
+dependency-reduced-pom.xml
 lethe-bench/spikes/parser/src/main/java/com/sunbeamforce/lethe/spike/pg/
 lethe-bench/spikes/parser/target/
-
-# Native libraries are built locally by tools/build-native.sh and not tracked
-lethe-parser-native/native-libs/
 lethe-parser-native/native-build/
-.flattened-pom.xml
-dependency-reduced-pom.xml
-
-# website (generated or downloaded; see site/README.md)
-/site/node_modules/
-/site/dist/
-/site/.astro/
-/site/src/content/docs/
+lethe-parser-native/native-libs/
+target/

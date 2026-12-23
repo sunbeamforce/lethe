@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-164 corpora, 11083 statements.
+165 corpora, 11091 statements.
 
 | Area | Statements |
 |---|---|
@@ -113,6 +113,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | partitions | 119 |
 | pg trgm | 96 |
 | plain index and pushdown | 95 |
+| planner boolean | 8 |
 | planner forms | 42 |
 | planner join forms | 26 |
 | planner outer joins | 107 |

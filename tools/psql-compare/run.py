@@ -14,9 +14,9 @@ import argparse, datetime, difflib, pathlib, subprocess, sys, time, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
-ap.add_argument("--oracle-image", default="postgres:17"); ap.add_argument("--only", default=""); ap.add_argument("--online", action="store_true", help="let Maven download (CI); the default builds offline"); ap.add_argument("--keep", action="store_true", help="leave the containers running (stop them with docker rm -f); prints their names")
+ap.add_argument("--oracle-image", default="postgres:17"); ap.add_argument("--only", default=""); ap.add_argument("--set", default="psql", help="the directory under lethe-bench/corpus with fixture.sql and commands.txt"); ap.add_argument("--classify", action="store_true", help="count identical, refused (named 0A000) and silently different instead of failing on any difference"); ap.add_argument("--online", action="store_true", help="let Maven download (CI); the default builds offline"); ap.add_argument("--keep", action="store_true", help="leave the containers running (stop them with docker rm -f); prints their names")
 args = ap.parse_args()
-corpus = ROOT / "lethe-bench" / "corpus" / "psql"
+corpus = ROOT / "lethe-bench" / "corpus" / args.set
 run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S"); base = ROOT / "bench" / "psql-compare" / run_id
 for side in ("oracle", "lethe"): (base / side).mkdir(parents=True)
 uid = uuid.uuid4().hex[:8]; net = f"lethe-psql-{uid}"; names = {k: f"lethe-psql-{k}-{uid}" for k in ("oracle", "lethe", "client")}
@@ -53,7 +53,7 @@ try:
         r = psql(host, port, "-q", "-v", "ON_ERROR_STOP=0", "-f", "/corpus/fixture.sql")
         (base / side / "000-fixture.out").write_text(r.stdout + "\n--STDERR--\n" + r.stderr)
     commands = [l.rstrip("\n") for l in (corpus / "commands.txt").read_text().splitlines() if l.strip() and not l.startswith("--")]
-    differ = []
+    differ = []; tally = {"identical": 0, "refused": 0, "different": 0}
     for i, cmd in enumerate(commands, 1):
         if args.only and args.only not in cmd: continue
         outs = {}
@@ -62,13 +62,16 @@ try:
             outs[side] = r.stdout + (("--STDERR--\n" + r.stderr) if r.stderr.strip() else "")
             (base / side / f"{i:03d}.out").write_text(outs[side])
         same = outs["oracle"] == outs["lethe"]
-        print(("same   " if same else "DIFFER ") + cmd, flush=True)
-        if not same: differ.append((i, cmd, outs))
+        refused = (not same) and args.classify and "not supported" in outs["lethe"] and "ERROR" not in outs["oracle"]
+        tally["identical" if same else "refused" if refused else "different"] += 1
+        print(("same   " if same else "refused " if refused else "DIFFER ") + cmd, flush=True)
+        if not same and not refused: differ.append((i, cmd, outs))
     lines = [f"# psql comparison {run_id}", "", f"Oracle `{args.oracle_image}`; {len(commands)} commands; **{len(differ)} differ**.", ""]
     for i, cmd, outs in differ:
         lines += [f"## {i:03d} `{cmd}`", "", "```diff"] + list(difflib.unified_diff(outs["oracle"].splitlines(), outs["lethe"].splitlines(), "oracle", "lethe", lineterm="", n=2))[:60] + ["```", ""]
     (base / "report.md").write_text("\n".join(lines))
     print(f"{len(differ)} of {len(commands)} differ; report: {base / 'report.md'}")
+    if args.classify: print("classified:", tally)
     exitcode = 1 if differ else 0
 finally:
     if args.keep: print("kept:", " ".join(names.values()))
