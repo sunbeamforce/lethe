@@ -345,9 +345,13 @@ internal sealed interface Statement {
         val schema: String?,
         /** False for `ONLY t`. */
         val descend: Boolean,
-        /** A row filter or a column list was written (refused for now). */
-        val filtered: Boolean,
-    )
+        /** The row filter (`WHERE (...)`) of a table. */
+        val filter: Expr? = null,
+        /** The column list of a table. */
+        val columns: List<String>? = null,
+    ) {
+        val filtered: Boolean get() = filter != null || columns != null
+    }
 
     /** A publication parameter: [value] is the text of its argument (null when it has none). */
     data class PublicationOption(val name: String, val value: String?)

@@ -21,6 +21,11 @@ import com.sunbeamforce.lethe.sql.TableRef
 internal class ViewDeparser(private val s: EngineSession, private val pretty: Boolean) {
     class Unsupported(val what: String) : RuntimeException(what, null, false, false)
     companion object {
+        private val LITERAL_TYPES = setOf(
+            "date", "timestamp without time zone", "timestamp with time zone", "time without time zone",
+            "time with time zone", "interval", "uuid", "inet", "cidr",
+        )
+
         /** The definition of [v] as `pg_views` shows it, or null for a view this cannot write exactly. */
         fun definitionOrNull(s: EngineSession, v: View): String? = try { ViewDeparser(s, false).view(v) } catch (e: Unsupported) { null } catch (e: PgException) { null } catch (e: RuntimeException) { null }
     }
@@ -227,6 +232,7 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
             else -> no("this kind of subquery")
         }
         is Expr.Distinct -> wrap(expr(e.left, ctx, typeOf(e.right, ctx), Prec.CMP) + (if (e.negated) " IS NOT DISTINCT FROM " else " IS DISTINCT FROM ") + expr(e.right, ctx, typeOf(e.left, ctx), Prec.CMP), Prec.CMP, parent)
+        is Expr.Collate -> "(" + expr(e.arg, ctx, want, Prec.NONE) + " COLLATE " + ident(e.collation) + ")"
         is Expr.Cast -> cast(e, ctx)
         is Expr.Call -> call(e, ctx)
         is Expr.Coalesce -> "COALESCE(" + e.args.joinToString(", ") { expr(it, ctx, e.args.firstNotNullOfOrNull { a -> typeOf(a, ctx) } ?: want, Prec.NONE) } + ")"
@@ -287,12 +293,15 @@ internal class ViewDeparser(private val s: EngineSession, private val pretty: Bo
         no("a column that is not found")
     }
 
+    /** A string literal next to a value of this type is written as a constant of that type. */
+    private fun literalTyped(t: PgType): Boolean = TypeSupport.isTextLike(t) || typeName(t) in LITERAL_TYPES
+
     private fun constant(e: Expr.Const, want: PgType?): String = when (e.kind) {
         Expr.Const.Kind.INTEGER -> if (e.text!!.toBigInteger().let { it > Int.MAX_VALUE.toBigInteger() || it < Int.MIN_VALUE.toBigInteger() }) "'" + e.text + "'::bigint" else e.text!!
         Expr.Const.Kind.NUMERIC -> if (e.text!!.all { it.isDigit() || it == '-' } && e.text.toBigInteger().let { it >= Long.MIN_VALUE.toBigInteger() && it <= Long.MAX_VALUE.toBigInteger() }) "'" + e.text + "'::bigint" else e.text
         Expr.Const.Kind.BOOLEAN -> e.text!!.lowercase().let { if (it == "t" || it == "true") "true" else "false" }
         Expr.Const.Kind.NULL -> "NULL::" + typeName(want ?: Text)
-        Expr.Const.Kind.STRING -> "'" + e.text!!.replace("'", "''") + "'::" + typeName(want?.takeIf { TypeSupport.isTextLike(it) } ?: Text)
+        Expr.Const.Kind.STRING -> "'" + e.text!!.replace("'", "''") + "'::" + typeName(want?.takeIf { literalTyped(it) } ?: Text)
         else -> no("this kind of literal")
     }
 

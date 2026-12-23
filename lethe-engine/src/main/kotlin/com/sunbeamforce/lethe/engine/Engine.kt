@@ -376,7 +376,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val foreignData = ForeignData(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    internal val ddl = Ddl(this); internal val foreignData = ForeignData(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
     internal val foreignTables = ForeignTables(this)
     internal val publications = Publications(this)
 

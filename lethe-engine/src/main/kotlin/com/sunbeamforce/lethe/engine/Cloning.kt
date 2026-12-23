@@ -72,8 +72,9 @@ internal object Cloning {
         for (p in template.publications.all()) {
             val clone = Publication(p.name, p.owner, p.allTables)
             clone.insert = p.insert; clone.update = p.update; clone.delete = p.delete
-            clone.truncate = p.truncate; clone.viaRoot = p.viaRoot
+            clone.truncate = p.truncate; clone.viaRoot = p.viaRoot; clone.storedGenerated = p.storedGenerated
             clone.tables += p.tables.mapNotNull { tableMap[it] }
+            for ((table, spec) in p.specs) tableMap[table]?.let { clone.specs[it] = spec }
             clone.schemas += p.schemas
             copy.publications.add(clone)
         }

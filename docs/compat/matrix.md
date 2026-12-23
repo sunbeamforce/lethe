@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-182 corpora, 11840 statements.
+187 corpora, 12019 statements.
 
 | Area | Statements |
 |---|---|
@@ -143,7 +143,12 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | privileges metadata | 68 |
 | privileges model | 251 |
 | procedure transaction control | 50 |
+| publication columns | 61 |
 | publication ddl | 78 |
+| publication dependencies | 24 |
+| publication filters | 35 |
+| publication generated | 16 |
+| publication identity | 43 |
 | publication membership | 72 |
 | publication roles | 57 |
 | range operators | 41 |
@@ -346,7 +351,6 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * OVERRIDING
 * partition keys that are expressions
 * partitioned tables cannot be unlogged
-* publication row filters and column lists are not supported yet
 * RANGE with offset PRECEDING/FOLLOWING is only supported for numeric ordering columns here
 * record binary input is not supported
 * record binary output is not supported

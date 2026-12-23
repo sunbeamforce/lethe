@@ -80,3 +80,5 @@ create publication app_pub for table app.pub_t, app.pub_part with (publish_via_p
 create publication app_ins for table app.pub_t with (publish = 'insert, truncate');
 create publication app_schema for tables in schema app;
 comment on publication app_pub is 'the app publication';
+create table app.pub_f (id int primary key, a int, b text);
+create publication app_filter for table app.pub_f (id, a) where (id > 10);

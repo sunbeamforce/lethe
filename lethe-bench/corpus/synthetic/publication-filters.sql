@@ -1,0 +1,37 @@
+-- sqlstate: exact
+-- Publication row filters: allowed expressions, text, errors, catalogs.
+drop publication if exists c1,c2,c3,c4,c5,c6,c7,c8,c9,d1,d2,e1,f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13,f14,f15,f16,f17,f18,f19,f20;
+create table t (id int primary key, a int, b text, c numeric, d date, g int generated always as (a*2) stored);
+create table nopk (a int, b int);
+create table idx (a int not null, b int not null, c int);
+create unique index idx_ab on idx (a, b);
+alter table idx replica identity using index idx_ab;
+create publication f1 for table t where (a > 1);
+create publication f2 for table t where (a > 1 and b like 'x%');
+create publication f3 for table t where (id = 5 or a is null);
+create publication f4 for table t where (now() > d);
+create publication f5 for table t where (random() > 0.5);
+create publication f6 for table t where (a in (select 1));
+create publication f7 for table t where (b collate "C" > 'x');
+create publication f8 for table t where (length(b) > 2);
+create publication f9 for table t where (a > 1) ;
+create publication f10 for table t where (a > nosuch);
+create publication f11 for table t where (a);
+create publication f12 for table t where (a + 1);
+create publication f13 for table t where (g > 1);
+create publication f14 for table t where (c > 1.5);
+create publication f15 for table t where (d > '2020-01-01');
+create publication f16 for table t where (a = any(array[1,2]));
+create publication f17 for table t where (a between 1 and 5);
+create publication f18 for table t where (coalesce(a, 0) > 1);
+create publication f19 for table t where (b ~ 'x');
+select pubname, c.relname, pg_get_expr(prqual, prrelid) q, prattrs from pg_publication_rel r join pg_publication p on p.oid = r.prpubid join pg_class c on c.oid = r.prrelid order by 1;
+select pubname, attnames, rowfilter from pg_publication_tables order by 1;
+create table t (id int primary key, a int, b text, d date);
+alter table t add constraint c1 check (d > '2020-01-01');
+alter table t add constraint c2 check ((b collate "C") > 'x');
+select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 't'::regclass order by 1;
+create publication g8 for table t where (length(b) > 2);
+create publication g9 for table t where (upper(b) = 'X');
+select pubname from pg_publication where pubname in ('g8', 'g9') order by 1;
+drop publication if exists g8, g9;

@@ -339,14 +339,14 @@ internal class Ddl(private val s: EngineSession) {
     }.distinct().let { l -> if ("public" in l) listOf("public") else l }
 
     /** The expression is analysed as the server does when it makes the policy: types, columns, functions, subqueries. Returns the bound form and the relations it read. */
-    private fun analysePolicy(t: Table, e: Expr): Pair<Bound, Set<Relation>> {
+    internal fun analysePolicy(t: Table, e: Expr, what: String = "POLICY"): Pair<Bound, Set<Relation>> {
         val an = Analyzer(s.session)
         an.subqueryPlanner = { q, sc -> s.queries.planSelect(q, Analyzer(s.session), sc) }
         val deps = LinkedHashSet<Relation>()
         s.queries.dependencies = deps
         try {
             val b = an.bind(e, Queries.scopeOf(t, null))
-            if (b.type !== Bool && b.type !== UnknownType) throw PgException(SqlState.DATATYPE_MISMATCH, "argument of POLICY must be type boolean, not type ${TypeSupport.display(b.type)}")
+            if (b.type !== Bool && b.type !== UnknownType) throw PgException(SqlState.DATATYPE_MISMATCH, "argument of $what must be type boolean, not type ${TypeSupport.display(b.type)}")
             return an.coerce(b, Bool) to deps
         } finally { s.queries.dependencies = null }
     }
@@ -1332,6 +1332,7 @@ internal class Ddl(private val s: EngineSession) {
             if (!cmd.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop column ${cmd.name} of table ${t.name} because other objects depend on it").withDetail("policy ${p.name} on table ${t.name} depends on column ${cmd.name} of table ${t.name}").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             val gone = t.policies.filter { cmd.name in it.columns }; t.policies.removeAll(gone); s.undo += { t.policies.addAll(gone) }
         }
+        s.publications.dropColumn(t, cmd.name, cmd.cascade)
         val referencing = s.db.allTables().filter { o -> o.foreignKeys.any { it.refTable === t && i in it.refColumns } }
         if (referencing.isNotEmpty() && !cmd.cascade)
             throw PgException("2BP01", "cannot drop column ${cmd.name} of table ${t.name} because other objects depend on it").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
@@ -1533,6 +1534,7 @@ internal class Ddl(private val s: EngineSession) {
     private fun alterType(t: Table, cmd: S.AlterCommand.AlterType) {
         val i = col(t, cmd.column)
         if (t.policies.any { cmd.column in it.columns }) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "cannot alter type of a column used in a policy definition")
+        s.publications.requireColumnFree(t, cmd.column)
         val resolvedType = TypeSupport.resolve(cmd.type)
         val newDomain = resolvedType as? com.sunbeamforce.lethe.engine.types.DomainType
         val newType = TypeSupport.unwrap(resolvedType)
@@ -1585,6 +1587,7 @@ internal class Ddl(private val s: EngineSession) {
         t.columns = afterRename.map { c -> if (c.generated != null) c.copy(generated = rw(c.generated!!)) else c }
         val oldPolicies = t.policies.filter { cmd.from in it.columns }.map { p -> arrayOf<Any?>(p, p.using, p.check, p.usingText, p.checkText, p.relations, p.calls, p.columns) }
         for (p in t.policies.filter { cmd.from in it.columns }) policyExprs(t, p, p.using?.let(::rw), p.check?.let(::rw))
+        s.publications.renameColumn(t, cmd.from, cmd.to, ::rw)
         s.undo += {
             oldExclusions.forEach { (x, e, w) -> x.elements = e; x.where = w }; oldChecks.forEach { (c, e) -> c.expr = e }; oldKeys.forEach { (c, k, w) -> c.keyExprs = k; c.where = w }
             for (o in oldPolicies) { val p = o[0] as Policy; p.using = o[1] as Expr?; p.check = o[2] as Expr?; p.usingText = o[3] as String?; p.checkText = o[4] as String?; @Suppress("UNCHECKED_CAST") run { p.relations = o[5] as Set<Relation>; p.calls = o[6] as List<Pair<QName, Int>>; p.columns = o[7] as Set<String> } }

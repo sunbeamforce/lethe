@@ -315,13 +315,16 @@ internal object AstBuilder {
     private fun publicationItems(list: Json?): List<PublicationItem> = list?.items.orEmpty().map { item ->
         val spec = item.need("PublicationObjSpec")
         when (spec["pubobjtype"]?.str) {
-            "PUBLICATIONOBJ_TABLES_IN_SCHEMA" -> PublicationItem("SCHEMA", null, spec["name"]?.str, true, false)
-            "PUBLICATIONOBJ_TABLES_IN_CUR_SCHEMA" -> PublicationItem("CURRENT_SCHEMA", null, null, true, false)
+            "PUBLICATIONOBJ_TABLES_IN_SCHEMA" -> PublicationItem("SCHEMA", null, spec["name"]?.str, true)
+            "PUBLICATIONOBJ_TABLES_IN_CUR_SCHEMA" -> PublicationItem("CURRENT_SCHEMA", null, null, true)
             else -> {
                 val table = spec.need("pubtable")
                 val relation = table.need("relation")
-                val filtered = table["whereClause"] != null || table["columns"] != null
-                PublicationItem("TABLE", qname(relation), null, relation["inh"]?.let { it is Json.Bool && it.value } ?: false, filtered)
+                val columns = table["columns"]?.items?.map { it.need("String").need("sval").str.orEmpty() }
+                PublicationItem(
+                    "TABLE", qname(relation), null, relation["inh"]?.let { it is Json.Bool && it.value } ?: false,
+                    table["whereClause"]?.let { expr(it) }, columns,
+                )
             }
         }
     }

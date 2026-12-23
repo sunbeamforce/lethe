@@ -900,7 +900,7 @@ internal object Catalogs {
             mapOf(
                 "oid" to s.db.oidOf(p), "pubname" to p.name, "pubowner" to ownerOid(s, p.owner), "puballtables" to p.allTables,
                 "pubinsert" to p.insert, "pubupdate" to p.update, "pubdelete" to p.delete, "pubtruncate" to p.truncate,
-                "pubviaroot" to p.viaRoot, "pubgencols" to "n", "puballsequences" to false,
+                "pubviaroot" to p.viaRoot, "pubgencols" to if (p.storedGenerated) "s" else "n", "puballsequences" to false,
             )
         }
     }
@@ -908,7 +908,12 @@ internal object Catalogs {
     private val pgPublicationRel = RegistryBackedRelation("pg_publication_rel") { s, _ ->
         s.db.publications.all().flatMap { p ->
             p.tables.map { t ->
-                mapOf("oid" to s.db.oidOf(p to t), "prpubid" to s.db.oidOf(p), "prrelid" to relOid(s, t), "prqual" to null, "prattrs" to null)
+                val spec = p.specs[t]
+                val attrs = spec?.columns?.map { name -> (t.columnIndex(name) + 1).toShort() }
+                mapOf(
+                    "oid" to s.db.oidOf(p to t), "prpubid" to s.db.oidOf(p), "prrelid" to relOid(s, t),
+                    "prqual" to spec?.let { s.publications.filterText(t, it) }, "prattrs" to attrs?.let { VectorType.of(it) },
+                )
             }
         }
     }
@@ -927,7 +932,9 @@ internal object Catalogs {
     ) { s ->
         s.db.publications.all().flatMap { p ->
             s.publications.listed(p).map { t ->
-                arrayOf<Any?>(p.name, t.schema, t.name, t.columns.filter { it.generated == null }.map { it.name }, null)
+                val spec = s.publications.specOf(p, t)
+                val names = spec?.columns ?: t.columns.filter { it.generated == null || p.storedGenerated }.map { it.name }
+                arrayOf<Any?>(p.name, t.schema, t.name, names, spec?.let { s.publications.filterText(t, it) })
             }
         }
     }
