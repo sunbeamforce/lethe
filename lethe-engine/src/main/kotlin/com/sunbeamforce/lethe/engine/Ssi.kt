@@ -151,7 +151,8 @@ internal class Ssi(private val db: Database) {
         }
         for ((name, where, planned) in tables) {
             val rel = runCatching { s.relationOf(name) }.getOrNull() as? Table ?: continue
-            readTable(s, x, rel, if (planned) where else null, stmt is S.Update || stmt is S.Delete)
+            // a table with inheritance children is read through them too (a read that says ONLY is locked as the whole tree: a false conflict at worst)
+            for (t in rel.inheritanceTree()) readTable(s, x, t, if (planned) where else null, stmt is S.Update || stmt is S.Delete)
         }
     }
 

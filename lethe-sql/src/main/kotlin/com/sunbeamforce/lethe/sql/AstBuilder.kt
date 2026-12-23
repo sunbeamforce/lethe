@@ -28,6 +28,9 @@ internal object AstBuilder {
     private fun unsupported(what: String, node: Json? = null): Nothing = throw UnsupportedSyntax(what, node?.let { location(it) })
     private fun location(n: Json): Int? = (n as? Json.Obj)?.fields?.values?.firstOrNull()?.get("location")?.let { (it as? Json.Num)?.int }
 
+    /** The member [key] of a node the parser always writes: a missing one means the parser output is not what this reader knows. */
+    private fun Json.need(key: String): Json = this[key] ?: error("the parser's output has no \"$key\"")
+
     /** The single `{"Kind": {...}}` entry of a node wrapper. */
     private fun kind(n: Json): Pair<String, Json> = (n as Json.Obj).fields.entries.first().let { it.key to it.value }
 
@@ -58,7 +61,7 @@ internal object AstBuilder {
                 CreateDatabase(v["dbname"]!!.str!!, template)
             }
             "DropdbStmt" -> DropDatabase(v["dbname"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, v["options"]?.items?.any { it["DefElem"]!!["defname"]!!.str == "force" } ?: false)
-            "TruncateStmt" -> Truncate(v["relations"]!!.items.map { qname(it["RangeVar"]!!) }, v["restart_seqs"]?.let { it is Json.Bool && it.value } ?: false, v["behavior"]?.str == "DROP_CASCADE")
+            "TruncateStmt" -> truncate(v)
             "AlterTableStmt" -> alterOwnerOfRelation(v) ?: alterTable(v)
             "AlterOwnerStmt" -> alterOwner(v)
             "ReassignOwnedStmt" -> OwnedBy(v["roles"]!!.items.map(::roleName), roleName(v["newrole"]!!))
@@ -264,9 +267,16 @@ internal object AstBuilder {
 
     // ---- DDL -------------------------------------------------------------------------------------------------------------------------
 
+    private fun truncate(v: Json): Truncate {
+        val relations = v.need("relations").items.map { it.need("RangeVar") }
+        val restartIdentity = v["restart_seqs"]?.let { it is Json.Bool && it.value } ?: false
+        val only = relations.withIndex().filter { it.value["inh"] == null }.map { it.index }.toSet()
+        return Truncate(relations.map(::qname), restartIdentity, v["behavior"]?.str == "DROP_CASCADE", only)
+    }
+
     private fun createTable(v: Json): CreateTable {
         if (v["ofTypename"] != null) unsupported("typed tables", v)
-        if (v["inhRelations"] != null && v["partbound"] == null) unsupported("inherited tables", v)
+        val inherits = if (v["partbound"] != null) emptyList() else v["inhRelations"]?.items?.map { qname(it.need("RangeVar")) }.orEmpty()
         val partitionBy = v["partspec"]?.let { ps ->
             if (ps["partParams"]!!.items.any { it["PartitionElem"]!!["name"] == null }) unsupported("partition keys that are expressions", ps)
             PartitionSpec(when (ps["strategy"]!!.str) { "PARTITION_STRATEGY_RANGE" -> "RANGE"; "PARTITION_STRATEGY_LIST" -> "LIST"; else -> "HASH" }, ps["partParams"]!!.items.map { it["PartitionElem"]!!["name"]!!.str!! })
@@ -289,7 +299,7 @@ internal object AstBuilder {
             cols[i] = cols[i].copy(notNull = true, notNullName = nn.name ?: cols[i].notNullName)
         }
         cons.removeAll { it is TableConstraint.NotNull }
-        return CreateTable(qname(v["relation"]!!), cols, cons, v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, partitionBy, partitionOf, bound, persistence, onCommitOf(v["oncommit"]), likes)
+        return CreateTable(qname(v["relation"]!!), cols, cons, v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, partitionBy, partitionOf, bound, persistence, onCommitOf(v["oncommit"]), likes, inherits)
     }
 
     private fun partitionBound(b: Json): PartitionBoundSpec = PartitionBoundSpec(when (b["strategy"]?.str) { "r" -> "RANGE"; "l" -> "LIST"; "h" -> "HASH"; else -> null }, b["is_default"]?.let { it is Json.Bool && it.value } ?: false,
@@ -437,11 +447,13 @@ internal object AstBuilder {
                 "AT_DropIdentity" -> AlterCommand.DropIdentity(cmd["name"]!!.str!!, missing)
                 "AT_DropNotNull" -> AlterCommand.DropNotNull(cmd["name"]!!.str!!)
                 "AT_AlterColumnType" -> { val cd = cmd["def"]!!["ColumnDef"]!!; AlterCommand.AlterType(cmd["name"]!!.str!!, typeRef(cd["typeName"]!!), cd["raw_default"]?.let(::expr), cd["collClause"]?.let { strings(it["collname"]).lastOrNull() }) }
+                "AT_AddInherit" -> AlterCommand.Inherit(qname(cmd.need("def").need("RangeVar")))
+                "AT_DropInherit" -> AlterCommand.NoInherit(qname(cmd.need("def").need("RangeVar")))
                 "AT_ColumnDefault" -> AlterCommand.SetDefault(cmd["name"]!!.str!!, cmd["def"]?.let(::expr))
                 else -> unsupported("ALTER TABLE ${cmd["subtype"]!!.str}", cmd)
             }
         }
-        return AlterTable(qname(v["relation"]!!), cmds, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+        return AlterTable(qname(v["relation"]!!), cmds, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, v.need("relation")["inh"] == null)
     }
 
     private fun rename(v: Json): Statement {
@@ -693,7 +705,7 @@ internal object AstBuilder {
     } ?: emptyList()
 
     private fun tableRef(rangeVar: Json): TableRef {
-        return TableRef(qname(rangeVar), rangeVar["alias"]?.get("aliasname")?.str)
+        return TableRef(qname(rangeVar), rangeVar["alias"]?.get("aliasname")?.str, only = rangeVar["inh"] == null)
     }
 
     /** The roles of a policy: names, or `$public`, `$current_user`, `$session_user`; null when none were written. */
@@ -923,7 +935,7 @@ internal object AstBuilder {
                 val rel = tableRef(r["relation"]!!["RangeVar"]!!)
                 val method = strings(r["method"]).last().lowercase()
                 if (r["args"]?.items?.size != 1) throw SemanticError("42601", "tablesample method $method requires one argument", location(r))
-                TableRef(rel.name, rel.alias, TableSample(method, expr(r["args"]!!.items[0]), r["repeatable"]?.let(::expr)))
+                TableRef(rel.name, rel.alias, TableSample(method, expr(r["args"]!!.items[0]), r["repeatable"]?.let(::expr)), rel.only)
             }
             "JsonTable" -> {
                 fun code(b: Json?): Char = when (b?.get("btype")?.str) { null -> 'X'; "JSON_BEHAVIOR_ERROR" -> 'E'; "JSON_BEHAVIOR_NULL" -> 'N'; "JSON_BEHAVIOR_TRUE" -> 'T'; "JSON_BEHAVIOR_FALSE" -> 'F'

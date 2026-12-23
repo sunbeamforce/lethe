@@ -1,0 +1,34 @@
+-- sqlstate: exact
+-- CREATE TABLE ... INHERITS: column and constraint merging, errors, reads of a tree (plan M10 W9).
+drop table if exists c8 cascade;
+drop table if exists c7 cascade;
+drop table if exists c6 cascade;
+drop table if exists c5 cascade;
+drop table if exists c4 cascade;
+drop table if exists c3 cascade;
+drop table if exists c2 cascade;
+drop table if exists c1 cascade;
+drop table if exists p cascade;
+drop table if exists q cascade;
+create table p (a int not null default 5, b text, c numeric(5,2), constraint p_chk check (a > 0));
+create table q (a int, z text);
+create table c1 (x int) inherits (p);
+create table c2 () inherits (p, q);
+create table c4 (a int default 7, b text not null) inherits (p);
+create table c3 (a bigint) inherits (p);
+create table c5 (z int) inherits (q, p);
+create table c6 (a int) inherits (nonexist);
+create table c7 () inherits (p, p);
+create table c8 (a int, a int) inherits (p);
+insert into p values (1,'p',1.5);
+insert into c1 values (2,'c1',2.5,10);
+insert into c4 (b) values ('c4');
+select * from p order by a, b;
+select * from only p;
+select a, tableoid::regclass from p order by 1,2;
+select * from c1;
+select count(*) from p;
+select b, count(*) from p group by b order by 1;
+drop table p;
+drop table c1;
+select count(*) from p;

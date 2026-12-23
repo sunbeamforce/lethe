@@ -79,7 +79,8 @@ internal data class OrderBy(val expr: Expr, val descending: Boolean, val nullsFi
 
 /** `TABLESAMPLE method (percent) [REPEATABLE (seed)]`. */
 internal data class TableSample(val method: String, val percent: Expr, val repeatable: Expr?)
-internal data class TableRef(val name: QName, val alias: String?, val sample: TableSample? = null) : FromItem
+/** [only]: written `ONLY name`, so the rows of tables that inherit from it are left out. */
+internal data class TableRef(val name: QName, val alias: String?, val sample: TableSample? = null, val only: Boolean = false) : FromItem
 
 /** A table function in FROM, e.g. `generate_series(1, 5) AS g(n)`. */
 internal data class FunctionRef(val call: Expr.Call, val alias: String?, val columnAliases: List<String>, val lateral: Boolean = false,
@@ -169,7 +170,8 @@ internal sealed interface Statement {
     data class CreateTable(val name: QName, val columns: List<ColumnDef>, val constraints: List<TableConstraint>, val ifNotExists: Boolean,
         val partitionBy: PartitionSpec? = null, /** `PARTITION OF parent` */ val partitionOf: QName? = null, val bound: PartitionBoundSpec? = null,
         /** `p` permanent, `u` unlogged, `t` temporary. */ val persistence: Char = 'p', /** ON COMMIT of a temporary table: PRESERVE, DELETE or DROP; null when not written. */ val onCommit: String? = null,
-        /** `LIKE source ...` elements; their columns go before column number `at` of [columns]. */ val likes: List<TableLike> = emptyList()) : Statement
+        /** `LIKE source ...` elements; their columns go before column number `at` of [columns]. */ val likes: List<TableLike> = emptyList(),
+        /** `INHERITS (parent, ...)`. */ val inherits: List<QName> = emptyList()) : Statement
     /** `LIKE table [INCLUDING|EXCLUDING ...]` in CREATE TABLE; [options] is the server's bit mask of the INCLUDING choices. */
     data class TableLike(val table: QName, val options: Int, val at: Int)
     /** `CREATE POLICY`: [command] is ALL, SELECT, INSERT, UPDATE or DELETE; [roles] holds names, `$public`, `$current_user` or `$session_user`. */
@@ -193,7 +195,13 @@ internal sealed interface Statement {
     data class IndexKey(val column: String?, val expr: Expr?)
     data class CreateIndex(val name: String?, val table: QName, val keys: List<IndexKey>, val unique: Boolean, val ifNotExists: Boolean, val where: Expr? = null) : Statement
     data class DropIndex(val names: List<QName>, val ifExists: Boolean) : Statement
-    data class Truncate(val tables: List<QName>, val restartIdentity: Boolean, val cascade: Boolean) : Statement
+    data class Truncate(
+        val tables: List<QName>,
+        val restartIdentity: Boolean,
+        val cascade: Boolean,
+        /** The positions in [tables] of the names written `ONLY name`. */
+        val only: Set<Int> = emptySet(),
+    ) : Statement
 
     sealed interface AlterCommand {
         data class AddColumn(val column: ColumnDef, val ifNotExists: Boolean) : AlterCommand
@@ -223,8 +231,12 @@ internal sealed interface Statement {
         /** `ENABLE | DISABLE | FORCE | NO FORCE ROW LEVEL SECURITY`: [kind] is ENABLE, DISABLE, FORCE or NO_FORCE. */
         data class RowSecurity(val kind: String) : AlterCommand
         data class AlterType(val column: String, val type: TypeRef, val using: Expr?, val collation: String? = null) : AlterCommand
+        /** `INHERIT parent` and `NO INHERIT parent`. */
+        data class Inherit(val parent: QName) : AlterCommand
+        data class NoInherit(val parent: QName) : AlterCommand
     }
-    data class AlterTable(val table: QName, val commands: List<AlterCommand>, val ifExists: Boolean) : Statement
+    /** [only]: written `ALTER TABLE ONLY name`, so the tables that inherit from it are left alone. */
+    data class AlterTable(val table: QName, val commands: List<AlterCommand>, val ifExists: Boolean, val only: Boolean = false) : Statement
 
     /** `SET col = value`, or `SET col.field[2] = value` where [path] names the part of the column to change. */
     data class Assignment(val column: String, val value: Expr, val path: List<PathStep> = emptyList())

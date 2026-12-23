@@ -135,7 +135,8 @@ internal enum class FkAction { NO_ACTION, RESTRICT, CASCADE, SET_NULL, SET_DEFAU
 /** A foreign key from [table] columns [columns] to [refTable] columns [refColumns] (immediate checking). */
 internal class ForeignKey(var name: String, val table: Table, var columns: List<Int>, val refTable: Table, var refColumns: List<Int>, val onDelete: FkAction, val onUpdate: FkAction, val deferrable: Boolean = false, val initiallyDeferred: Boolean = false)
 
-internal class CheckConstraint(var name: String, var expr: Expr)
+/** [inhCount]: how many parents define the constraint too (`coninhcount`); [local]: it was also written on this table (`conislocal`). */
+internal class CheckConstraint(var name: String, var expr: Expr, var inhCount: Int = 0, var local: Boolean = true)
 
 /** One `column-or-expression WITH operator` of an exclusion constraint; [display] is how the server prints it in messages. */
 internal class ExclusionElement(val expr: Expr, val op: String, val display: String)
@@ -284,6 +285,24 @@ internal class Table(override var schema: String, name: String, columns: List<Co
     @Volatile var partitionBound: PartitionBound? = null
     /** The tables that actually store rows: this table, or the leaves below it when it is partitioned. */
     fun leaves(): List<Table> = if (partitionKey == null) listOf(this) else partitions.flatMap { it.table.leaves() }
+    /** Table inheritance (not partitioning): the tables this one inherits from, in the order of INHERITS, and the tables that inherit from it. */
+    val inheritParents = java.util.concurrent.CopyOnWriteArrayList<Table>()
+    val inheritChildren = java.util.concurrent.CopyOnWriteArrayList<Table>()
+    /** For a column that has parents: how many define it (`attinhcount`); a column not in the map is this table's own. */
+    val columnInhCount = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Columns that were not also written on this table (`attislocal` is false for them). */
+    val columnInheritedOnly = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Columns whose NOT NULL was also written on this table although a parent has it (PostgreSQL 18 keeps the constraint local then). */
+    val columnLocalNotNull = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** This table and every table below it, each once, parents before children. */
+    fun inheritanceTree(): List<Table> {
+        val tree = LinkedHashSet<Table>()
+        fun walk(table: Table) {
+            if (tree.add(table)) table.inheritChildren.forEach { walk(it) }
+        }
+        walk(this)
+        return tree.toList()
+    }
     /** For a materialized view: the query it stores, whether it has been populated, and the relations that query reads. Null for an ordinary table. */
     @Volatile var matviewQuery: Statement.Select? = null
     @Volatile var populated = true

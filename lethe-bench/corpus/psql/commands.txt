@@ -65,3 +65,9 @@
 \dx+ unaccent
 \dx+ uuid-ossp
 \dx+ pg_stat_statements
+\d app.inh_parent
+\d+ app.inh_parent
+\d app.inh_child
+\d app.inh_multi
+\d+ app.inh_grand
+\dt app.inh_*

@@ -170,7 +170,7 @@ internal object Catalogs {
         val out = ArrayList<Array<Any?>>()
         val referenced = s.db.allTables().flatMap { it.foreignKeys }.map { it.refTable }.toSet()     // the server keeps internal triggers on the referenced table too
         for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null) 0L else 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
-            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
+            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
         for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
             v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
         for (c in s.db.allComposites()) out += arrayOf<Any?>(s.db.oidOf(Pair(c, "relation")), c.typeName, namespaceOid(c.schema), s.db.oidOf(c), 0L, 10L, 0L, 0L, 0L, 0, 0f, 0, 0L, false, false, "p", "c",
@@ -181,6 +181,12 @@ internal object Catalogs {
         out
     }
 
+    /** How many parents of [table] (inheritance parents and the partitioned table above a partition) have NOT NULL on [column]. */
+    private fun parentsWithNotNull(table: Table, column: String): Int {
+        val parents = listOfNotNull(table.partitionParent) + table.inheritParents
+        return parents.count { parent -> parent.columns.any { it.name == column && it.notNull } }
+    }
+
     private fun alignOf(typeOid: Long) = RegistryTypes.alignAndStorage(PostgresVersion.default.major, typeOid)?.first ?: "i"
     private fun storageOf(typeOid: Long) = RegistryTypes.alignAndStorage(PostgresVersion.default.major, typeOid)?.second ?: "p"
 
@@ -188,7 +194,7 @@ internal object Catalogs {
         val out = ArrayList<Array<Any?>>()
         for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
             out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", c.notNull, c.default != null, false,
-                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, true, 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, null, null)
+                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, c.name !in t.columnInheritedOnly, t.columnInhCount[c.name] ?: 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, null, null)
         }
         for (comp in s.db.allComposites()) comp.fields.forEachIndexed { i, (n, ty) ->
             out += arrayOf<Any?>(s.db.oidOf(Pair(comp, "relation")), n, typeOidOf(ty), -1, ty.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(ty), ty.typlen in 1..8, alignOf(typeOidOf(ty)), storageOf(typeOidOf(ty)), "", false, false, false, "", "", false, true, 0,
@@ -230,11 +236,12 @@ internal object Catalogs {
             for (fk in t.foreignKeys) out += arrayOf<Any?>(s.db.oidOf(fk), fk.name, namespaceOid(t.schema), "f", false, false, true, relOid(s, t), 0L, fk.refTable.constraints.firstOrNull { it.columns == fk.refColumns }?.let { idxOid(s, it) } ?: 0L, 0L,
                 relOid(s, fk.refTable), action(fk.onUpdate), action(fk.onDelete), "s", true, 0, true, fk.columns.map { (it + 1).toShort() }, fk.refColumns.map { (it + 1).toShort() }, null, null, null, null, null, null)
             for (d in t.triggers.filter { it.constraint }) out += arrayOf<Any?>(s.db.oidOf(d.constraintKey), d.name, namespaceOid(t.schema), "t", d.deferrable, d.initiallyDeferred, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, null)
-            for (ck in t.checks) out += arrayOf<Any?>(s.db.oidOf(ck), ck.name, namespaceOid(t.schema), "c", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, Deparse.expr(ck.expr))
+            for (ck in t.checks) out += arrayOf<Any?>(s.db.oidOf(ck), ck.name, namespaceOid(t.schema), "c", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", ck.local, ck.inhCount, true, null, null, null, null, null, null, null, Deparse.expr(ck.expr))
             if (s.engine.version.major >= 18) for ((column, cname) in t.notNullNames) {          // every NOT NULL is a constraint row from 18 on
                 val i = t.columnIndex(column); if (i < 0) continue
-                val inherited = t.partitionParent?.columns?.any { it.name == column && it.notNull } == true
-                out += arrayOf<Any?>(s.db.oidOf(Pair(t, "not null $column")), cname, namespaceOid(t.schema), "n", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", !inherited, if (inherited) 1 else 0, false,
+                val parentsWith = parentsWithNotNull(t, column)
+                val inherited = parentsWith > 0 && column !in t.columnLocalNotNull
+                out += arrayOf<Any?>(s.db.oidOf(Pair(t, "not null $column")), cname, namespaceOid(t.schema), "n", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", !inherited, parentsWith, false,
                     listOf((i + 1).toShort()), null, null, null, null, null, null, null)
             }
         }
@@ -552,7 +559,8 @@ internal object Catalogs {
     }
 
     private val pgInherits = VirtualRelation("pg_catalog", "pg_inherits", listOf(col("inhrelid", oid), col("inhparent", oid), col("inhseqno", Int4), col("inhdetachpending", Bool))) { s ->
-        s.db.allTables().filter { it.partitionParent != null }.map { t -> arrayOf<Any?>(relOid(s, t), relOid(s, t.partitionParent!!), 1, false) }
+        s.db.allTables().filter { it.partitionParent != null }.map { t -> arrayOf<Any?>(relOid(s, t), relOid(s, t.partitionParent!!), 1, false) } +
+            s.db.allTables().flatMap { t -> t.inheritParents.mapIndexed { i, p -> arrayOf<Any?>(relOid(s, t), relOid(s, p), i + 1, false) } }
     }
 
     private val pgMatviews = VirtualRelation("pg_catalog", "pg_matviews", listOf(col("schemaname", Name), col("matviewname", Name), col("matviewowner", Name), col("tablespace", Name), col("hasindexes", Bool), col("ispopulated", Bool), col("definition"))) { s ->

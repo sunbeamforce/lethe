@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-165 corpora, 11091 statements.
+169 corpora, 11209 statements.
 
 | Area | Statements |
 |---|---|
@@ -75,6 +75,10 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | identity and serial | 12 |
 | ilike and regex | 7 |
 | information schema views | 31 |
+| inheritance alter | 45 |
+| inheritance catalog | 17 |
+| inheritance ddl | 32 |
+| inheritance writes | 24 |
 | interval arithmetic | 5 |
 | json table 17 | 56 |
 | json to record | 45 |
@@ -302,7 +306,6 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * grantor must be current user
 * identity columns are not supported on partitions
 * index collation
-* inherited tables
 * input of anonymous composite types is not implemented
 * INSTEAD OF triggers must be FOR EACH ROW
 * interval
@@ -310,6 +313,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * JSON behavior
 * JSON_OBJECTAGG ... WITH UNIQUE KEYS
 * jsonpath item method .keyvalue() on an object inside the document is not supported yet (its id is a storage offset)
+* LIKE together with INHERITS is not supported yet
 * locking on a set operation
 * MATCH FULL
 * MERGE ... WHEN NOT MATCHED BY SOURCE
@@ -342,6 +346,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * SEARCH or CYCLE on a CTE whose columns are unnamed
 * SEARCH or CYCLE on a CTE whose terms are not plain SELECTs
 * SEARCH or CYCLE with a column count mismatch
+* SELECT ... FOR UPDATE on a table with inheritance children is not supported yet
 * SET value
 * SET with a non-constant value
 * set-returning functions in the arguments of a set-returning function are not supported yet

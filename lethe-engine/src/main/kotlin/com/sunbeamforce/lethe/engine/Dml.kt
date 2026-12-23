@@ -128,7 +128,9 @@ internal class Dml(private val s: EngineSession) {
         if (view != null) return@withCtes if (hasInstead(view, "UPDATE")) insteadUpdate(view, st, a)
             else { s.enforce.requireWrite(view, 'w', st.set.map { it.column }); s.enforce.requireReadColumns(view, s.enforce.columnsMentioned(view, st.where, st.returning, st.set.map { it.value }, st.from)); val target = UpdatableViews.resolve(s, view, "UPDATE"); s.enforce.asViewOwner(view) { withView(target) { planUpdate0(st.copy(table = TableRef(QName(target.table.schema, target.table.name), st.table.alias ?: view.name)), a, null) } } }
         val t = dmlTable(st.table.name)
-        if (t.partitionKey == null || t.leaves().isEmpty()) planUpdate0(st, a, null)
+        if (t.partitionKey == null && !st.table.only && t.inheritChildren.isNotEmpty())
+            overPartitions("UPDATE", t.inheritanceTree().map { x -> planUpdate0(inheritedTarget(st, t, x), a, null) })
+        else if (t.partitionKey == null || t.leaves().isEmpty()) planUpdate0(st, a, null)
         else {
             val moved = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RowVersion, Boolean>())          // rows this statement moved into another partition must not be updated again there
             val plan = overPartitions("UPDATE", t.leaves().map { leaf -> planUpdate0(st.copy(table = TableRef(QName(leaf.schema, leaf.name), st.table.alias ?: t.name)), a, t, moved) })
@@ -140,9 +142,35 @@ internal class Dml(private val s: EngineSession) {
         if (view != null) return@withCtes if (hasInstead(view, "DELETE")) insteadDelete(view, st, a)
             else { s.enforce.requireWrite(view, 'd'); s.enforce.requireReadColumns(view, s.enforce.columnsMentioned(view, st.where, st.returning, st.using)); val target = UpdatableViews.resolve(s, view, "DELETE"); s.enforce.asViewOwner(view) { withView(target) { planDelete0(st.copy(table = TableRef(QName(target.table.schema, target.table.name), st.table.alias ?: view.name)), a) } } }
         val t = dmlTable(st.table.name)
-        if (t.partitionKey == null || t.leaves().isEmpty()) planDelete0(st, a)
+        if (t.partitionKey == null && !st.table.only && t.inheritChildren.isNotEmpty())
+            overPartitions("DELETE", t.inheritanceTree().map { x -> planDelete0(inheritedTarget(st, t, x), a) })
+        else if (t.partitionKey == null || t.leaves().isEmpty()) planDelete0(st, a)
         else overPartitions("DELETE", t.leaves().map { leaf -> planDelete0(st.copy(table = TableRef(QName(leaf.schema, leaf.name), st.table.alias ?: t.name)), a, t) })
     }
+
+    /** RETURNING of a statement that reaches a table below [parent]: `*` is the parent's columns, whatever the child adds. */
+    private fun parentColumns(returning: List<SelectItem>, parent: Table, child: Table): List<SelectItem> {
+        if (child === parent) return returning
+        return returning.flatMap { item ->
+            if (item is SelectItem.Star && item.qualifier == null) {
+                parent.columns.map { SelectItem.Item(Expr.ColumnRef(null, it.name), null) }
+            } else {
+                listOf(item)
+            }
+        }
+    }
+
+    /** The name the statement used for the parent still names the rows read from [child], a table below it. */
+    private fun inheritedRef(ref: TableRef, parent: Table, child: Table) =
+        TableRef(QName(child.schema, child.name), ref.alias ?: parent.name, only = true)
+
+    /** The same UPDATE aimed at [child], a table below [parent]. */
+    private fun inheritedTarget(st: S.Update, parent: Table, child: Table) =
+        st.copy(table = inheritedRef(st.table, parent, child), returning = parentColumns(st.returning, parent, child))
+
+    /** The same DELETE aimed at [child], a table below [parent]. */
+    private fun inheritedTarget(st: S.Delete, parent: Table, child: Table) =
+        st.copy(table = inheritedRef(st.table, parent, child), returning = parentColumns(st.returning, parent, child))
 
     /** One statement against a partitioned table runs as one plan per leaf partition; the counts add up and RETURNING rows are concatenated. */
     private fun overPartitions(verb: String, plans: List<DmlPlan>): DmlPlan = DmlPlan(plans.first().columns) { ctx ->

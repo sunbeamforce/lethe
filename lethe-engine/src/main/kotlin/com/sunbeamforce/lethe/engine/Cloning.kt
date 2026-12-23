@@ -25,13 +25,21 @@ internal object Cloning {
             val n = Table(t.schema, t.name, mapColumns(t.columns), t.constraints.map { UniqueConstraint(it.name, it.columns, it.primary, it.isIndex, it.keyExprs, it.where, it.deferrable, it.initiallyDeferred) }.toMutableList())
             n.owner = t.owner
             n.ownedSequences += t.ownedSequences.map { seqMap[it] ?: it }
-            n.checks += t.checks; n.plainIndexes.putAll(t.plainIndexes); n.unlogged = t.unlogged
+            n.checks += t.checks.map { CheckConstraint(it.name, it.expr, it.inhCount, it.local) }
+            n.plainIndexes.putAll(t.plainIndexes)
+            n.plainDefs.putAll(t.plainDefs)
+            n.columnInhCount.putAll(t.columnInhCount)
+            n.columnInheritedOnly.addAll(t.columnInheritedOnly)
+            n.columnLocalNotNull.addAll(t.columnLocalNotNull)
+            n.unlogged = t.unlogged
             tableMap[t] = n; n.notNullNames.putAll(t.notNullNames); copy.addTable(n); n.acl = t.acl; n.columnAcls.putAll(t.columnAcls)
         }
         for (t in template.allTables().filter { !isTempSchema(it.schema) }) {          // partition structure: keys, partitions with their bounds, parents
             val n = tableMap[t]!!
             t.partitionKey?.let { n.partitionKey = it }
             for (p in t.partitions) { val c = tableMap[p.table]!!; n.partitions += Partition(c, p.bound); c.partitionParent = n; c.partitionBound = p.bound }
+            n.inheritParents += t.inheritParents.map { tableMap.getValue(it) }
+            n.inheritChildren += t.inheritChildren.map { tableMap.getValue(it) }
         }
         for (t in template.allTables().filter { !isTempSchema(it.schema) }) for (fk in t.foreignKeys) tableMap[t]!!.foreignKeys += ForeignKey(fk.name, tableMap[t]!!, fk.columns, tableMap[fk.refTable]!!, fk.refColumns, fk.onDelete, fk.onUpdate, fk.deferrable, fk.initiallyDeferred)
         // views, dependencies first; what each reads is looked up again in the copy

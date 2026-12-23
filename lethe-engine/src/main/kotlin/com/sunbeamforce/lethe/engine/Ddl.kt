@@ -12,6 +12,7 @@ import com.sunbeamforce.lethe.sql.Statement as S
 /** CREATE/DROP/ALTER TABLE, sequences, indexes and TRUNCATE. DDL applies immediately and is undone if its transaction aborts (not MVCC-versioned: other sessions see it at once). */
 internal class Ddl(private val s: EngineSession) {
     private val db get() = s.db
+    private val inheritance = Inheritance(s) { table, command -> applyAlter(table, command) }
 
     /** Postgres's name for an unnamed constraint or index: `table_columns_label`, shortened to 63 bytes by trimming the longer of the two leading parts. */
     private fun makeObjectName(name1: String, name2: String?, label: String): String {
@@ -49,6 +50,18 @@ internal class Ddl(private val s: EngineSession) {
                 if (!names.add(c.name)) throw PgException(SqlState.DUPLICATE_COLUMN, "column \"${c.name}\" specified more than once")
                 pos[i] = columns.size; columns += makeColumn(c, st.name.name, schema, analyzer, seqs)
             }
+        }
+        var inheritInfo: Inheritance.Info? = null
+        val parents = inheritance.parentsNamed(st.inherits)
+        if (parents.isNotEmpty()) {
+            if (st.likes.isNotEmpty()) {
+                throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "LIKE together with INHERITS is not supported yet")
+            }
+            val (merged, info) = inheritance.merge(parents, columns)
+            columns.clear()
+            columns += merged
+            for (i in st.columns.indices) pos[i] = columns.indexOfFirst { it.name == st.columns[i].name }
+            inheritInfo = info
         }
         val table = Table(schema, st.name.name, columns, ArrayList())
         table.unlogged = st.persistence == 'u'
@@ -88,6 +101,7 @@ internal class Ddl(private val s: EngineSession) {
         }
         table.createdBy = s.topXid
         seqs.forEach { it.createdBy = s.topXid }
+        inheritInfo?.let { inheritance.link(table, parents, it) }
         db.addTable(table)
         st.columns.forEach { c -> c.notNullName?.let { n -> if (c.notNull) table.notNullNames[c.name] = n } }
         if (keepsNotNullNames) for ((src, _, _) in likeSources) (src as? Table)?.notNullNames?.forEach { (column, name) ->          // LIKE copies a NOT NULL constraint with its name
@@ -133,7 +147,9 @@ internal class Ddl(private val s: EngineSession) {
         val before = LinkedHashMap(t.notNullNames)
         t.notNullNames.keys.retainAll(t.columns.filter { it.notNull }.map { it.name }.toSet())
         for (c in t.columns) if (c.notNull && c.name !in t.notNullNames) {
-            val inherited = t.partitionParent?.takeIf { p -> p.columns.any { it.name == c.name && it.notNull } }?.notNullNames?.get(c.name)
+            val parents = listOfNotNull(t.partitionParent) + t.inheritParents
+            val parent = parents.firstOrNull { p -> p.columns.any { it.name == c.name && it.notNull } }
+            val inherited = parent?.notNullNames?.get(c.name)
             if (inherited != null) { t.notNullNames[c.name] = inherited; continue }
             var n = 0; var name: String
             do { name = makeObjectName(t.name, c.name, if (n == 0) "not_null" else "not_null$n"); n++ } while (constraintNameTaken(t.schema, name))
@@ -734,13 +750,22 @@ internal class Ddl(private val s: EngineSession) {
             if (readers.isNotEmpty() && !st.cascade) throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop table ${n.name} because other objects depend on it").withDetail("view ${readers.first().name} depends on table ${n.name}").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             for (v in readers) { db.dropView(v); s.undo += { db.addView(v) } }
             for ((o, fk) in dependents) { o.foreignKeys.remove(fk); s.undo += { o.foreignKeys += fk } }
-            val below = t.partitions.flatMap { it.table.let { c -> listOf(c) + descendants(c) } }          // dropping a partitioned table drops its partitions
+            inheritance.requireNoChildren(t, st.cascade)
+            val inherited = t.inheritanceTree().drop(1)          // CASCADE drops the tables that inherit from it
+            val relink = inheritance.unlink(listOf(t) + inherited)
+            val below = t.partitions.flatMap { it.table.let { c -> listOf(c) + descendants(c) } } + inherited          // dropping a partitioned table drops its partitions
             val link = t.partitionParent?.partitions?.firstOrNull { it.table === t }
             link?.let { t.partitionParent!!.partitions.remove(it) }
             for (d in below) { db.dropTable(d); d.ownedSequences.forEach { x -> db.dropSequence(d.schema, x.name) } }
             s.statistics.dropFor(t)
             db.dropTable(t); t.ownedSequences.forEach { db.dropSequence(schema, it.name) }
-            s.undo += { db.addTable(t); t.ownedSequences.forEach { db.addSequence(schema, it) }; for (d in below) { db.addTable(d); d.ownedSequences.forEach { x -> db.addSequence(d.schema, x) } }; link?.let { t.partitionParent!!.partitions += it } }
+            s.undo += {
+                relink()
+                db.addTable(t)
+                t.ownedSequences.forEach { db.addSequence(schema, it) }
+                for (d in below) { db.addTable(d); d.ownedSequences.forEach { x -> db.addSequence(d.schema, x) } }
+                link?.let { t.partitionParent?.partitions?.add(it) }
+            }
         }
         return Result.Command("DROP TABLE")
     }
@@ -925,7 +950,11 @@ internal class Ddl(private val s: EngineSession) {
     // ---- TRUNCATE -----------------------------------------------------------------------------------------------------------------------
 
     fun truncate(st: S.Truncate): Result {
-        val tables = st.tables.map { s.tableOf(it) }.flatMap { it.leaves() }          // truncating a partitioned table truncates its partitions
+        // truncating a partitioned table truncates its partitions, and a table the tables that inherit from it (not with ONLY)
+        val tables = st.tables.withIndex().flatMap { (i, name) ->
+            val leaves = s.tableOf(name).leaves()
+            if (i in st.only) leaves else leaves.flatMap { it.inheritanceTree() }
+        }.distinct()
         for (t in tables) {
             val ref = db.allTables().flatMap { it.foreignKeys }.firstOrNull { it.refTable === t && it.table !in tables }
             if (ref != null) {
@@ -947,7 +976,16 @@ internal class Ddl(private val s: EngineSession) {
     fun alterTable(st: S.AlterTable): Result {
         val schema = s.schemaOf(st.table)
         val t = db.table(schema, st.table.name) ?: ((db.view(schema, st.table.name)?.name ?: db.sequence(schema, st.table.name)?.name)?.let { nm -> st.commands.filterIsInstance<S.AlterCommand.RowSecurity>().firstOrNull()?.let { c -> throw PgException("42809", "ALTER action ${rowSecurityWords(c.kind)} cannot be performed on relation \"$nm\"").also { e -> if (db.view(schema, st.table.name) != null) e.detail = "This operation is not supported for views." } } }) ?: if (st.ifExists) return Result.Command("ALTER TABLE") else throw PgException(SqlState.UNDEFINED_TABLE, "relation \"${st.table}\" does not exist")
-        for (cmd in st.commands) { applyAlter(t, cmd); if (t.partitionKey != null) propagate(t, cmd) }
+        for (cmd in st.commands) {
+            val wasCheck = cmd is S.AlterCommand.DropConstraint && t.checks.any { it.name == cmd.name }
+            inheritance.guard(t, cmd, st.only)
+            applyAlter(t, cmd)
+            if (t.partitionKey != null) {
+                propagate(t, cmd)
+            } else if (!st.only && t.inheritChildren.isNotEmpty()) {
+                inheritance.propagate(t, cmd, wasCheck)
+            }
+        }
         return Result.Command("ALTER TABLE")
     }
 
@@ -970,6 +1008,8 @@ internal class Ddl(private val s: EngineSession) {
             is S.AlterCommand.AddIdentity -> addIdentity(t, cmd)
             is S.AlterCommand.SetIdentity -> setIdentity(t, cmd)
             is S.AlterCommand.DropIdentity -> dropIdentity(t, cmd)
+            is S.AlterCommand.Inherit -> inheritance.inherit(t, cmd.parent)
+            is S.AlterCommand.NoInherit -> inheritance.noInherit(t, cmd.parent)
             is S.AlterCommand.AttachPartition -> attachPartition(t, cmd)
             is S.AlterCommand.DetachPartition -> detachPartition(t, cmd)
             is S.AlterCommand.AddColumn -> { addColumn(t, cmd); cmd.column.notNullName?.let { n -> if (cmd.column.notNull) t.notNullNames[cmd.column.name] = n } }

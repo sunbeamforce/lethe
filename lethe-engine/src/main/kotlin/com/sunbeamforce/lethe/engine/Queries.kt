@@ -258,6 +258,41 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
         return FromPlan(Scope(plans[0].scope.columns.map { ScopeColumn(alias, it.name, it.type, it.index, it.hidden, collation = it.collation) })) { ctx, snap -> plans.flatMap { it.rows(ctx, snap) } }
     }
 
+    /**
+     * A table other tables inherit from, read without ONLY: its own rows, then those of every table below it, each laid
+     * out as the parent's columns (a child keeps its own column order and may have more columns). The system columns
+     * (`tableoid`) of each row are its own table's.
+     */
+    private fun inheritedScan(parent: Table, item: TableRef, a: Analyzer, locking: Boolean): FromPlan {
+        if (locking) {
+            throw PgException(
+                SqlState.FEATURE_NOT_SUPPORTED,
+                "SELECT ... FOR UPDATE on a table with inheritance children is not supported yet",
+            )
+        }
+        val tree = parent.inheritanceTree()
+        tree.forEach { dependencies?.add(it) }
+        val alias = item.alias ?: item.name.name
+        val plans = tree.map { table ->
+            planFrom(TableRef(QName(table.schema, table.name), alias, item.sample, only = true), a)
+        }
+        val scope = plans.first().scope
+        val width = parent.columns.size
+        val systemColumns = scope.columns.size - width
+        // where each column of the parent is in a row of a table of the tree, and where its system columns are
+        val positions = tree.map { table ->
+            IntArray(width + systemColumns) { i ->
+                if (i < width) table.columnIndex(parent.columns[i].name) else table.columns.size + (i - width)
+            }
+        }
+        return FromPlan(scope) { ctx, snapshot ->
+            tree.indices.flatMap { k ->
+                val rows = plans[k].rows(ctx, snapshot)
+                if (k == 0) rows else rows.map { row -> Array(positions[k].size) { i -> row[positions[k][i]] } }
+            }
+        }
+    }
+
     /** `TABLESAMPLE SYSTEM|BERNOULLI (percent) [REPEATABLE (seed)]`: SYSTEM keeps or drops whole blocks of rows, BERNOULLI each row; a seed makes the choice repeat. */
     private fun sampled(item: TableRef, rel: Relation, a: Analyzer): FromPlan {
         val sample = item.sample!!
@@ -308,6 +343,10 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val rel = relationNamed(item.name)
             bindingRecorder?.putIfAbsent(bindingKey, rel)
             if (rel is Table && rel.partitionKey != null) return partitionedScan(rel, item, a)
+            if (rel is Table && !item.only && rel.inheritChildren.isNotEmpty()) {
+                val locked = lockTargets[item.alias ?: item.name.name] != null
+                return inheritedScan(rel, item, a, locked)
+            }
             if (rel is Table && !rel.populated) throw PgException("55000", "materialized view \"${rel.name}\" has not been populated").also { it.hint = "Use the REFRESH MATERIALIZED VIEW command." }
             dependencies?.add(rel)
             if (item.sample != null) return sampled(item, rel, a)

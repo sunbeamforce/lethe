@@ -54,3 +54,8 @@ create extension "pgcrypto";
 create extension "unaccent";
 create extension "uuid-ossp";
 create extension "pg_stat_statements";
+create table app.inh_parent (id int not null, label text default 'x', constraint inh_chk check (id > 0));
+create table app.inh_other (id int, note text);
+create table app.inh_child (extra int) inherits (app.inh_parent);
+create table app.inh_multi (z int) inherits (app.inh_parent, app.inh_other);
+create table app.inh_grand () inherits (app.inh_child);

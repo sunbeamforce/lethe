@@ -216,6 +216,8 @@ jobs:
       - name: Lint the workflows
         run: docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 -color=false
       - run: python3 tools/spdx.py --check
+      - name: Coding rules (no non-null assertions, no inline qualified names, short lines, no debug prints; a ratchet)
+        run: python3 tools/code-rules.py
       - name: Documentation matches the tested code (snippets, versions, links)
         run: python3 tools/docs-check.py
       - run: python3 tools/licence-report.py

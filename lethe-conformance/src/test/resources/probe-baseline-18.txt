@@ -2,7 +2,6 @@ admin-explain-analyze
 admin-foreign-data-wrapper
 admin-publication
 ddl-create-rule
-ddl-table-inheritance
 function-long-tail-remaining
 program-event-trigger
 program-plpython-pl-language

@@ -11,6 +11,9 @@ Resuming cold? Read, in order: `docs/STATUS.md` (where we are, next step), `docs
 - No private or third-party application code, schemas, data or names in this repo. Exception (decided 2026-12-07): the names of public open-source projects used as migration evidence may appear in docs/compat with their licence stated; their code, schemas and data never do. Only permissive licences (MIT, Apache-2.0, BSD, ISC) are used as evidence, because the project is open source now and may be commercialised later. `bench/` is git-ignored for local private smoke runs.
 - No release, tag, push to a new remote or publication without the maintainers' explicit approval.
 
+## Coding rules
+Kotlin code follows `docs/CODING-RULES.md` (no `!!`, no inline fully qualified names, short lines, no debug prints), checked as a ratchet by `python3 tools/code-rules.py`; run it with `--list` before every commit and fix what it names in the lines you changed.
+
 ## Verification rule (added 2026-12-04 after an incident)
 `.gitignore` once hid all of `lethe-bench/src` (a `bench/` rule matched the `com/sunbeamforce/lethe/bench` package) for the whole of M0, so commits held docs and results but not the code behind them. Since then: ignore only root-level scratch (`/bench/`), and **before reporting a step as done, clone the repo into a temp directory and run its build and a test** (`git clone . /tmp/x && cd /tmp/x && mvn -o -q test-compile`). Check `git status --ignored` after adding a new source directory.
 
