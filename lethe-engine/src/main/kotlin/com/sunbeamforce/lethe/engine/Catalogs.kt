@@ -317,6 +317,7 @@ internal object Catalogs {
                 "OBJECT_SEQUENCE" -> s.db.allSequences().firstOrNull { (sch, q) -> rest == q.name || rest == sch + "." + q.name }?.let { out += row(s.db.oidOf(it.second), 1259L, 0) }
                 "OBJECT_INDEX" -> indexes(s).firstOrNull { rest == it.name || rest == it.table.schema + "." + it.name }?.let { out += row(indexOid(s, it), 1259L, 0) }
                 "OBJECT_SCHEMA" -> if (rest in s.db.schemaNames()) out += row(namespaceOid(rest), 2615L, 0)
+                "OBJECT_PUBLICATION" -> s.db.publications.named(rest)?.let { out += row(s.db.oidOf(it), catalogRelationOid("pg_publication"), 0) }
                 "OBJECT_FDW" -> s.db.foreign.wrapper(rest)?.let { out += row(s.db.oidOf(it), catalogRelationOid("pg_foreign_data_wrapper"), 0) }
                 "OBJECT_FOREIGN_SERVER" -> s.db.foreign.server(rest)?.let { out += row(s.db.oidOf(it), catalogRelationOid("pg_foreign_server"), 0) }
                 "OBJECT_TYPE", "OBJECT_DOMAIN" -> try { (s.regObject("regtype", rest) as? PgReg)?.let { out += row(it.oid, 1247L, 0) } } catch (e: PgException) { }
@@ -865,8 +866,8 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
-        "pg_publication_rel", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
+    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_opclass", "pg_opfamily",
+        "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
         "pg_transform").map { RegistryBackedRelation(it) }
 
     // ---- foreign-data wrappers, servers and user mappings (plan M10 W10) --------------------------------------------------
@@ -891,6 +892,43 @@ internal object Catalogs {
                 "srvfdw" to s.db.oidOf(server.wrapper), "srvtype" to server.type, "srvversion" to server.version,
                 "srvacl" to aclText(server.acl), "srvoptions" to optionStrings(server.options),
             )
+        }
+    }
+
+    private val pgPublication = RegistryBackedRelation("pg_publication") { s, _ ->
+        s.db.publications.all().map { p ->
+            mapOf(
+                "oid" to s.db.oidOf(p), "pubname" to p.name, "pubowner" to ownerOid(s, p.owner), "puballtables" to p.allTables,
+                "pubinsert" to p.insert, "pubupdate" to p.update, "pubdelete" to p.delete, "pubtruncate" to p.truncate,
+                "pubviaroot" to p.viaRoot, "pubgencols" to "n", "puballsequences" to false,
+            )
+        }
+    }
+
+    private val pgPublicationRel = RegistryBackedRelation("pg_publication_rel") { s, _ ->
+        s.db.publications.all().flatMap { p ->
+            p.tables.map { t ->
+                mapOf("oid" to s.db.oidOf(p to t), "prpubid" to s.db.oidOf(p), "prrelid" to relOid(s, t), "prqual" to null, "prattrs" to null)
+            }
+        }
+    }
+
+    private val pgPublicationNamespace = RegistryBackedRelation("pg_publication_namespace") { s, _ ->
+        s.db.publications.all().flatMap { p ->
+            p.schemas.map { schema ->
+                mapOf("oid" to s.db.oidOf(p to schema), "pnpubid" to s.db.oidOf(p), "pnnspid" to namespaceOid(schema))
+            }
+        }
+    }
+
+    private val pgPublicationTables = VirtualRelation(
+        "pg_catalog", "pg_publication_tables",
+        listOf(col("pubname", Name), col("schemaname", Name), col("tablename", Name), col("attnames", ArrayType(Name)), col("rowfilter")),
+    ) { s ->
+        s.db.publications.all().flatMap { p ->
+            s.publications.listed(p).map { t ->
+                arrayOf<Any?>(p.name, t.schema, t.name, t.columns.filter { it.generated == null }.map { it.name }, null)
+            }
         }
     }
 
@@ -980,7 +1018,7 @@ internal object Catalogs {
         s.db.allViews().map { v -> mapOf("oid" to s.db.oidOf(Pair(v, "rule")), "rulename" to "_RETURN", "ev_class" to s.db.oidOf(v), "ev_type" to "1", "ev_enabled" to "O", "is_instead" to true, "ev_qual" to "<>", "ev_action" to "<>") }
     }
 
-    private val pgRelations = (registryOnly + listOf(pgForeignTable, pgForeignDataWrapper, pgForeignServer, pgUserMapping, pgUserMappings, pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
+    private val pgRelations = (registryOnly + listOf(pgPublication, pgPublicationRel, pgPublicationNamespace, pgPublicationTables, pgForeignTable, pgForeignDataWrapper, pgForeignServer, pgUserMapping, pgUserMappings, pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
     // ---- information_schema views of foreign data -------------------------------------------------------------------------------
 
     /** Is the session's role [role] or a member of it (pg_has_role(role, 'USAGE'))? Everything is visible when privileges are not enforced. */

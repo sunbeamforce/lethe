@@ -69,6 +69,14 @@ internal object Cloning {
             n.inheritParents += t.inheritParents.map { tableMap.getValue(it) }
             n.inheritChildren += t.inheritChildren.map { tableMap.getValue(it) }
         }
+        for (p in template.publications.all()) {
+            val clone = Publication(p.name, p.owner, p.allTables)
+            clone.insert = p.insert; clone.update = p.update; clone.delete = p.delete
+            clone.truncate = p.truncate; clone.viaRoot = p.viaRoot
+            clone.tables += p.tables.mapNotNull { tableMap[it] }
+            clone.schemas += p.schemas
+            copy.publications.add(clone)
+        }
         for (t in template.allTables().filter { !isTempSchema(it.schema) }) for (fk in t.foreignKeys) tableMap[t]!!.foreignKeys += ForeignKey(fk.name, tableMap[t]!!, fk.columns, tableMap[fk.refTable]!!, fk.refColumns, fk.onDelete, fk.onUpdate, fk.deferrable, fk.initiallyDeferred)
         // views, dependencies first; what each reads is looked up again in the copy
         val viewMap = java.util.IdentityHashMap<View, View>()

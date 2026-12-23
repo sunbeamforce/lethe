@@ -87,3 +87,10 @@
 \d+ app.ri_full
 \d+ app.ri_index
 \d+ app.ri_nothing
+\dRp
+\dRp+
+\dRp+ app_pub
+\dRp+ app_schema
+\d app.pub_t
+\d+ app.pub_part
+\d app.pub_part1

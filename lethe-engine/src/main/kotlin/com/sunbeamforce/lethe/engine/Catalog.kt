@@ -501,6 +501,7 @@ internal class Database(public val name: String = "lethe") {
     internal val extensionBases = java.util.concurrent.ConcurrentHashMap<String, Long>()
     /** Foreign-data wrappers, servers and user mappings. */
     internal val foreign = ForeignDataStore()
+    internal val publications = PublicationStore()
     internal @Synchronized fun reserveOids(n: Int): Long { val at = nextOid; nextOid += n; return at }
     /** A stable object identifier for a catalog object (table, sequence, constraint, index), allocated on first use. */
     internal @Synchronized fun oidOf(o: Any): Long =

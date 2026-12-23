@@ -89,6 +89,13 @@ internal object SystemFunctions {
                     else -> noFn(name, args)
                 } }
             "pg_size_bytes" -> { arity(1); BCall(Int8, listOf(text(0)), true, name) { v, _ -> sizeBytes(v[0] as String) } }
+            "pg_relation_is_publishable" -> {
+                arity(1)
+                BCall(Bool, listOf(a.coerce(args[0], RegClass)), true, name) { v, c ->
+                    val table = v[0]?.let { tableByOid(c, it as Long) }
+                    table?.let { (c.env as EngineSession).publications.publishable(it) } ?: false
+                }
+            }
             "pg_relation_size", "pg_table_size", "pg_total_relation_size", "pg_indexes_size" -> { arity(1, 2)
                 BCall(Int8, listOf(a.coerce(args[0], RegClass)) + (if (args.size == 2) listOf(text(1)) else emptyList()), true, name) { v, c ->
                     val t = tableByOid(c, v[0] as Long)

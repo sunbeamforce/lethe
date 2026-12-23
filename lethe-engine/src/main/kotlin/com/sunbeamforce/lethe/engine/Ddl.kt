@@ -777,8 +777,9 @@ internal class Ddl(private val s: EngineSession) {
             val below = t.partitions.flatMap { it.table.let { c -> listOf(c) + descendants(c) } } + inherited          // dropping a partitioned table drops its partitions
             val link = t.partitionParent?.partitions?.firstOrNull { it.table === t }
             link?.let { t.partitionParent!!.partitions.remove(it) }
-            for (d in below) { db.dropTable(d); d.ownedSequences.forEach { x -> db.dropSequence(d.schema, x.name) } }
+            for (d in below) { s.publications.forget(d); db.dropTable(d); d.ownedSequences.forEach { x -> db.dropSequence(d.schema, x.name) } }
             s.statistics.dropFor(t)
+            s.publications.forget(t)
             db.dropTable(t); t.ownedSequences.forEach { db.dropSequence(schema, it.name) }
             s.undo += {
                 relink()

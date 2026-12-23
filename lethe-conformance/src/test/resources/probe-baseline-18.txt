@@ -1,5 +1,4 @@
 admin-explain-analyze
-admin-publication
 ddl-create-rule
 function-long-tail-remaining
 program-event-trigger

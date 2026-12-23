@@ -151,7 +151,7 @@
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/BinaryFunctions.kt": 8,
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/BitFunctions.kt": 5,
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/Catalog.kt": 80,
-  "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/Catalogs.kt": 268,
+  "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/Catalogs.kt": 267,
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/ClientShims.kt": 2,
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/Cloning.kt": 14,
   "lethe-engine/src/main/kotlin/com/sunbeamforce/lethe/engine/Copy.kt": 19,

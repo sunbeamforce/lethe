@@ -378,6 +378,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
 
     private val ddl = Ddl(this); internal val foreignData = ForeignData(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
     internal val foreignTables = ForeignTables(this)
+    internal val publications = Publications(this)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -1091,6 +1092,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     private fun comment(st: S.Comment): Result {
         when (st.objectType) {
             "OBJECT_FDW", "OBJECT_FOREIGN_SERVER" -> foreignData.requireForComment(st.objectType, st.names.last())
+            "OBJECT_PUBLICATION" -> publications.requireForComment(st.names.last())
             "OBJECT_POLICY" -> {
                 val t = tableOf(QName(if (st.names.size == 3) st.names[0] else null, st.names[st.names.size - 2]))
                 if (t.policies.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "policy \"${st.names.last()}\" for table \"${t.name}\" does not exist")
@@ -1300,6 +1302,9 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 checkWritable("DROP ${if (stmt.kind == "WRAPPER") "FOREIGN DATA WRAPPER" else "SERVER"}")
                 schemaChanged { foreignData.drop(stmt) }
             }
+            is S.CreatePublication -> prepared(null) { checkWritable("CREATE PUBLICATION"); schemaChanged { publications.create(stmt) } }
+            is S.AlterPublication -> prepared(null) { checkWritable("ALTER PUBLICATION"); schemaChanged { publications.alter(stmt) } }
+            is S.DropPublication -> prepared(null) { checkWritable("DROP PUBLICATION"); schemaChanged { publications.drop(stmt) } }
             is S.CreateCollation -> prepared(null) { checkWritable("CREATE COLLATION"); schemaChanged { collations.create(stmt) } }
             is S.AlterCollation -> prepared(null) { checkWritable("ALTER COLLATION"); schemaChanged { collations.alter(stmt) } }
             is S.DropCollation -> prepared(null) { checkWritable("DROP COLLATION"); schemaChanged { collations.drop(stmt) } }
@@ -1357,7 +1362,13 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.Utility -> prepared(null) { extras.utility(stmt) }
             is S.AlterOwner -> prepared(null) {
                 checkWritable("ALTER ${stmt.kind}")
-                schemaChanged { if (stmt.kind == "WRAPPER" || stmt.kind == "SERVER") foreignData.setOwner(stmt) else extras.alterOwner(stmt) }
+                schemaChanged {
+                    when (stmt.kind) {
+                        "WRAPPER", "SERVER" -> foreignData.setOwner(stmt)
+                        "PUBLICATION" -> publications.setOwner(stmt)
+                        else -> extras.alterOwner(stmt)
+                    }
+                }
             }
             is S.OwnedBy -> prepared(null) { checkWritable(if (stmt.newOwner == null) "DROP OWNED" else "REASSIGN OWNED"); schemaChanged { extras.ownedBy(stmt) } }
             is S.DropRole -> prepared(null) { checkWritable("DROP ROLE"); extras.dropRole(stmt) }
@@ -1369,7 +1380,13 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.RenameAny -> prepared(null) {
                 checkWritable("ALTER ${stmt.kind}")
                 val foreign = stmt.kind == "FOREIGN DATA WRAPPER" || stmt.kind == "SERVER"
-                schemaChanged { if (foreign) foreignData.rename(stmt) else ddl.renameAny(stmt) }
+                schemaChanged {
+                    when {
+                        stmt.kind == "PUBLICATION" -> publications.rename(stmt)
+                        foreign -> foreignData.rename(stmt)
+                        else -> ddl.renameAny(stmt)
+                    }
+                }
             }
             is S.RenameRelation -> prepared(null) { checkWritable("ALTER"); schemaChanged { ddl.renameRelation(stmt) } }
             is S.DropSequence -> prepared(null) { checkWritable("DROP SEQUENCE"); schemaChanged { ddl.dropSequence(stmt) } }

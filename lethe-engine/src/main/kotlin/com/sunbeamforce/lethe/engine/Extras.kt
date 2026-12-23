@@ -97,7 +97,12 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
                 throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop schema $n because other objects depend on it").withDetail("$first depends on schema $n").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             }
             for (v in views) ddl.dropView(S.DropView(listOf(QName(n, v.name)), true, true))
-            for (t in tables) if (db.table(n, t.name) === t) ddl.dropTable(S.DropTable(listOf(QName(n, t.name)), true, true, t.foreignServer != null))
+            for (t in tables.filter { it.matviewQuery != null }) if (db.table(n, t.name) === t) {
+                dropMatView(S.DropView(listOf(QName(n, t.name)), true, true, true))
+            }
+            for (t in tables.filter { it.matviewQuery == null }) if (db.table(n, t.name) === t) {
+                ddl.dropTable(S.DropTable(listOf(QName(n, t.name)), true, true, t.foreignServer != null))
+            }
             for ((_, q) in seqs) if (db.sequence(n, q.name) === q) { db.dropSequence(n, q.name); s.undo += { db.addSequence(n, q) } }
             for (e in enums) { db.dropEnum(e); s.undo += { db.addEnum(e) } }
             for (d in domains) { db.dropDomain(d); s.undo += { db.addDomain(d) } }
@@ -391,6 +396,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         for (f in db.allFunctions()) if (ownerName(f.owner) == role) out += db.oidOf(f).toDouble() to "owner of function ${qualified(f.schema, f.name)}(${f.inputParams.joinToString(",") { TypeSupport.display(it.type) }})"
         for (o in db.allOperators()) if (ownerName(o.owner) == role) out += db.oidOf(o).toDouble() to "owner of operator ${qualified(o.schema, o.name)}(${listOfNotNull(o.left, o.right).joinToString(",") { TypeSupport.display(it) }})"
         for (c in db.allCollations()) if (ownerName(c.owner) == role) out += db.oidOf(c).toDouble() to "owner of collation ${qualified(c.schema, c.name)}"
+        for (p in db.publications.all()) if (ownerName(p.owner) == role) out += db.oidOf(p).toDouble() to "owner of publication ${p.name}"
         for (w in db.foreign.wrappers()) if (ownerName(w.owner) == role) out += db.oidOf(w).toDouble() to "owner of foreign-data wrapper ${w.name}"
         for (sv in db.foreign.servers()) if (ownerName(sv.owner) == role) out += db.oidOf(sv).toDouble() to "owner of server ${sv.name}"
         for (m in db.foreign.mappings()) if (m.user == role) out += db.oidOf(m).toDouble() to "owner of user mapping for ${m.user} on server ${m.server.name}"
@@ -427,6 +433,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             for (e in db.allEnums()) if (ownerName(e.owner) in roles) retarget(e, to)
             for (d in db.allDomains()) if (ownerName(d.owner) in roles) retarget(d, to)
             for (n in db.schemaNames()) if (db.schemaOwners[n] in roles) setSchemaOwner(n, to)
+            for (p in db.publications.all()) if (ownerName(p.owner) in roles) retarget(p, to)
             for (w in db.foreign.wrappers()) if (ownerName(w.owner) in roles) retarget(w, to)
             for (sv in db.foreign.servers()) if (ownerName(sv.owner) in roles) retarget(sv, to)
             return Result.Command("REASSIGN OWNED")
@@ -440,6 +447,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         for (d in db.allDomains().filter { ownerName(it.owner) in roles }) { db.dropDomain(d); s.undo += { db.addDomain(d) } }
         fun strip(acl: List<AclEntry>?) = acl?.filter { it.grantee !in roles && it.grantor !in roles }
         s.foreignData.dropOwnedBy(roles, st.cascade)
+        s.publications.dropOwnedBy(roles)
         val holders = db.allTables().map { it as AclHolder } + db.allViews() + db.allSequences().map { it.second } + db.allFunctions() +
             db.allEnums() + db.allDomains() + db.foreign.wrappers() + db.foreign.servers()
         for (h in holders) {

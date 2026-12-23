@@ -40,6 +40,19 @@ internal object AstBuilder {
             "SelectStmt" -> selectStatement(v)
             "CreateStmt" -> createTable(v)
             "DropStmt" -> drop(v)
+            "CreatePublicationStmt" -> CreatePublication(
+                v.need("pubname").str.orEmpty(), v["for_all_tables"]?.let { it is Json.Bool && it.value } ?: false,
+                publicationItems(v["pubobjects"]), publicationOptions(v["options"]),
+            )
+            "AlterPublicationStmt" -> AlterPublication(
+                v.need("pubname").str.orEmpty(),
+                if (v["pubobjects"] == null) "OPTIONS" else when (v["action"]?.str) {
+                    "AP_DropObjects" -> "DROP"
+                    "AP_SetObjects" -> "SET"
+                    else -> "ADD"
+                },
+                publicationItems(v["pubobjects"]), publicationOptions(v["options"]),
+            )
             "CreateFdwStmt" -> CreateForeignDataWrapper(
                 v.need("fdwname").str.orEmpty(), fdwFunction(v, "handler"), fdwFunction(v, "validator"), foreignOptions(v["options"]),
             )
@@ -299,6 +312,28 @@ internal object AstBuilder {
     }
 
     /** An `OPTIONS (...)` list: names with their text values and, in an ALTER, ADD, SET or DROP. */
+    private fun publicationItems(list: Json?): List<PublicationItem> = list?.items.orEmpty().map { item ->
+        val spec = item.need("PublicationObjSpec")
+        when (spec["pubobjtype"]?.str) {
+            "PUBLICATIONOBJ_TABLES_IN_SCHEMA" -> PublicationItem("SCHEMA", null, spec["name"]?.str, true, false)
+            "PUBLICATIONOBJ_TABLES_IN_CUR_SCHEMA" -> PublicationItem("CURRENT_SCHEMA", null, null, true, false)
+            else -> {
+                val table = spec.need("pubtable")
+                val relation = table.need("relation")
+                val filtered = table["whereClause"] != null || table["columns"] != null
+                PublicationItem("TABLE", qname(relation), null, relation["inh"]?.let { it is Json.Bool && it.value } ?: false, filtered)
+            }
+        }
+    }
+
+    private fun publicationOptions(list: Json?): List<PublicationOption> = list?.items.orEmpty().map { item ->
+        val option = item.need("DefElem")
+        val arg = option["arg"]
+        val integer = arg?.get("Integer")
+        val value = arg?.get("String")?.get("sval")?.str ?: integer?.let { (it["ival"] as? Json.Num)?.int?.toString() ?: "0" }
+        PublicationOption(option["defname"]?.str.orEmpty(), value)
+    }
+
     private fun foreignOptions(list: Json?): List<ForeignOption> = list?.items.orEmpty().map { item ->
         val option = item.need("DefElem")
         val action = when (option["defaction"]?.str) {
@@ -531,6 +566,9 @@ internal object AstBuilder {
         if (v["renameType"]?.str == "OBJECT_ROLE") return RenameRole(v["subname"]!!.str!!, v["newname"]!!.str!!)
         if (v["renameType"]?.str == "OBJECT_FUNCTION" || v["renameType"]?.str == "OBJECT_PROCEDURE") { val (n, a, _) = functionRef(v["object"]!!["ObjectWithArgs"]!!); return RenameFunction(v["renameType"]!!.str == "OBJECT_PROCEDURE", n, a, v["newname"]!!.str!!) }
         val missing0 = v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
+        if (v["renameType"]?.str == "OBJECT_PUBLICATION") {
+            return RenameAny("PUBLICATION", QName(null, v.need("object").need("String").need("sval").str.orEmpty()), v.need("newname").str.orEmpty(), missing0)
+        }
         if (v["renameType"]?.str == "OBJECT_FDW" || v["renameType"]?.str == "OBJECT_FOREIGN_SERVER") {
             val kind = if (v["renameType"]?.str == "OBJECT_FDW") "FOREIGN DATA WRAPPER" else "SERVER"
             return RenameAny(kind, QName(null, v.need("object").need("String").need("sval").str.orEmpty()), v.need("newname").str.orEmpty(), missing0)
@@ -630,6 +668,10 @@ internal object AstBuilder {
                 AlterOwner(if (t == "OBJECT_DOMAIN") "DOMAIN" else "TYPE", QName(if (parts.size == 2) parts[0] else null, parts.last()), owner, null, false)
             }
             "OBJECT_DATABASE", "OBJECT_EXTENSION" -> Privileges("ALTER OWNER", listOf(owner), emptyList())
+            "OBJECT_PUBLICATION" -> {
+                val name = v.need("object").need("String").need("sval").str.orEmpty()
+                AlterOwner("PUBLICATION", QName(null, name), owner, null, false)
+            }
             "OBJECT_FDW", "OBJECT_FOREIGN_SERVER" -> {
                 val name = v.need("object").need("String").need("sval").str.orEmpty()
                 AlterOwner(if (t == "OBJECT_FDW") "WRAPPER" else "SERVER", QName(null, name), owner, null, false)
@@ -724,6 +766,10 @@ internal object AstBuilder {
             "OBJECT_FDW" -> "WRAPPER"
             "OBJECT_FOREIGN_SERVER" -> "SERVER"
             else -> null
+        }
+        if (v["removeType"]?.str == "OBJECT_PUBLICATION") {
+            val names = v.need("objects").items.map { it.need("String").need("sval").str.orEmpty() }
+            return DropPublication(names, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         }
         if (foreignKind != null) {
             val names = v.need("objects").items.map { it.need("String").need("sval").str.orEmpty() }

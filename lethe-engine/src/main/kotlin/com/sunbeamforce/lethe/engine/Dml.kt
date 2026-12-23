@@ -289,6 +289,7 @@ internal class Dml(private val s: EngineSession) {
         val rlsInsert = s.rls.bound(t, "INSERT", true, a, own)
         val rlsReturn = if (st.returning.isEmpty()) null else s.rls.bound(t, "SELECT", false, a, own)
         val conflict = st.onConflict?.let { planConflict(t, it, a) }?.also { c ->
+            if (!c.doNothing) s.publications.requireReplicaIdentity(t, true)
             if (!c.doNothing) { c.rlsUsing = conj(s.rls.bound(t, "UPDATE", false, a, own), s.rls.bound(t, "SELECT", false, a, own)); c.rlsCheck = s.rls.bound(t, "UPDATE", true, a, own); c.rlsReturn = rlsReturn }
         }
         val leafChecks = HashMap<Table, List<Pair<CheckConstraint, Bound>>>(); val leafConflicts = HashMap<Table, Conflict?>()
@@ -397,6 +398,7 @@ internal class Dml(private val s: EngineSession) {
         enableSubqueries(a)
         val t = notMatview(dmlTable(st.table.name))
         s.enforce.requireWrite(t, 'w', st.set.map { it.column })
+        s.publications.requireReplicaIdentity(t, true)
         s.enforce.requireReadColumns(t, s.enforce.columnsMentioned(t, st.where, st.returning, st.set.map { it.value }, st.from))
         val from = if (st.from.isEmpty()) null else Queries(s, this).planFromList(st.from, a)
         val scope = joinedScope(t, st.table.alias, from)
@@ -467,6 +469,7 @@ internal class Dml(private val s: EngineSession) {
         enableSubqueries(a)
         val t = notMatview(dmlTable(st.table.name))
         s.enforce.requireWrite(t, 'd')
+        s.publications.requireReplicaIdentity(t, false)
         s.enforce.requireReadColumns(t, s.enforce.columnsMentioned(t, st.where, st.returning, st.using))
         val using = if (st.using.isEmpty()) null else Queries(s, this).planFromList(st.using, a)
         val scope = joinedScope(t, st.table.alias, using)
@@ -513,6 +516,8 @@ internal class Dml(private val s: EngineSession) {
         if (rel is View) throw PgException("0A000", "cannot execute MERGE on relation \"${rel.name}\"").withDetail("This operation is not supported for views.")
         val t = dmlTable(st.table.name)
         if (t.foreignServer != null) s.foreignTables.refuse(t, "execute MERGE on", "0A000")
+        if (st.clauses.any { it.kind == "UPDATE" }) s.publications.requireReplicaIdentity(t, true)
+        if (st.clauses.any { it.kind == "DELETE" }) s.publications.requireReplicaIdentity(t, false)
         if (t.matviewQuery != null) throw PgException("0A000", "cannot execute MERGE on relation \"${t.name}\"").withDetail("This operation is not supported for materialized views.")
         for (matched in listOf(true, false)) { val g = st.clauses.filter { it.matched == matched }; val i = g.indexOfFirst { it.condition == null }; if (i >= 0 && i < g.size - 1) throw PgException(SqlState.SYNTAX_ERROR, "unreachable WHEN clause specified after unconditional WHEN clause") }
         val kinds = st.clauses.map { it.kind }.toSet()

@@ -338,6 +338,37 @@ internal sealed interface Statement {
     data class AlterUserMapping(val user: String, val server: String, val options: List<ForeignOption>) : Statement
     data class DropUserMapping(val user: String, val server: String, val ifExists: Boolean) : Statement
 
+    /** One name of a publication: a table, the tables of a schema, or of the current schema ([kind] TABLE, SCHEMA, CURRENT_SCHEMA). */
+    data class PublicationItem(
+        val kind: String,
+        val table: QName?,
+        val schema: String?,
+        /** False for `ONLY t`. */
+        val descend: Boolean,
+        /** A row filter or a column list was written (refused for now). */
+        val filtered: Boolean,
+    )
+
+    /** A publication parameter: [value] is the text of its argument (null when it has none). */
+    data class PublicationOption(val name: String, val value: String?)
+
+    data class CreatePublication(
+        val name: String,
+        val allTables: Boolean,
+        val items: List<PublicationItem>,
+        val options: List<PublicationOption>,
+    ) : Statement
+
+    /** `ALTER PUBLICATION`: [action] is ADD, DROP, SET (of objects) or OPTIONS (`SET (...)`). */
+    data class AlterPublication(
+        val name: String,
+        val action: String,
+        val items: List<PublicationItem>,
+        val options: List<PublicationOption>,
+    ) : Statement
+
+    data class DropPublication(val names: List<String>, val ifExists: Boolean, val cascade: Boolean) : Statement
+
     /** `DROP FOREIGN DATA WRAPPER` and `DROP SERVER`: [kind] is WRAPPER or SERVER. */
     data class DropForeign(val kind: String, val names: List<String>, val ifExists: Boolean, val cascade: Boolean) :
         Statement

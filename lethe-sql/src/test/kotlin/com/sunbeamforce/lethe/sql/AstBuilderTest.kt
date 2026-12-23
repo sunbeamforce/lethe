@@ -24,6 +24,20 @@ class AstBuilderTest {
         assertEquals(listOf(TableConstraint.Unique(listOf("name", "n"), null)), s.constraints)
     }
 
+    @Test fun publicationStatements() {
+        val create = one("create publication p for table only a, b *, tables in schema s with (publish = 'insert')") as CreatePublication
+        assertEquals("p", create.name)
+        assertEquals(listOf("TABLE", "TABLE", "SCHEMA"), create.items.map { it.kind })
+        assertEquals(listOf(false, true), create.items.take(2).map { it.descend })
+        assertEquals(listOf(PublicationOption("publish", "insert")), create.options)
+        assertTrue((one("create publication p for all tables") as CreatePublication).allTables)
+        val alter = one("alter publication p drop table a") as AlterPublication
+        assertEquals("DROP", alter.action)
+        assertEquals("OPTIONS", (one("alter publication p set (publish_via_partition_root)") as AlterPublication).action)
+        assertEquals(listOf("p", "q"), (one("drop publication if exists p, q") as DropPublication).names)
+        assertTrue((one("create publication p for table a where (id > 1)") as CreatePublication).items.single().filtered)
+    }
+
     @Test fun foreignDataStatements() {
         val wrapper = one("create foreign data wrapper w handler h no validator options (a '1', b '2')") as CreateForeignDataWrapper
         assertEquals(FdwFunction(true, QName(null, "h")), wrapper.handler)
@@ -152,7 +166,7 @@ class AstBuilderTest {
     }
 
     @Test fun unsupportedDropsFailCleanly() {
-        for (sql in listOf("drop rule x on t", "drop publication p", "drop event trigger e", "drop operator class o using btree", "drop language l")) {
+        for (sql in listOf("drop rule x on t", "drop event trigger e", "drop operator class o using btree", "drop language l")) {
             val e = org.junit.jupiter.api.Assertions.assertThrows(UnsupportedSyntax::class.java, { one(sql) }, sql)
             assertTrue(e.feature.startsWith("DROP OBJECT_"), e.feature)
         }
