@@ -13,6 +13,16 @@ import com.sunbeamforce.lethe.sql.Statement
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+/** A dropped column: only the number it held and the shape of its type stay (`pg_attribute` shows them as `........pg.dropped.N........`). */
+internal class DroppedColumn(
+    val attnum: Int,
+    val type: PgType,
+    val collation: String?,
+    /** How many parents the column came from, and whether the table also declared it itself. */
+    val inhCount: Int = 0,
+    val local: Boolean = true,
+)
+
 internal class Column(val name: String, val type: PgType, val notNull: Boolean, val default: Expr?, val identity: com.sunbeamforce.lethe.sql.Statement.IdentityKind? = null, val generated: Expr? = null,
              /** The domain this column was declared with ([type] is its base type). */ val domain: com.sunbeamforce.lethe.engine.types.DomainType? = null,
              /** The collation written for the column (`default` when none); text is ordered bytewise whatever it is. */ val collation: String? = null) {
@@ -340,6 +350,23 @@ internal class Table(override var schema: String, name: String, columns: List<Co
         plainData[name] = m
     }
     fun columnIndex(name: String): Int = columns.indexOfFirst { it.name == name }
+
+    /** The columns ALTER TABLE ... DROP COLUMN took out: the server keeps their numbers, so later columns keep theirs. */
+    val dropped = java.util.concurrent.CopyOnWriteArrayList<DroppedColumn>()
+
+    /** The `attnum` of the live column at [index]: its position, counting the numbers dropped columns still hold. */
+    fun attnum(index: Int): Int {
+        var number = 0
+        var live = -1
+        while (live < index) {
+            number++
+            if (dropped.none { it.attnum == number }) live++
+        }
+        return number
+    }
+
+    /** The attribute count `pg_class.relnatts` shows: live and dropped columns. */
+    fun attributeCount(): Int = columns.size + dropped.size
 
     /** Cleans the heap (see [TableData.vacuum]) and takes the removed versions out of the unique-key indexes; returns how many were removed. */
     fun vacuum(mgr: com.sunbeamforce.lethe.engine.storage.TransactionManager, horizon: Long): Int {

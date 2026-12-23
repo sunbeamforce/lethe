@@ -267,8 +267,8 @@ internal class Ddl(private val s: EngineSession) {
         if (view != null && st.timing != "INSTEAD") throw PgException("42809", "\"${view.name}\" is a view").withDetail("Views cannot have ${if (st.forEachRow) "row" else "statement"}-level ${st.timing} triggers.")
         if (view != null && !st.forEachRow) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "INSTEAD OF triggers must be FOR EACH ROW")
         if ("TRUNCATE" in st.events) throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "TRUNCATE triggers are not supported yet")
-        val fschema = st.function.schema ?: "public"
-        val named = db.functionsNamed(fschema, st.function.name).filter { it.inputParams.isEmpty() }
+        val schemas = st.function.schema?.let { listOf(s.schemaFor(it)) } ?: s.relationPath()
+        val named = schemas.flatMap { db.functionsNamed(it, st.function.name) }.filter { it.inputParams.isEmpty() }
         val fn = named.firstOrNull { it.returnKind == ReturnKind.TRIGGER }
             ?: if (named.isNotEmpty()) throw PgException("42P17", "function ${st.function.name} must return type trigger") else throw PgException(SqlState.UNDEFINED_FUNCTION, "function ${st.function.name}() does not exist")
         if (s.enforce.active() && !s.grants.holds(s.enforce.role(), 'f', fn.owner.ifEmpty { "postgres" }, fn.acl, 'X')) s.enforce.denied("function", fn.name)
@@ -1346,7 +1346,14 @@ internal class Ddl(private val s: EngineSession) {
         s.undo += { t.constraints.addAll(dropCons); t.foreignKeys.addAll(dropFks); dropIdx.forEach { (n, cols) -> t.plainIndexes[n] = cols; dropIdxData[n]?.let { d -> t.plainData[n] = d } } }
         val shift: (Int) -> Int = { if (it > i) it - 1 else it }
         val oldCons = t.constraints.map { it to it.columns }; val oldFks = s.db.allTables().flatMap { it.foreignKeys }.map { Triple(it, it.columns, it.refColumns) }
+        val goneName = t.columns[i].name
+        val goneColumn = DroppedColumn(
+            t.attnum(i), t.columns[i].type, t.columns[i].collation,
+            t.columnInhCount[goneName] ?: 0, goneName !in t.columnInheritedOnly,
+        )
         rewrite(t, t.columns.filterIndexed { j, _ -> j != i }) { old -> old.filterIndexed { j, _ -> j != i }.toTypedArray() }
+        t.dropped += goneColumn
+        s.undo += { t.dropped.remove(goneColumn) }
         oldCons.forEach { (c, cols) -> c.columns = cols.map(shift) }
         oldFks.forEach { (fk, cols, refs) -> if (fk.table === t) fk.columns = cols.map(shift); if (fk.refTable === t) fk.refColumns = refs.map(shift) }
         t.plainIndexes.replaceAll { _, cols -> cols.map(shift) }

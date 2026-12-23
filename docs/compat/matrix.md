@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-187 corpora, 12019 statements.
+189 corpora, 12083 statements.
 
 | Area | Statements |
 |---|---|
@@ -50,6 +50,8 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | distinct on | 3 |
 | do block plpgsql | 9 |
 | domains | 69 |
+| dropped columns structures | 26 |
+| dropped columns | 38 |
 | dump style schema | 96 |
 | enum types | 75 |
 | evidence fixes | 28 |

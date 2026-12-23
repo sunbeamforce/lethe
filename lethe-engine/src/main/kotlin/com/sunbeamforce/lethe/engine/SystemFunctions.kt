@@ -150,7 +150,7 @@ internal object SystemFunctions {
                         coll != null -> s.db.comments["OBJECT_COLLATION:" + s.db.oidOf(coll)]
                         stat != null -> s.db.comments["OBJECT_STATISTIC_EXT:" + s.db.oidOf(stat)]
                         t == null -> null
-                        name == "col_description" -> { val col = t.columns.getOrNull((v[1] as Int) - 1)?.name; col?.let { s.db.comments["OBJECT_COLUMN:${t.name}.$it"] ?: s.db.comments["OBJECT_COLUMN:${t.schema}.${t.name}.$it"] } }
+                        name == "col_description" -> { val col = t.columns.indices.firstOrNull { t.attnum(it) == (v[1] as Int) }?.let { t.columns[it].name }; col?.let { s.db.comments["OBJECT_COLUMN:${t.name}.$it"] ?: s.db.comments["OBJECT_COLUMN:${t.schema}.${t.name}.$it"] } }
                         else -> s.db.comments["OBJECT_TABLE:${t.name}"] ?: s.db.comments["OBJECT_TABLE:${t.schema}.${t.name}"]
                     }
                     found ?: Catalogs.descriptionOf(s, v[0] as Long?, if (name == "col_description") "pg_class" else v.getOrNull(1) as String?, if (name == "col_description") v[1] as Int else 0, shared = name == "shobj_description")

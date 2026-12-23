@@ -170,7 +170,7 @@ internal object Catalogs {
         val out = ArrayList<Array<Any?>>()
         val referenced = s.db.allTables().flatMap { it.foreignKeys }.map { it.refTable }.toSet()     // the server keeps internal triggers on the referenced table too
         for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null || t.foreignServer != null) 0L else 2L, 0L, 0L, if (t.foreignServer != null) 0 else t.relPages, if (t.foreignServer != null) -1f else t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else if (t.foreignServer != null) "f" else "r",
-            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, if (t.foreignServer != null) "n" else t.replicaIdentity.toString(), t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
+            t.attributeCount().toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, if (t.foreignServer != null) "n" else t.replicaIdentity.toString(), t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
         for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
             v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
         for (c in s.db.allComposites()) out += arrayOf<Any?>(s.db.oidOf(Pair(c, "relation")), c.typeName, namespaceOid(c.schema), s.db.oidOf(c), 0L, 10L, 0L, 0L, 0L, 0, 0f, 0, 0L, false, false, "p", "c",
@@ -192,34 +192,43 @@ internal object Catalogs {
 
     private val attributes = legacyBacked("pg_attribute", listOf("attrelid", "attname", "atttypid", "attstattarget", "attlen", "attnum", "attndims", "attcacheoff", "atttypmod", "attbyval", "attalign", "attstorage", "attcompression", "attnotnull", "atthasdef", "atthasmissing", "attidentity", "attgenerated", "attisdropped", "attislocal", "attinhcount", "attcollation", "attacl", "attoptions", "attfdwoptions", "attmissingval")) { s ->
         val out = ArrayList<Array<Any?>>()
+        val statTarget: Int? = if (s.engine.version.major >= 17) null else -1          // the default statistics target is NULL from 17 on
         for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
-            out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", c.notNull, c.default != null, false,
+            out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), statTarget, c.type.typlen.toShort(), t.attnum(i).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", c.notNull, c.default != null || c.generated != null, false,
                 when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, c.name !in t.columnInheritedOnly, t.columnInhCount[c.name] ?: 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, optionStrings(t.columnForeignOptions[c.name].orEmpty()), null)
         }
+        for (t in s.db.allTables()) for (gone in t.dropped) {
+            val oid = typeOidOf(gone.type)
+            out += arrayOf<Any?>(
+                relOid(s, t), "........pg.dropped.${gone.attnum}........", 0L, statTarget, gone.type.typlen.toShort(), gone.attnum.toShort(), 0, -1, -1,
+                gone.type.typlen in 1..8, alignOf(oid), storageOf(oid), "", false, false, false, "", "", true, gone.local, gone.inhCount,
+                if (TypeSupport.isTextLike(gone.type)) Collations.oid(gone.collation) else 0L, null, null, null, null,
+            )
+        }
         for (comp in s.db.allComposites()) comp.fields.forEachIndexed { i, (n, ty) ->
-            out += arrayOf<Any?>(s.db.oidOf(Pair(comp, "relation")), n, typeOidOf(ty), -1, ty.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(ty), ty.typlen in 1..8, alignOf(typeOidOf(ty)), storageOf(typeOidOf(ty)), "", false, false, false, "", "", false, true, 0,
+            out += arrayOf<Any?>(s.db.oidOf(Pair(comp, "relation")), n, typeOidOf(ty), statTarget, ty.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(ty), ty.typlen in 1..8, alignOf(typeOidOf(ty)), storageOf(typeOidOf(ty)), "", false, false, false, "", "", false, true, 0,
                 if (TypeSupport.isTextLike(ty)) 100L else 0L, null, null, null, null)
         }
         for (v in s.db.allViews()) v.columns.forEachIndexed { i, c ->
-            out += arrayOf<Any?>(s.db.oidOf(v), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0,
+            out += arrayOf<Any?>(s.db.oidOf(v), c.name, typeOidOf(c.type), statTarget, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0,
                 if (TypeSupport.isTextLike(c.type)) 100L else 0L, aclText(v.columnAcls[c.name]), null, null, null)
         }
         for (ix in indexes(s)) ix.cols.forEachIndexed { i, ci ->
             if (ci < 0) return@forEachIndexed
             val c = ix.table.columns[ci]
-            out += arrayOf<Any?>(indexOid(s, ix), c.name, typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), false, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0, 0L, null, null, null, null)
+            out += arrayOf<Any?>(indexOid(s, ix), c.name, typeOidOf(c.type), statTarget, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), false, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", false, false, false, "", "", false, true, 0, 0L, null, null, null, null)
         }
         out
     }
 
     private val attrdefs = VirtualRelation("pg_catalog", "pg_attrdef", listOf(col("oid", oid), col("adrelid", oid), col("adnum", Int2), col("adbin"))) { s ->
-        s.db.allTables().flatMap { t -> t.columns.mapIndexedNotNull { i, c -> c.default?.let { d -> arrayOf<Any?>(s.db.oidOf(Pair(t, c)), relOid(s, t), (i + 1).toShort(), Deparse.expr(d, c.type)) } } }
+        s.db.allTables().flatMap { t -> t.columns.mapIndexedNotNull { i, c -> (c.default ?: c.generated)?.let { d -> arrayOf<Any?>(s.db.oidOf(Pair(t, c)), relOid(s, t), t.attnum(i).toShort(), Deparse.expr(d, c.type)) } } }
     }
 
     private val indexRel = legacyBacked("pg_index", listOf("indexrelid", "indrelid", "indnatts", "indnkeyatts", "indisunique", "indnullsnotdistinct", "indisprimary", "indisexclusion", "indimmediate", "indisclustered", "indisvalid", "indcheckxmin", "indisready", "indislive", "indisreplident", "indkey", "indcollation", "indclass", "indoption", "indexprs", "indpred")) { s ->
         indexes(s).map { ix ->
             arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, ix.table.replicaIdentity == 'i' && ix.table.replicaIndex == ix.name,
-                VectorType.of(ix.cols.map { (it + 1).toShort() }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0.toShort() }), ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
+                VectorType.of(ix.cols.map { ix.table.attnum(it).toShort() }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0.toShort() }), ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
         }
     }
 
@@ -230,11 +239,11 @@ internal object Catalogs {
             null, null, null, null, null, null, null, null)
         for (t in s.db.allTables()) {
             for (c in t.constraints.filter { !it.isIndex }) out += arrayOf<Any?>(s.db.oidOf(c), c.name, namespaceOid(t.schema), if (c.primary) "p" else "u", false, false, true, relOid(s, t), 0L, idxOid(s, c), 0L, 0L, " ", " ", " ", true, 0, true,
-                c.columns.map { (it + 1).toShort() }, null, null, null, null, null, null, null)
+                c.columns.map { t.attnum(it).toShort() }, null, null, null, null, null, null, null)
             for (ex in t.exclusions) out += arrayOf<Any?>(s.db.oidOf(ex), ex.name, namespaceOid(t.schema), "x", ex.deferrable, ex.initiallyDeferred, true, relOid(s, t), 0L, s.db.oidOf(Pair(ex, "index")), 0L, 0L, " ", " ", " ", true, 0, true,
-                ex.elements.mapNotNull { e -> (e.expr as? com.sunbeamforce.lethe.sql.Expr.ColumnRef)?.let { c -> (t.columnIndex(c.name) + 1).toShort() } }, null, null, null, null, null, null, null)
+                ex.elements.mapNotNull { e -> (e.expr as? com.sunbeamforce.lethe.sql.Expr.ColumnRef)?.let { c -> t.attnum(t.columnIndex(c.name)).toShort() } }, null, null, null, null, null, null, null)
             for (fk in t.foreignKeys) out += arrayOf<Any?>(s.db.oidOf(fk), fk.name, namespaceOid(t.schema), "f", false, false, true, relOid(s, t), 0L, fk.refTable.constraints.firstOrNull { it.columns == fk.refColumns }?.let { idxOid(s, it) } ?: 0L, 0L,
-                relOid(s, fk.refTable), action(fk.onUpdate), action(fk.onDelete), "s", true, 0, true, fk.columns.map { (it + 1).toShort() }, fk.refColumns.map { (it + 1).toShort() }, null, null, null, null, null, null)
+                relOid(s, fk.refTable), action(fk.onUpdate), action(fk.onDelete), "s", true, 0, true, fk.columns.map { t.attnum(it).toShort() }, fk.refColumns.map { fk.refTable.attnum(it).toShort() }, null, null, null, null, null, null)
             for (d in t.triggers.filter { it.constraint }) out += arrayOf<Any?>(s.db.oidOf(d.constraintKey), d.name, namespaceOid(t.schema), "t", d.deferrable, d.initiallyDeferred, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", true, 0, true, null, null, null, null, null, null, null, null)
             for (ck in t.checks) out += arrayOf<Any?>(s.db.oidOf(ck), ck.name, namespaceOid(t.schema), "c", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", ck.local, ck.inhCount, true, null, null, null, null, null, null, null, Deparse.expr(ck.expr))
             if (s.engine.version.major >= 18) for ((column, cname) in t.notNullNames) {          // every NOT NULL is a constraint row from 18 on
@@ -242,7 +251,7 @@ internal object Catalogs {
                 val parentsWith = parentsWithNotNull(t, column)
                 val inherited = parentsWith > 0 && column !in t.columnLocalNotNull
                 out += arrayOf<Any?>(s.db.oidOf(Pair(t, "not null $column")), cname, namespaceOid(t.schema), "n", false, false, true, relOid(s, t), 0L, 0L, 0L, 0L, " ", " ", " ", !inherited, parentsWith, false,
-                    listOf((i + 1).toShort()), null, null, null, null, null, null, null)
+                    listOf(t.attnum(i).toShort()), null, null, null, null, null, null, null)
             }
         }
         out
@@ -256,7 +265,7 @@ internal object Catalogs {
         fun add(owner: Relation, d: TriggerDef) {
             val type = (if (d.forEachRow) 1 else 0) or (when (d.timing) { "BEFORE" -> 2; "INSTEAD" -> 64; else -> 0 }) or (if ("INSERT" in d.events) 4 else 0) or (if ("DELETE" in d.events) 8 else 0) or (if ("UPDATE" in d.events) 16 else 0)
             out += arrayOf<Any?>(s.db.oidOf(d), s.db.oidOf(owner), 0L, d.name, s.db.oidOf(d.function), type.toShort(), if (d.enabled) "O" else "D", false, d.fromTable?.let { f -> relOid(s, f) } ?: 0L, 0L,
-                if (d.constraint) s.db.oidOf(d.constraintKey) else 0L, d.deferrable, d.initiallyDeferred, d.args.size.toShort(), VectorType.of((d.updateColumns ?: emptySet()).map { (it + 1).toShort() }), null, null, null, null)
+                if (d.constraint) s.db.oidOf(d.constraintKey) else 0L, d.deferrable, d.initiallyDeferred, d.args.size.toShort(), VectorType.of((d.updateColumns ?: emptySet()).map { ((owner as? Table)?.attnum(it) ?: (it + 1)).toShort() }), null, null, null, null)
         }
         for (t in s.db.allTables()) t.triggers.forEach { add(t, it) }
         for (v in s.db.allViews()) v.triggers.forEach { add(v, it) }
@@ -309,7 +318,7 @@ internal object Catalogs {
             when (kind) {
                 "OBJECT_TABLE" -> s.db.allTables().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
                 "OBJECT_COLUMN" -> { val col = rest.substringAfterLast('.'); val tn = rest.substringBeforeLast('.')
-                    s.db.allTables().firstOrNull { tn == it.name || tn == it.schema + "." + it.name }?.let { t -> val i = t.columnIndex(col); if (i >= 0) out += row(s.db.oidOf(t), 1259L, i + 1) } }
+                    s.db.allTables().firstOrNull { tn == it.name || tn == it.schema + "." + it.name }?.let { t -> val i = t.columnIndex(col); if (i >= 0) out += row(s.db.oidOf(t), 1259L, t.attnum(i)) } }
                 "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_ROUTINE" ->
                     s.db.allFunctions().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1255L, 0) }
                 "OBJECT_VIEW", "OBJECT_MATVIEW" -> s.db.allViews().firstOrNull { rest == it.name || rest == it.schema + "." + it.name }?.let { out += row(s.db.oidOf(it), 1259L, 0) }
@@ -534,7 +543,7 @@ internal object Catalogs {
         col("stxkeys", int2vector), col("stxkind", ArrayType(Text)), col("stxexprs"))) { s ->
         s.db.allStatistics().map { o ->
             arrayOf<Any?>(s.db.oidOf(o), relOid(s, o.table), o.name, namespaceOid(o.schema), ownerOid(s, o.owner), o.target ?: if (s.engine.version.major >= 17) null else -1,
-                VectorType.of(o.columns.map { c -> (o.table.columnIndex(c) + 1).toShort() }), o.kinds.map { it.toString() }, if (o.exprs.isEmpty()) null else o.exprs.joinToString(", ") { Deparse.expr(it) })
+                VectorType.of(o.columns.map { c -> o.table.attnum(o.table.columnIndex(c)).toShort() }), o.kinds.map { it.toString() }, if (o.exprs.isEmpty()) null else o.exprs.joinToString(", ") { Deparse.expr(it) })
         }
     }
     /** What ANALYZE would collect for them: Lethe collects none, so the relation is always empty. */
@@ -608,7 +617,7 @@ internal object Catalogs {
         col("identity_minimum"), col("identity_cycle"), col("is_generated"), col("generation_expression"), col("is_updatable"))) { s ->
         (s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', "arwx") }.map { it as Relation } + s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', "arwx") }).flatMap { t -> t.columns.mapIndexed { i, c -> i to c }.filter { (_, c) -> canSeeColumn(s, t as AclHolder, c.name) }.map { (i, c) ->
             val ty = c.type
-            arrayOf<Any?>(s.databaseName, t.schema, t.name, c.name, i + 1, c.default?.takeIf { c.identity == null && c.generated == null }?.let { Deparse.expr(it, ty) }, if (c.notNull) "NO" else "YES", dataTypeName(ty),
+            arrayOf<Any?>(s.databaseName, t.schema, t.name, c.name, (t as? Table)?.attnum(i) ?: (i + 1), c.default?.takeIf { c.identity == null && c.generated == null }?.let { Deparse.expr(it, ty) }, if (c.notNull) "NO" else "YES", dataTypeName(ty),
                 (ty as? VarcharType)?.limit ?: (ty as? CharType)?.limit ?: (ty as? BitType)?.limit ?: (ty as? VarbitType)?.limit, null, when (ty) { Int2 -> 16; Int4 -> 32; Int8 -> 64; is NumericType -> ty.precision; Float4 -> 24; Float8 -> 53; else -> null },
                 when (ty) { Int2, Int4, Int8, Float4, Float8 -> 2; is NumericType -> if (ty.precision != null) 10 else null; else -> null }, when (ty) { Int2, Int4, Int8 -> 0; is NumericType -> if (ty.precision != null) ty.scale ?: 0 else null; else -> null },
                 if (ty === Date) 0 else if (ty === Time || ty === TimeTz || ty === Timestamp || ty === Timestamptz) 6 else null, null, null, c.domain?.let { s.databaseName }, c.domain?.schema, c.domain?.name, s.databaseName, "pg_catalog",
@@ -909,7 +918,7 @@ internal object Catalogs {
         s.db.publications.all().flatMap { p ->
             p.tables.map { t ->
                 val spec = p.specs[t]
-                val attrs = spec?.columns?.map { name -> (t.columnIndex(name) + 1).toShort() }
+                val attrs = spec?.columns?.map { name -> t.attnum(t.columnIndex(name)).toShort() }
                 mapOf(
                     "oid" to s.db.oidOf(p to t), "prpubid" to s.db.oidOf(p), "prrelid" to relOid(s, t),
                     "prqual" to spec?.let { s.publications.filterText(t, it) }, "prattrs" to attrs?.let { VectorType.of(it) },

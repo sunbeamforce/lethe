@@ -82,3 +82,7 @@ create publication app_schema for tables in schema app;
 comment on publication app_pub is 'the app publication';
 create table app.pub_f (id int primary key, a int, b text);
 create publication app_filter for table app.pub_f (id, a) where (id > 10);
+create table app.drop_t (id int primary key, gone int, kept text, also_gone text, last int generated always as (id * 2) stored);
+create index drop_t_kept on app.drop_t (kept);
+alter table app.drop_t drop column gone;
+alter table app.drop_t drop column also_gone;

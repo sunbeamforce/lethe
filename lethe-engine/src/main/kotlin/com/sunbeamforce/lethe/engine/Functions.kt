@@ -150,7 +150,14 @@ internal object Functions {
             "pg_get_partkeydef" -> { arity(1); BCall(Text, listOf(a.coerce(args[0], Oid)), true, name) { v, c ->
                 val t = (c.env as EngineSession).db.allTables().firstOrNull { x -> (c.env as EngineSession).db.oidOf(x).toLong() == (v[0] as Number).toLong() }
                 t?.partitionKey?.let { k -> "${k.strategy} (${k.columns.joinToString(", ") { t.columns[it].name }})" } } }
-            "pg_get_expr" -> { if (args.size !in 2..3) arity(2); BCall(Text, listOf(text(0)), true, name) { v, _ -> v[0] as String } }
+            "pg_get_expr" -> {
+                if (args.size !in 2..3) arity(2)
+                val pretty = args.size == 3
+                BCall(Text, listOf(text(0)) + (if (pretty) listOf(a.coerce(args[2], Bool)) else emptyList()), true, name) { v, _ ->
+                    val text = v[0] as String
+                    if (pretty && v[1] == true) stripOuterParentheses(text) else text
+                }
+            }
             "format_type" -> { arity(2)
                 if (args[0].type === Name) BCall(Text, listOf(args[0], a.coerce(args[1], Int4)), false, name) { v, c -> (v[0] as String?)?.let { n -> (c.env as EngineSession).resolveTypeName(n)?.let { t -> formatType(t.oid, v[1] as Int? ?: -1) } } }
                 else BCall(Text, listOf(a.coerce(args[0], Oid), a.coerce(args[1], Int4)), false, name) { v, c -> if (v[0] == null) null else if ((v[0] as Long) >= 10000L) (c.env as EngineSession).regName("regtype", v[0] as Long) ?: formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1) else formatType((v[0] as Long).toInt(), v[1] as Int? ?: -1).let { n -> if (n == "unknown" && (v[0] as Long) != 705L) RegistryTypes.typeName(PostgresVersion.default.major, v[0] as Long).takeIf { it != v[0].toString() }?.let { t -> if (t.startsWith("_")) t.drop(1) + "[]" else t } ?: n else if (n.startsWith("unknown[")) RegistryTypes.typeName(PostgresVersion.default.major, v[0] as Long).let { t -> if (t.startsWith("_")) t.drop(1) + "[]" else t } else n } } }
@@ -365,4 +372,20 @@ internal object Functions {
 
     /** `concat` accepts any type: values go through their text output. */
     private fun toText(a: Analyzer, b: Bound): Bound = if (b.type === Text || b.type === UnknownType) a.coerce(b, Text) else BCast(b, b.type, Text)
+
+/** `pg_get_expr(..., true)` leaves out the parentheses around a whole expression. */
+internal fun stripOuterParentheses(text: String): String {
+    if (!text.startsWith("(") || !text.endsWith(")")) return text
+    var depth = 0
+    var quoted = false
+    for ((index, ch) in text.withIndex()) {
+        if (ch == '\'') quoted = !quoted
+        if (quoted) continue
+        if (ch == '(') depth++
+        if (ch == ')') depth--
+        if (depth == 0 && index < text.length - 1) return text
+    }
+    return text.substring(1, text.length - 1)
+}
+
 }
