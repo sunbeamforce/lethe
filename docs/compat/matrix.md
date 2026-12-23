@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-173 corpora, 11351 statements.
+182 corpora, 11840 statements.
 
 | Area | Statements |
 |---|---|
@@ -61,6 +61,9 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | fdw information schema | 29 |
 | fdw privilege functions | 21 |
 | fdw roles | 41 |
+| fdw tables use | 47 |
+| fdw tables visibility | 30 |
+| fdw tables | 61 |
 | fetch with ties | 24 |
 | fk deferrable cascade | 12 |
 | for update skip locked | 8 |
@@ -140,6 +143,9 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | privileges metadata | 68 |
 | privileges model | 251 |
 | procedure transaction control | 50 |
+| publication ddl | 78 |
+| publication membership | 72 |
+| publication roles | 57 |
 | range operators | 41 |
 | ranges | 67 |
 | readonly temp writes | 89 |
@@ -147,6 +153,9 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | relation sizes | 36 |
 | rename and dependents | 134 |
 | rename column expressions | 58 |
+| replica identity index | 48 |
+| replica identity kinds | 21 |
+| replica identity | 75 |
 | returning old new | 34 |
 | returning | 5 |
 | role ddl | 125 |
@@ -306,10 +315,12 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * FULL JOIN ... USING is not supported yet
 * functions returning record are not supported yet
 * functions with several OUT parameters are not supported yet
+* generated and identity columns on a foreign table
 * GRANT and REVOKE on large objects
 * grantor must be current user
 * identity columns are not supported on partitions
 * index collation
+* INHERITS on a foreign table
 * input of anonymous composite types is not implemented
 * INSTEAD OF triggers must be FOR EACH ROW
 * interval
@@ -335,6 +346,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * OVERRIDING
 * partition keys that are expressions
 * partitioned tables cannot be unlogged
+* publication row filters and column lists are not supported yet
 * RANGE with offset PRECEDING/FOLLOWING is only supported for numeric ordering columns here
 * record binary input is not supported
 * record binary output is not supported
@@ -351,6 +363,7 @@ Lethe never answers these wrongly: it fails with the message below. Some entries
 * SEARCH or CYCLE on a CTE whose terms are not plain SELECTs
 * SEARCH or CYCLE with a column count mismatch
 * SELECT ... FOR UPDATE on a table with inheritance children is not supported yet
+* serial columns on a foreign table
 * SET value
 * SET with a non-constant value
 * set-returning functions in the arguments of a set-returning function are not supported yet
