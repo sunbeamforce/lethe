@@ -244,7 +244,7 @@ internal class Dml(private val s: EngineSession) {
             .also { it.schema = t.schema; it.table = t.name }
     }
 
-    private fun notMatview(t: Table): Table { if (t.matviewQuery != null) throw PgException("42809", "cannot change materialized view \"${t.name}\""); return t }
+    private fun notMatview(t: Table): Table { if (t.foreignServer != null) s.foreignTables.noHandler(t); if (t.matviewQuery != null) throw PgException("42809", "cannot change materialized view \"${t.name}\""); return t }
 
     private fun planInsert0(st: S.Insert, a: Analyzer): DmlPlan {
         enableSubqueries(a)
@@ -512,6 +512,7 @@ internal class Dml(private val s: EngineSession) {
         val rel = dmlRelation(st.table.name)
         if (rel is View) throw PgException("0A000", "cannot execute MERGE on relation \"${rel.name}\"").withDetail("This operation is not supported for views.")
         val t = dmlTable(st.table.name)
+        if (t.foreignServer != null) s.foreignTables.refuse(t, "execute MERGE on", "0A000")
         if (t.matviewQuery != null) throw PgException("0A000", "cannot execute MERGE on relation \"${t.name}\"").withDetail("This operation is not supported for materialized views.")
         for (matched in listOf(true, false)) { val g = st.clauses.filter { it.matched == matched }; val i = g.indexOfFirst { it.condition == null }; if (i >= 0 && i < g.size - 1) throw PgException(SqlState.SYNTAX_ERROR, "unreachable WHEN clause specified after unconditional WHEN clause") }
         val kinds = st.clauses.map { it.kind }.toSet()

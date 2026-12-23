@@ -47,6 +47,16 @@ internal class CopyCommands(private val s: EngineSession) {
         if (st.target == "FILE" || st.target == "PROGRAM")
             throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "COPY ${if (st.from) "FROM" else "TO"} a server ${if (st.target == "FILE") "file" else "program"} is not supported").also { it.hint = "Use COPY ... ${if (st.from) "FROM STDIN" else "TO STDOUT"}; there is no server file system in an in-memory test database." }
         val f = format(st.options)
+        st.table?.let { name ->
+            val table = s.relationOf(name) as? Table
+            if (table?.foreignServer != null) {
+                if (!st.from) {
+                    throw PgException("42809", "cannot copy from foreign table \"${table.name}\"")
+                        .also { it.hint = "Try the COPY (SELECT ...) TO variant." }
+                }
+                throw PgException("42809", "cannot copy to foreign table \"${table.name}\"")
+            }
+        }
         return if (st.from) copyFrom(st, f) else copyTo(st, f)
     }
 

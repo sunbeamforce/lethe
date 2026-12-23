@@ -64,7 +64,7 @@ internal class ForeignData(private val s: EngineSession) {
     // ---- options ------------------------------------------------------------------------------------------------------
 
     /** The option list after [changes]: ADD, SET and DROP in order (a CREATE or an entry without action only adds). */
-    private fun applyOptions(
+    fun applyOptions(
         current: List<Pair<String, String>>,
         changes: List<S.ForeignOption>,
     ): List<Pair<String, String>> {
@@ -356,8 +356,13 @@ internal class ForeignData(private val s: EngineSession) {
     // ---- DROP ---------------------------------------------------------------------------------------------------------
 
     /** What depends on a server, in the order the server reports it: its user mappings. */
-    private fun dependentsOf(server: ForeignServer): List<Pair<String, Any>> =
-        store.mappings().filter { it.server === server }.map { "${mappingLabel(it)} depends on server ${server.name}" to it }
+    private fun dependentsOf(server: ForeignServer): List<Pair<String, Any>> {
+        val mappings = store.mappings().filter { it.server === server }
+            .map { "${mappingLabel(it)} depends on server ${server.name}" to it as Any }
+        val tables = db.allTables().filter { it.foreignServer === server }
+            .map { "foreign table ${it.name} depends on server ${server.name}" to it as Any }
+        return mappings + tables
+    }
 
     fun drop(st: S.DropForeign): Result {
         val tag = if (st.kind == "WRAPPER") "DROP FOREIGN DATA WRAPPER" else "DROP SERVER"
@@ -436,6 +441,7 @@ internal class ForeignData(private val s: EngineSession) {
             when (dependent) {
                 is ForeignServer -> { store.remove(dependent); s.undo += { store.add(dependent) } }
                 is UserMapping -> { store.remove(dependent); s.undo += { store.add(dependent) } }
+                is Table -> { db.dropTable(dependent); s.undo += { db.addTable(dependent) } }
             }
         }
     }

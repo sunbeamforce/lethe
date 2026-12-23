@@ -47,7 +47,7 @@ internal class Planner(private val s: EngineSession) {
             refs.firstNotNullOfOrNull { r -> val tb = runCatching { s.tableOf(r.name) }.getOrNull(); if (tb != null && (q == null || q == (r.alias ?: tb.name)) ) tb.columns.firstOrNull { c -> c.name == n }?.type else null }
         }, relation = { r ->
             if (r.sample != null) "TABLESAMPLE" else when (val rel = runCatching { s.relationOf(r.name) }.getOrNull()) {
-                is Table -> if (rel.partitions.isNotEmpty() || rel.partitionParent != null) "a partitioned table" else if (rel.inheritChildren.isNotEmpty() && !r.only) "a table with inheritance children" else if (rel.inheritParents.isNotEmpty()) "a table that inherits" else if (rel.rowSecurity) "a table with row level security"
+                is Table -> if (rel.foreignServer != null) s.foreignTables.noHandler(rel) else if (rel.partitions.isNotEmpty() || rel.partitionParent != null) "a partitioned table" else if (rel.inheritChildren.isNotEmpty() && !r.only) "a table with inheritance children" else if (rel.inheritParents.isNotEmpty()) "a table that inherits" else if (rel.rowSecurity) "a table with row level security"
                     else if (s.engine.version.major >= 18 && rel.relTuples < 0f && rangeOnIndexedColumn(rel, conjuncts((folded as? S.Select)?.where))) "a range condition on an indexed column of a table that was never analyzed (PostgreSQL 18 sizes it from its pages)"
                     else null
                 null -> null

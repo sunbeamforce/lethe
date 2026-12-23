@@ -92,8 +92,20 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
     private var bindingScope: Map<Pair<String?, String>, Relation>? = null
 
     /** The relation a table name in the query being planned stands for: the one a view was created with when planning a view's stored query, otherwise whatever the catalog says now. */
-    private fun relationNamed(n: QName): Relation = (bindingScope?.get(n.schema to n.name)
-        ?: try { s.relationOf(n) } catch (e: PgException) { if (e.sqlState == SqlState.INVALID_SCHEMA_NAME) throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$n\" does not exist") else throw e }).also { s.enforce.requireRead(it) }     // reading from a schema that does not exist is a missing relation
+    private fun relationNamed(n: QName): Relation {
+        val bound = bindingScope?.get(n.schema to n.name)
+        val rel = bound ?: try {
+            s.relationOf(n)
+        } catch (e: PgException) {
+            // reading from a schema that does not exist is a missing relation
+            if (e.sqlState != SqlState.INVALID_SCHEMA_NAME) throw e
+            throw PgException(SqlState.UNDEFINED_TABLE, "relation \"$n\" does not exist")
+        }
+        // a foreign table has no handler: that error comes before the privilege check, as on the server
+        if (dependencies == null && rel is Table && rel.foreignServer != null) s.foreignTables.noHandler(rel)
+        s.enforce.requireRead(rel)
+        return rel
+    }
 
     /** Plans the stored [query] of a view or materialized view with the table names it was created with. */
     internal fun planBound(query: S.Select, bindings: Map<Pair<String?, String>, Relation>, a: Analyzer, columnAliases: Map<Relation, Map<String, String>> = emptyMap()): QueryPlan {
@@ -342,6 +354,10 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val bindingKey = item.name.schema to item.name.name
             val rel = relationNamed(item.name)
             bindingRecorder?.putIfAbsent(bindingKey, rel)
+            if (rel is Table && rel.foreignServer != null) {
+                dependencies?.add(rel)          // a view over a foreign table reads it only when it is queried
+                return FromPlan(scopeOf(rel, item.alias)) { _, _ -> s.foreignTables.noHandler(rel) }
+            }
             if (rel is Table && rel.partitionKey != null) return partitionedScan(rel, item, a)
             if (rel is Table && !item.only && rel.inheritChildren.isNotEmpty()) {
                 val locked = lockTargets[item.alias ?: item.name.name] != null

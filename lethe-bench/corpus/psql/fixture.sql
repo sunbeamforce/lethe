@@ -64,3 +64,5 @@ create server app_srv foreign data wrapper app_fdw options (host 'db.example', p
 create user mapping for postgres server app_srv options ("user" 'reader', password 'x');
 comment on server app_srv is 'the reporting server';
 grant usage on foreign server app_srv to psql_reader;
+create foreign table app.ft_orders (id int not null, note text options (column_name 'n')) server app_srv options (schema_name 'remote', table_name 'orders');
+comment on foreign table app.ft_orders is 'remote orders';

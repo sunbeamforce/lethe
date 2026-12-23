@@ -9,7 +9,7 @@ import com.sunbeamforce.lethe.engine.types.TypeSupport
 /** Creates databases as copies of a template (`CREATE DATABASE ... TEMPLATE`): the schema, sequence positions and the committed rows. Rows are frozen (visible to everyone) in the copy. */
 internal object Cloning {
     /** The foreign-data wrappers, servers and user mappings of [template], as new objects of [copy] (servers point at the copied wrappers). */
-    private fun cloneForeignData(template: Database, copy: Database) {
+    private fun cloneForeignData(template: Database, copy: Database): java.util.IdentityHashMap<ForeignServer, ForeignServer> {
         val wrappers = java.util.IdentityHashMap<ForeignDataWrapper, ForeignDataWrapper>()
         for (wrapper in template.foreign.wrappers()) {
             val clone = ForeignDataWrapper(wrapper.name, wrapper.owner, wrapper.options)
@@ -27,6 +27,7 @@ internal object Cloning {
         for (mapping in template.foreign.mappings()) {
             copy.foreign.add(UserMapping(servers.getValue(mapping.server), mapping.user, mapping.options))
         }
+        return servers
     }
 
     /** A new database with the committed contents of [template]. Row value arrays are shared (they are never modified in place); only the version records and indexes are new. */
@@ -42,6 +43,7 @@ internal object Cloning {
         for (e in template.allEnums()) { val c = com.sunbeamforce.lethe.engine.types.EnumType(e.oid, e.arrayOid, e.schema, e.name, e.labels); c.owner = e.owner; enumMap[e] = c; copy.addEnum(c); c.acl = e.acl }
         fun mapType(t: com.sunbeamforce.lethe.engine.types.PgType): com.sunbeamforce.lethe.engine.types.PgType = when (t) { is com.sunbeamforce.lethe.engine.types.EnumType -> enumMap[t] ?: t; is com.sunbeamforce.lethe.engine.types.ArrayType -> com.sunbeamforce.lethe.engine.types.ArrayType(mapType(t.element)); else -> t }
         fun mapColumns(cols: List<Column>) = cols.map { c -> val m = mapType(c.type); if (m === c.type) c else Column(c.name, m, c.notNull, c.default, c.identity, c.generated) }
+        val servers = cloneForeignData(template, copy)
         for (t in template.allTables().filter { !isTempSchema(it.schema) }) {
             val n = Table(t.schema, t.name, mapColumns(t.columns), t.constraints.map { UniqueConstraint(it.name, it.columns, it.primary, it.isIndex, it.keyExprs, it.where, it.deferrable, it.initiallyDeferred) }.toMutableList())
             n.owner = t.owner
@@ -52,6 +54,9 @@ internal object Cloning {
             n.columnInhCount.putAll(t.columnInhCount)
             n.columnInheritedOnly.addAll(t.columnInheritedOnly)
             n.columnLocalNotNull.addAll(t.columnLocalNotNull)
+            n.foreignServer = t.foreignServer?.let { servers.getValue(it) }
+            n.foreignOptions = t.foreignOptions
+            n.columnForeignOptions.putAll(t.columnForeignOptions)
             n.unlogged = t.unlogged
             tableMap[t] = n; n.notNullNames.putAll(t.notNullNames); copy.addTable(n); n.acl = t.acl; n.columnAcls.putAll(t.columnAcls)
         }
@@ -71,7 +76,6 @@ internal object Cloning {
             n.policies += t.policies.map { Policy(it.name, it.command, it.permissive, it.roles, it.using, it.check, it.usingText, it.checkText, it.relations.map { r -> (r as? Table)?.let { x -> tableMap[x] } ?: r }.toSet(), it.calls, it.columns) }
         }
         copy.roles += template.roles; copy.roleAttrs.putAll(template.roleAttrs); copy.memberships.addAll(template.memberships); copy.defaultAcls.addAll(template.defaultAcls); copy.schemaAcls.putAll(template.schemaAcls); copy.databaseAcls.putAll(template.databaseAcls)          // roles belong to the cluster, so a clone keeps them
-        cloneForeignData(template, copy)
         val pending = ArrayList(template.allViews().filter { !isTempSchema(it.schema) })
         while (pending.isNotEmpty()) {
             val ready = pending.filter { v -> v.dependsOn.all { d -> d !is View || viewMap.containsKey(d) } }.ifEmpty { pending.toList() }

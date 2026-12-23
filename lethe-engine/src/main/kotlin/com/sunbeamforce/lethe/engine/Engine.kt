@@ -377,6 +377,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     internal val currentXid get() = xid
 
     private val ddl = Ddl(this); internal val foreignData = ForeignData(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    internal val foreignTables = ForeignTables(this)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -1133,13 +1134,18 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
                 if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
                 return Result.Command("COMMENT")
             }
+            "OBJECT_FOREIGN_TABLE" -> {
+                val t = tableOf(QName(if (st.names.size == 2) st.names[0] else null, st.names.last()))
+                if (t.foreignServer == null) throw PgException("42809", "\"${t.name}\" is not a foreign table")
+            }
             "OBJECT_TABLE", "OBJECT_COLUMN" -> {
                 val tn = if (st.objectType == "OBJECT_TABLE") st.names else st.names.dropLast(1)
                 val t = tableOf(QName(if (tn.size == 2) tn[0] else null, tn.last()))
+                if (st.objectType == "OBJECT_TABLE" && t.foreignServer != null) throw PgException("42809", "\"${t.name}\" is not a table")
                 if (st.objectType == "OBJECT_COLUMN" && t.columnIndex(st.names.last()) < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${st.names.last()}\" of relation \"${t.name}\" does not exist")
             }
         }
-        val key = st.objectType + ":" + st.names.joinToString(".")
+        val key = (if (st.objectType == "OBJECT_FOREIGN_TABLE") "OBJECT_TABLE" else st.objectType) + ":" + st.names.joinToString(".")
         if (st.text == null) db.comments.remove(key) else db.comments[key] = st.text!!
         return Result.Command("COMMENT")
     }
@@ -1374,9 +1380,14 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.Maintenance -> prepared(null, control = true) {
                 if (stmt.vacuum && explicit && !implicit) throw PgException("25001", "VACUUM cannot run inside a transaction block")
                 val named = stmt.tables.map { tableOf(it) }
-                if (stmt.vacuum) { db.vacuum(); (named.ifEmpty { db.allTables() }).forEach { it.data.layout.vacuum(); it.data.resetIndexEntries() } }          // dead tuples are given back (and their pages remembered) only by an explicit VACUUM
+                for (table in named.filter { it.foreignServer != null }) {
+                    if (!stmt.vacuum) foreignTables.noHandler(table)
+                    notices += PgNotice("WARNING", "01000", "skipping \"${table.name}\" --- cannot vacuum non-tables or special system tables")
+                }
+                val targets = named.ifEmpty { db.allTables() }.filter { it.foreignServer == null }
+                if (stmt.vacuum) { db.vacuum(); targets.forEach { it.data.layout.vacuum(); it.data.resetIndexEntries() } }          // dead tuples are given back (and their pages remembered) only by an explicit VACUUM
                 val snap = snapshot()
-                for (t in named.ifEmpty { db.allTables() }) {
+                for (t in targets) {
                     val live = t.data.scan().filter { it.visibleTo(snap) }
                     t.relPages = t.data.layout.pageCount; t.relTuples = live.size.toFloat()
                     if (!stmt.vacuum) { val pl = Planner(this); for (n in t.indexNames()) t.indexRel[n] = pl.indexPages(t, n) to live.size.toFloat() }          // ANALYZE counts the indexes too
@@ -1586,12 +1597,15 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     internal fun searchPath(): List<String> {
         val raw = settings["search_path"] ?: "public"
         val c = pathCache
-        if (c != null && c.first === raw && c.third == db.schemaGeneration.get()) return c.second
+        val role = enforce.role()
+        if (c != null && c.first === raw && c.third == db.schemaGeneration.get() && pathRole == role) return c.second
+        pathRole = role
         val parsed = raw.split(',').map { it.trim().removeSurrounding("\"") }.filter { it.isNotEmpty() && it != "\$user" && db.hasSchema(it) && enforce.canUse(it) }
         pathCache = Triple(raw, parsed, db.schemaGeneration.get())
         return parsed
     }
     private var pathCache: Triple<String, List<String>, Long>? = null
+    private var pathRole: String? = null
 
     /** The schema CREATE puts a new object in: the one named, or the first of the search path. */
     internal fun createSchemaOf(n: QName, persistence: Char = 'p'): String = createSchemaOf0(n, persistence).also { if (!isTempSchema(it)) enforce.requireSchema(it, 'C') else enforce.requireTemp(it) }

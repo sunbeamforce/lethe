@@ -59,6 +59,7 @@ internal class Enforcement(private val s: EngineSession) {
 
     /** Writing [rel] (`a` INSERT, `w` UPDATE, `d` DELETE, `D` TRUNCATE, `x` REFERENCES, `t` TRIGGER): the privilege on the table or, for `a`, `w` and `x`, on each of [columns]. */
     fun requireWrite(rel: Relation, letter: Char, columns: Collection<String>? = null) {
+        (rel as? Table)?.takeIf { it.foreignServer != null }?.let { s.foreignTables.noHandler(it) }
         if (!active()) return
         val h = rel as? AclHolder ?: return
         val r = role(); val owner = ownerOf(h)
@@ -73,6 +74,7 @@ internal class Enforcement(private val s: EngineSession) {
 
     /** UPDATE, DELETE and INSERT ... RETURNING read the columns they mention: SELECT on those columns (or the table). */
     fun requireReadColumns(rel: Relation, mentioned: Set<String>) {
+        (rel as? Table)?.takeIf { it.foreignServer != null }?.let { s.foreignTables.noHandler(it) }
         if (!active() || mentioned.isEmpty()) return
         val h = rel as? AclHolder ?: return
         val r = role(); val owner = ownerOf(h)

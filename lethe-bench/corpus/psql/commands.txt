@@ -77,3 +77,10 @@
 \des+
 \deu
 \deu+
+\det
+\det+
+\dE
+\dE+
+\d app.ft_orders
+\d+ app.ft_orders
+\dt app.*

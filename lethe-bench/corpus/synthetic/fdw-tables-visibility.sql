@@ -1,0 +1,32 @@
+-- sqlstate: exact
+-- foreign tables: information_schema views and who sees what.
+drop foreign data wrapper if exists w3 cascade;
+drop role if exists fe1;
+create role fe1;
+create foreign data wrapper w3;
+create server s3 foreign data wrapper w3;
+create foreign table e1 (id int options (column_name 'ID'), t text options (a '1', b '2')) server s3 options (schema_name 'x', table_name 'y');
+create foreign table e2 (id int) server s3;
+select foreign_table_schema, foreign_table_name, foreign_server_name from information_schema.foreign_tables order by 2;
+select foreign_table_name, option_name, option_value from information_schema.foreign_table_options order by 1, 2;
+select table_name, column_name, option_name, option_value from information_schema.column_options order by 1, 2, 3;
+select table_name, table_type, is_typed from information_schema.tables where table_name in ('e1','e2') order by 1;
+set role fe1;
+select foreign_table_name from information_schema.foreign_tables order by 1;
+select count(*) from information_schema.column_options;
+select * from e1;
+reset role;
+grant select on e1 to fe1;
+set role fe1;
+select foreign_table_name from information_schema.foreign_tables order by 1;
+select table_name, column_name, option_name from information_schema.column_options order by 1, 2, 3;
+reset role;
+begin;
+create foreign table e3 (id int) server s3;
+alter foreign table e1 options (add z '1');
+rollback;
+select count(*) from pg_foreign_table;
+select ftoptions from pg_foreign_table where ftrelid = 'e1'::regclass;
+drop server s3 cascade;
+drop foreign data wrapper w3;
+drop role fe1;

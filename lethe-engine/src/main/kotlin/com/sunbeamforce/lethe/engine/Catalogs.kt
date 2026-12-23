@@ -169,7 +169,7 @@ internal object Catalogs {
     private val classes = legacyBacked("pg_class", listOf("oid", "relname", "relnamespace", "reltype", "reloftype", "relowner", "relam", "relfilenode", "reltablespace", "relpages", "reltuples", "relallvisible", "reltoastrelid", "relhasindex", "relisshared", "relpersistence", "relkind", "relnatts", "relchecks", "relhasrules", "relhastriggers", "relhassubclass", "relrowsecurity", "relforcerowsecurity", "relispopulated", "relreplident", "relispartition", "relrewrite", "relfrozenxid", "relminmxid", "relacl", "reloptions", "relpartbound")) { s ->
         val out = ArrayList<Array<Any?>>()
         val referenced = s.db.allTables().flatMap { it.foreignKeys }.map { it.refTable }.toSet()     // the server keeps internal triggers on the referenced table too
-        for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null) 0L else 2L, 0L, 0L, t.relPages, t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else "r",
+        for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null || t.foreignServer != null) 0L else 2L, 0L, 0L, if (t.foreignServer != null) 0 else t.relPages, if (t.foreignServer != null) -1f else t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else if (t.foreignServer != null) "f" else "r",
             t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
         for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
             v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
@@ -194,7 +194,7 @@ internal object Catalogs {
         val out = ArrayList<Array<Any?>>()
         for (t in s.db.allTables()) t.columns.forEachIndexed { i, c ->
             out += arrayOf<Any?>(relOid(s, t), c.name, c.domain?.domainOid?.toLong() ?: typeOidOf(c.type), -1, c.type.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(c.type), c.type.typlen in 1..8, alignOf(typeOidOf(c.type)), storageOf(typeOidOf(c.type)), "", c.notNull, c.default != null, false,
-                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, c.name !in t.columnInheritedOnly, t.columnInhCount[c.name] ?: 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, null, null)
+                when (c.identity) { com.sunbeamforce.lethe.sql.Statement.IdentityKind.ALWAYS -> "a"; com.sunbeamforce.lethe.sql.Statement.IdentityKind.BY_DEFAULT -> "d"; null -> "" }, if (c.generated != null) "s" else "", false, c.name !in t.columnInheritedOnly, t.columnInhCount[c.name] ?: 0, if (TypeSupport.isTextLike(c.type)) Collations.oid(c.collation) else 0L, aclText(t.columnAcls[c.name]), null, optionStrings(t.columnForeignOptions[c.name].orEmpty()), null)
         }
         for (comp in s.db.allComposites()) comp.fields.forEachIndexed { i, (n, ty) ->
             out += arrayOf<Any?>(s.db.oidOf(Pair(comp, "relation")), n, typeOidOf(ty), -1, ty.typlen.toShort(), (i + 1).toShort(), 0, -1, typmodOf(ty), ty.typlen in 1..8, alignOf(typeOidOf(ty)), storageOf(typeOidOf(ty)), "", false, false, false, "", "", false, true, 0,
@@ -481,7 +481,7 @@ internal object Catalogs {
 
     private val infoTables = info("tables", listOf("table_catalog", "table_schema", "table_name", "table_type", "self_referencing_column_name", "reference_generation", "user_defined_type_catalog", "user_defined_type_schema", "user_defined_type_name",
         "is_insertable_into", "is_typed", "commit_action").map { col(it) }) { s ->
-        s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { t -> arrayOf<Any?>(s.databaseName, t.schema, t.name, (if (isTempSchema(t.schema)) "LOCAL TEMPORARY" else "BASE TABLE"), null, null, null, null, null, "YES", "NO", null) } +
+        s.db.allTables().filter { it.matviewQuery == null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { t -> arrayOf<Any?>(s.databaseName, t.schema, t.name, (if (t.foreignServer != null) "FOREIGN" else if (isTempSchema(t.schema)) "LOCAL TEMPORARY" else "BASE TABLE"), null, null, null, null, null, "YES", "NO", null) } +
             s.db.allViews().filter { !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }.map { v -> val ins = (try { UpdatableViews.resolve(s, v, "INSERT"); true } catch (e: PgException) { false }); arrayOf<Any?>(s.databaseName, v.schema, v.name, (if (isTempSchema(v.schema)) "LOCAL TEMPORARY" else "VIEW"), null, null, null, null, null, if (ins) "YES" else "NO", "NO", null) }
     }
 
@@ -596,7 +596,7 @@ internal object Catalogs {
     }
 
     private val pgTables = VirtualRelation("pg_catalog", "pg_tables", listOf(col("schemaname", Name), col("tablename", Name), col("tableowner", Name), col("tablespace", Name), col("hasindexes", Bool), col("hasrules", Bool), col("hastriggers", Bool), col("rowsecurity", Bool))) { s ->
-        s.db.allTables().filter { it.matviewQuery == null }.map { t -> arrayOf<Any?>(t.schema, t.name, ownerName(t.owner), null, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, t.foreignKeys.isNotEmpty(), t.rowSecurity) }
+        s.db.allTables().filter { it.matviewQuery == null && it.foreignServer == null }.map { t -> arrayOf<Any?>(t.schema, t.name, ownerName(t.owner), null, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, t.foreignKeys.isNotEmpty(), t.rowSecurity) }
     }
 
     private fun dataTypeName(t: PgType) = when (t) { is com.sunbeamforce.lethe.engine.types.EnumType -> "USER-DEFINED"; Citext -> "USER-DEFINED"; is VarcharType -> "character varying"; is CharType -> "character"; is BitType -> "bit"; is VarbitType -> "bit varying"; is NumericType -> "numeric"; is ArrayType -> "ARRAY"; else -> TypeSupport.display(t) }
@@ -865,7 +865,7 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_foreign_table", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
+    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
         "pg_publication_rel", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
         "pg_transform").map { RegistryBackedRelation(it) }
 
@@ -891,6 +891,14 @@ internal object Catalogs {
                 "srvfdw" to s.db.oidOf(server.wrapper), "srvtype" to server.type, "srvversion" to server.version,
                 "srvacl" to aclText(server.acl), "srvoptions" to optionStrings(server.options),
             )
+        }
+    }
+
+    private val pgForeignTable = RegistryBackedRelation("pg_foreign_table") { s, _ ->
+        s.db.allTables().filter { it.foreignServer != null }.mapNotNull { table ->
+            table.foreignServer?.let { server ->
+                mapOf("ftrelid" to relOid(s, table), "ftserver" to s.db.oidOf(server), "ftoptions" to optionStrings(table.foreignOptions))
+            }
         }
     }
 
@@ -972,7 +980,7 @@ internal object Catalogs {
         s.db.allViews().map { v -> mapOf("oid" to s.db.oidOf(Pair(v, "rule")), "rulename" to "_RETURN", "ev_class" to s.db.oidOf(v), "ev_type" to "1", "ev_enabled" to "O", "is_instead" to true, "ev_qual" to "<>", "ev_action" to "<>") }
     }
 
-    private val pgRelations = (registryOnly + listOf(pgForeignDataWrapper, pgForeignServer, pgUserMapping, pgUserMappings, pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
+    private val pgRelations = (registryOnly + listOf(pgForeignTable, pgForeignDataWrapper, pgForeignServer, pgUserMapping, pgUserMappings, pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
     // ---- information_schema views of foreign data -------------------------------------------------------------------------------
 
     /** Is the session's role [role] or a member of it (pg_has_role(role, 'USAGE'))? Everything is visible when privileges are not enforced. */
@@ -1049,19 +1057,54 @@ internal object Catalogs {
         }
     }
 
+    private fun foreignTablesVisible(s: EngineSession): List<Table> =
+        s.db.allTables().filter { it.foreignServer != null && !s.isOtherTemp(it.schema) && canSee(s, it, 'r', Acls.relationAll) }
+
+    private fun infoForeignTables() = info(
+        "foreign_tables",
+        listOf("foreign_table_catalog", "foreign_table_schema", "foreign_table_name", "foreign_server_catalog", "foreign_server_name").map { col(it) },
+    ) { s ->
+        foreignTablesVisible(s).mapNotNull { t ->
+            t.foreignServer?.let { arrayOf<Any?>(s.databaseName, t.schema, t.name, s.databaseName, it.name) }
+        }
+    }
+
+    private fun infoForeignTableOptions() = info(
+        "foreign_table_options",
+        listOf("foreign_table_catalog", "foreign_table_schema", "foreign_table_name", "option_name", "option_value").map { col(it) },
+    ) { s ->
+        foreignTablesVisible(s).flatMap { t ->
+            t.foreignOptions.map { (name, value) -> arrayOf<Any?>(s.databaseName, t.schema, t.name, name, value) }
+        }
+    }
+
+    private fun infoColumnOptions() = info(
+        "column_options",
+        listOf("table_catalog", "table_schema", "table_name", "column_name", "option_name", "option_value").map { col(it) },
+    ) { s ->
+        foreignTablesVisible(s).flatMap { t ->
+            t.columns.flatMap { column ->
+                t.columnForeignOptions[column.name].orEmpty().map { (name, value) ->
+                    arrayOf<Any?>(s.databaseName, t.schema, t.name, column.name, name, value)
+                }
+            }
+        }
+    }
+
     private val infoForeign: List<Relation> = listOf(
         infoForeignWrappers(), infoForeignWrapperOptions(), infoForeignServers(), infoForeignServerOptions(),
-        infoUserMappings(), infoUserMappingOptions(),
+        infoUserMappings(), infoUserMappingOptions(), infoForeignTables(), infoForeignTableOptions(), infoColumnOptions(),
     )
 
     /** The views Lethe fills only in part get the server's columns; the ones about things Lethe has none of (foreign data) are empty. */
     private val infoShaped = setOf(
         "columns", "domains", "routines", "table_constraints", "views", "foreign_data_wrappers", "foreign_data_wrapper_options",
         "foreign_servers", "foreign_server_options", "user_mappings", "user_mapping_options",
+        "foreign_tables", "foreign_table_options", "column_options",
     )
     private val infoEmpty = listOf(
         "_pg_foreign_data_wrappers", "_pg_foreign_servers", "_pg_foreign_table_columns", "_pg_foreign_tables", "_pg_user_mappings",
-        "column_options", "foreign_table_options", "foreign_tables", "transforms",
+        "transforms",
     )
     private val infoRelations = (listOf<Relation>(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).map { if (it.name in infoShaped) InformationSchemaView(it.name, it) else it } + infoForeign.map { InformationSchemaView(it.name, it) } + infoEmpty.map { InformationSchemaView(it, null) }).associateBy { it.name }
 

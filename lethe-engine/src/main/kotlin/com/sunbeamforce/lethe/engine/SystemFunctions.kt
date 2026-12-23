@@ -97,7 +97,7 @@ internal object SystemFunctions {
                         val ix = Catalogs.indexByOid(c.env as EngineSession, v[0] as Long) ?: return@BCall 0L
                         return@BCall if (name == "pg_indexes_size") 0L else Planner(c.env as EngineSession).indexPages(ix.first, ix.second).toLong() * 8192
                     }
-                    if (t.partitionKey != null) return@BCall 0L          // a partitioned table has no storage of its own
+                    if (t.partitionKey != null || t.foreignServer != null) return@BCall 0L          // a partitioned table has no storage of its own
                     when (name) { "pg_relation_size" -> heapBytes(t, c); "pg_table_size" -> heapBytes(t, c) + forkBytes(t); "pg_indexes_size" -> indexBytes(t, c); else -> heapBytes(t, c) + forkBytes(t) + indexBytes(t, c) }
                 } }
             "pg_database_size" -> { arity(1); BCall(Int8, listOf(args[0]), true, name) { _, c -> val s = c.env as EngineSession; 7_700_000L + s.db.allTables().sumOf { heapBytes(it, c) + indexBytes(it, c) } } }

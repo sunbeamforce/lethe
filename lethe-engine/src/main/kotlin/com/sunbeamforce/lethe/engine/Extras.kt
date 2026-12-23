@@ -97,7 +97,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
                 throw PgException(SqlState.DEPENDENT_OBJECTS_STILL_EXIST, "cannot drop schema $n because other objects depend on it").withDetail("$first depends on schema $n").also { it.hint = "Use DROP ... CASCADE to drop the dependent objects too." }
             }
             for (v in views) ddl.dropView(S.DropView(listOf(QName(n, v.name)), true, true))
-            for (t in tables) if (db.table(n, t.name) === t) ddl.dropTable(S.DropTable(listOf(QName(n, t.name)), true, true))
+            for (t in tables) if (db.table(n, t.name) === t) ddl.dropTable(S.DropTable(listOf(QName(n, t.name)), true, true, t.foreignServer != null))
             for ((_, q) in seqs) if (db.sequence(n, q.name) === q) { db.dropSequence(n, q.name); s.undo += { db.addSequence(n, q) } }
             for (e in enums) { db.dropEnum(e); s.undo += { db.addEnum(e) } }
             for (d in domains) { db.dropDomain(d); s.undo += { db.addDomain(d) } }
@@ -248,8 +248,11 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
                 if (!db.isSuper(me)) throw PgException("42501", "permission denied to create tablespace \"${st.name}\"").also { it.hint = "Must be superuser to create a tablespace." }
                 throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "CREATE TABLESPACE is not supported: there is no server file system in an in-memory test database")
             }
-            st.kind == "CLUSTER" -> for (n in st.tables) { val t = s.tableOf(n); if (st.name == null) { if (t.clusteredOn == null) throw PgException(SqlState.UNDEFINED_OBJECT, "there is no previously clustered index for table \"${t.name}\"") } else if (t.plainIndexes.keys.none { it == st.name } && t.constraints.none { it.name == st.name }) throw PgException(SqlState.UNDEFINED_OBJECT, "index \"${st.name}\" for table \"${t.name}\" does not exist") }
-            st.kind == "REINDEX TABLE" -> for (n in st.tables) s.tableOf(n)
+            st.kind == "CLUSTER" -> for (n in st.tables) { val t = s.tableOf(n); if (t.foreignServer != null) throw PgException("42809", "\"${t.name}\" is not a table or materialized view"); if (st.name == null) { if (t.clusteredOn == null) throw PgException(SqlState.UNDEFINED_OBJECT, "there is no previously clustered index for table \"${t.name}\"") } else if (t.plainIndexes.keys.none { it == st.name } && t.constraints.none { it.name == st.name }) throw PgException(SqlState.UNDEFINED_OBJECT, "index \"${st.name}\" for table \"${t.name}\" does not exist") }
+            st.kind == "REINDEX TABLE" -> for (n in st.tables) {
+                val t = s.tableOf(n)
+                if (t.foreignServer != null) throw PgException("42809", "\"${t.name}\" is not a table or materialized view")
+            }
             st.kind == "REINDEX INDEX" -> for (n in st.tables) { val sch = s.schemaOf(n); if (db.allTables().none { t -> t.schema == sch && (t.constraints.any { it.name == n.name } || t.plainIndexes.containsKey(n.name)) }) throw PgException(SqlState.UNDEFINED_TABLE, "relation \"${n.name}\" does not exist") }
             st.kind == "REINDEX SCHEMA" -> if (!db.hasSchema(st.name!!)) throw PgException("3F000", "schema \"${st.name}\" does not exist")
             st.kind == "REINDEX DATABASE" || st.kind == "REINDEX SYSTEM" -> if (st.name != null && st.name != s.databaseName) throw PgException("0A000", "can only reindex the currently open database")
@@ -381,7 +384,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
     fun dependenciesOf(role: String): List<String> {
         val out = ArrayList<Pair<Double, String>>()
         for (n in db.schemaNames()) if (db.schemaOwners[n] == role) out += (db.schemaStamp[n] ?: 0L).toDouble() to "owner of schema $n"
-        for (t in db.allTables()) if (ownerName(t.owner) == role) out += db.oidOf(t).toDouble() to "owner of ${if (t.matviewQuery != null) "materialized view" else "table"} ${qualified(t.schema, t.name)}"
+        for (t in db.allTables()) if (ownerName(t.owner) == role) out += db.oidOf(t).toDouble() to "owner of ${if (t.matviewQuery != null) "materialized view" else if (t.foreignServer != null) "foreign table" else "table"} ${qualified(t.schema, t.name)}"
         for (v in db.allViews()) if (ownerName(v.owner) == role) out += db.oidOf(v).toDouble() to "owner of view ${qualified(v.schema, v.name)}"
         val ownedBy = db.allTables().flatMap { t -> t.ownedSequences.map { it to t } }.toMap()
         for ((schema, q) in db.allSequences()) if (ownerName(q.owner) == role) out += (ownedBy[q]?.let { db.oidOf(it) - 0.5 } ?: db.oidOf(q).toDouble()) to "owner of sequence ${qualified(schema, q.name)}"
@@ -430,7 +433,7 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         }
         for (n in db.schemaNames().filter { db.schemaOwners[it] in roles }) dropSchema(S.DropSchema(listOf(n), true, st.cascade))
         for (v in db.allViews().filter { ownerName(it.owner) in roles }) if (db.view(v.schema, v.name) === v) ddl.dropView(S.DropView(listOf(QName(v.schema, v.name)), true, st.cascade))
-        for (t in db.allTables().filter { ownerName(it.owner) in roles }) if (db.table(t.schema, t.name) === t) { if (t.matviewQuery != null) dropMatView(S.DropView(listOf(QName(t.schema, t.name)), true, st.cascade, true)) else ddl.dropTable(S.DropTable(listOf(QName(t.schema, t.name)), true, st.cascade)) }
+        for (t in db.allTables().filter { ownerName(it.owner) in roles }) if (db.table(t.schema, t.name) === t) { if (t.matviewQuery != null) dropMatView(S.DropView(listOf(QName(t.schema, t.name)), true, st.cascade, true)) else ddl.dropTable(S.DropTable(listOf(QName(t.schema, t.name)), true, st.cascade, t.foreignServer != null)) }
         for ((schema, q) in db.allSequences().filter { ownerName(it.second.owner) in roles }) if (db.sequence(schema, q.name) === q) { db.dropSequence(schema, q.name); s.undo += { db.addSequence(schema, q) } }
         for (f in db.allFunctions().filter { ownerName(it.owner) in roles }) { db.removeFunction(f); s.undo += { db.addFunction(f) } }
         for (e in db.allEnums().filter { ownerName(it.owner) in roles }) { db.dropEnum(e); s.undo += { db.addEnum(e) } }

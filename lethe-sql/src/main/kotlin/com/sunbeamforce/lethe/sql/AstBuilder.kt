@@ -62,6 +62,7 @@ internal object AstBuilder {
             "DropUserMappingStmt" -> DropUserMapping(
                 roleName(v.need("user")), v.need("servername").str.orEmpty(), v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false,
             )
+            "CreateForeignTableStmt" -> createForeignTable(v)
             "CreateStatsStmt" -> createStatistics(v)
             "CreateCastStmt" -> {
                 val fn = v["func"]?.let(::functionRef)
@@ -197,7 +198,7 @@ internal object AstBuilder {
                 if (v["schemaElts"] != null) unsupported("CREATE SCHEMA with embedded statements", v)
                 CreateSchema(v["schemaname"]?.str ?: roleName(v["authrole"]!!), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, v["authrole"]?.let(::roleName))
             }
-            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_TSCONFIGURATION") { val p = strings(v["object"]!!["List"]!!["items"]); AlterTsConfig(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_OPERATOR") AlterOperator(operatorRef(v["object"]!!["ObjectWithArgs"]!!), "SCHEMA", v["newschema"]!!.str!!) else if (v["objectType"]!!.str == "OBJECT_COLLATION") { val p = strings(v["object"]!!["List"]!!["items"]); AlterCollation(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
+            "AlterObjectSchemaStmt" -> if (v["objectType"]!!.str == "OBJECT_TSCONFIGURATION") { val p = strings(v["object"]!!["List"]!!["items"]); AlterTsConfig(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_OPERATOR") AlterOperator(operatorRef(v["object"]!!["ObjectWithArgs"]!!), "SCHEMA", v["newschema"]!!.str!!) else if (v["objectType"]!!.str == "OBJECT_COLLATION") { val p = strings(v["object"]!!["List"]!!["items"]); AlterCollation(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_STATISTIC_EXT") { val p = strings(v["object"]!!["List"]!!["items"]); AlterStatistics(QName(if (p.size == 2) p[0] else null, p.last()), "SCHEMA", v["newschema"]!!.str, null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) } else if (v["objectType"]!!.str == "OBJECT_EXTENSION") SetSchema("EXTENSION", QName(null, v["object"]!!["String"]!!["sval"]!!.str!!), v["newschema"]!!.str!!, false) else SetSchema(when (v["objectType"]!!.str) { "OBJECT_TABLE", "OBJECT_FOREIGN_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; else -> unsupported("SET SCHEMA of ${v["objectType"]!!.str}", v) }, qname(v["relation"]!!), v["newschema"]!!.str!!, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
             "CreateRoleStmt" -> CreateRole(v["role"]!!.str!!, roleOptions(v["options"]), when (v["stmt_type"]?.str) { "ROLESTMT_USER" -> "USER"; "ROLESTMT_GROUP" -> "GROUP"; else -> "ROLE" })
             "AlterRoleStmt" -> alterRole(v)
             "AlterFunctionStmt" -> alterFunction(v)
@@ -307,6 +308,18 @@ internal object AstBuilder {
             else -> null
         }
         ForeignOption(option["defname"]?.str.orEmpty(), option["arg"]?.get("String")?.get("sval")?.str, action)
+    }
+
+    private fun createForeignTable(v: Json): CreateTable {
+        val base = v.need("base")
+        val columnOptions = base["tableElts"]?.items.orEmpty().mapNotNull { element ->
+            val column = element["ColumnDef"] ?: return@mapNotNull null
+            val options = foreignOptions(column["fdwoptions"])
+            if (options.isEmpty()) null else column["colname"]?.str.orEmpty() to options
+        }.toMap()
+        return createTable(base).copy(
+            foreignServer = v.need("servername").str.orEmpty(), foreignOptions = foreignOptions(v["options"]), columnOptions = columnOptions,
+        )
     }
 
     private fun truncate(v: Json): Truncate {
@@ -447,7 +460,7 @@ internal object AstBuilder {
     }
 
     private fun alterTable(v: Json): AlterTable {
-        if (v["objtype"]?.str != "OBJECT_TABLE") unsupported("ALTER ${v["objtype"]?.str}", v)
+        if (v["objtype"]?.str != "OBJECT_TABLE" && v["objtype"]?.str != "OBJECT_FOREIGN_TABLE") unsupported("ALTER ${v["objtype"]?.str}", v)
         val cmds = v["cmds"]!!.items.map { c ->
             val cmd = c["AlterTableCmd"]!!
             val missing = cmd["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
@@ -489,13 +502,17 @@ internal object AstBuilder {
                 "AT_DropIdentity" -> AlterCommand.DropIdentity(cmd["name"]!!.str!!, missing)
                 "AT_DropNotNull" -> AlterCommand.DropNotNull(cmd["name"]!!.str!!)
                 "AT_AlterColumnType" -> { val cd = cmd["def"]!!["ColumnDef"]!!; AlterCommand.AlterType(cmd["name"]!!.str!!, typeRef(cd["typeName"]!!), cd["raw_default"]?.let(::expr), cd["collClause"]?.let { strings(it["collname"]).lastOrNull() }) }
+                "AT_GenericOptions" -> AlterCommand.ForeignOptions(foreignOptions(cmd.need("def").get("List")?.get("items")))
+                "AT_AlterColumnGenericOptions" ->
+                    AlterCommand.ColumnForeignOptions(cmd.need("name").str.orEmpty(), foreignOptions(cmd.need("def").get("List")?.get("items")))
                 "AT_AddInherit" -> AlterCommand.Inherit(qname(cmd.need("def").need("RangeVar")))
                 "AT_DropInherit" -> AlterCommand.NoInherit(qname(cmd.need("def").need("RangeVar")))
                 "AT_ColumnDefault" -> AlterCommand.SetDefault(cmd["name"]!!.str!!, cmd["def"]?.let(::expr))
                 else -> unsupported("ALTER TABLE ${cmd["subtype"]!!.str}", cmd)
             }
         }
-        return AlterTable(qname(v["relation"]!!), cmds, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, v.need("relation")["inh"] == null)
+        return AlterTable(qname(v["relation"]!!), cmds, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, v.need("relation")["inh"] == null,
+            v["objtype"]?.str == "OBJECT_FOREIGN_TABLE")
     }
 
     private fun rename(v: Json): Statement {
@@ -515,7 +532,7 @@ internal object AstBuilder {
         if (v["renameType"]?.str == "OBJECT_POLICY") return RenamePolicy(qname(v["relation"]!!), v["subname"]!!.str!!, v["newname"]!!.str!!)
         val table = qname(v["relation"] ?: unsupported("RENAME of ${v["renameType"]?.str}", v))
         return when (v["renameType"]!!.str) {
-            "OBJECT_TABLE" -> RenameAny("TABLE", table, v["newname"]!!.str!!, missing0)
+            "OBJECT_TABLE", "OBJECT_FOREIGN_TABLE" -> RenameAny("TABLE", table, v["newname"]!!.str!!, missing0)
             "OBJECT_VIEW" -> RenameAny("VIEW", table, v["newname"]!!.str!!, missing0)
             "OBJECT_MATVIEW" -> RenameAny("MATERIALIZED VIEW", table, v["newname"]!!.str!!, missing0)
             "OBJECT_TABCONSTRAINT" -> AlterTable(table, listOf(AlterCommand.RenameConstraint(v["subname"]!!.str!!, v["newname"]!!.str!!)), missing0)
@@ -582,7 +599,7 @@ internal object AstBuilder {
         val cmds = v["cmds"]?.items ?: return null
         val cmd = cmds.singleOrNull()?.get("AlterTableCmd") ?: return null
         if (cmd["subtype"]?.str != "AT_ChangeOwner") return null
-        val kind = when (v["objtype"]?.str) { "OBJECT_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_MATVIEW" -> "MATVIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; "OBJECT_INDEX" -> "INDEX"; else -> return null }
+        val kind = when (v["objtype"]?.str) { "OBJECT_TABLE", "OBJECT_FOREIGN_TABLE" -> "TABLE"; "OBJECT_VIEW" -> "VIEW"; "OBJECT_MATVIEW" -> "MATVIEW"; "OBJECT_SEQUENCE" -> "SEQUENCE"; "OBJECT_INDEX" -> "INDEX"; else -> return null }
         return AlterOwner(kind, qname(v["relation"]!!), roleName(cmd["newowner"]!!), null, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false)
     }
 
@@ -709,7 +726,7 @@ internal object AstBuilder {
         if (v["removeType"]!!.str == "OBJECT_OPERATOR") return DropOperator(v["objects"]!!.items.map { operatorRef(it["ObjectWithArgs"]!!) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_COLLATION") return DropCollation(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_STATISTIC_EXT") return DropStatistics(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
-        if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
+        if (v["removeType"]!!.str !in setOf("OBJECT_TABLE", "OBJECT_FOREIGN_TABLE", "OBJECT_SEQUENCE", "OBJECT_INDEX", "OBJECT_VIEW", "OBJECT_TYPE", "OBJECT_DOMAIN", "OBJECT_FUNCTION", "OBJECT_PROCEDURE", "OBJECT_AGGREGATE", "OBJECT_TRIGGER", "OBJECT_POLICY", "OBJECT_MATVIEW", "OBJECT_EXTENSION", "OBJECT_SCHEMA")) unsupported("DROP ${v["removeType"]!!.str}", v)
         if (v["removeType"]!!.str == "OBJECT_TRIGGER") {
             if (cascade) unsupported("DROP TRIGGER ... CASCADE", v)
             val parts = strings(v["objects"]!!.items.single()["List"]!!["items"])          // [schema.]table.trigger
@@ -742,6 +759,7 @@ internal object AstBuilder {
         val ifExists = v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
         return when (v["removeType"]!!.str) {
             "OBJECT_TABLE" -> DropTable(names, ifExists, cascade)
+            "OBJECT_FOREIGN_TABLE" -> DropTable(names, ifExists, cascade, foreign = true)
             "OBJECT_SEQUENCE" -> DropSequence(names, ifExists, cascade)
             "OBJECT_INDEX" -> DropIndex(names, ifExists)
             "OBJECT_VIEW" -> DropView(names, ifExists, cascade)

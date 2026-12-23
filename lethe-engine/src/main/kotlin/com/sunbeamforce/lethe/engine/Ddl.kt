@@ -37,6 +37,7 @@ internal class Ddl(private val s: EngineSession) {
             if (st.ifNotExists) return Result.Command("CREATE TABLE")
             throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${st.name.name}\" already exists")
         }
+        val foreignServer = s.foreignTables.serverFor(st)
         val names = HashSet<String>()
         val analyzer = Analyzer(s.session)
         val seqs = ArrayList<Sequence>()
@@ -64,6 +65,7 @@ internal class Ddl(private val s: EngineSession) {
             inheritInfo = info
         }
         val table = Table(schema, st.name.name, columns, ArrayList())
+        if (foreignServer != null) s.foreignTables.mark(table, foreignServer, st)
         table.unlogged = st.persistence == 'u'
         if (isTempSchema(schema)) table.onCommit = st.onCommit ?: "PRESERVE"
         table.reservedNames = (st.columns.flatMap { listOfNotNull(it.pkName, it.uniqueName, it.checkName, it.references?.name) } + st.constraints.mapNotNull { c -> when (c) { is S.TableConstraint.PrimaryKey -> c.name; is S.TableConstraint.Unique -> c.name; is S.TableConstraint.Check -> c.name; is S.TableConstraint.ForeignKey -> c.name; else -> null } }).toSet()
@@ -309,6 +311,10 @@ internal class Ddl(private val s: EngineSession) {
     private fun rowSecurityWords(kind: String) = when (kind) { "ENABLE" -> "ENABLE ROW SECURITY"; "DISABLE" -> "DISABLE ROW SECURITY"; "FORCE" -> "FORCE ROW SECURITY"; else -> "NO FORCE ROW SECURITY" }
 
     private fun rowSecurity(t: Table, kind: String) {
+        if (t.foreignServer != null) {
+            throw PgException("42809", "ALTER action ${rowSecurityWords(kind)} cannot be performed on relation \"${t.name}\"")
+                .withDetail("This operation is not supported for foreign tables.")
+        }
         val was = t.rowSecurity to t.forceRowSecurity
         when (kind) { "ENABLE" -> t.rowSecurity = true; "DISABLE" -> t.rowSecurity = false; "FORCE" -> t.forceRowSecurity = true; else -> t.forceRowSecurity = false }
         s.undo += { t.rowSecurity = was.first; t.forceRowSecurity = was.second }
@@ -316,7 +322,9 @@ internal class Ddl(private val s: EngineSession) {
 
     private fun policyTable(name: QName): Table {
         val rel = s.relationOf(name)
-        return rel as? Table ?: throw PgException("42809", "\"${rel.name}\" is not a table")
+        val table = rel as? Table
+        if (table == null || table.foreignServer != null) throw PgException("42809", "\"${rel.name}\" is not a table")
+        return table
     }
 
     /** The role names a policy is for: `$public` is everybody, `$current_user` and `$session_user` are replaced by the names they stand for now. */
@@ -721,7 +729,17 @@ internal class Ddl(private val s: EngineSession) {
         // the kind of every named relation is checked before anything is dropped (a view or sequence in the list is an error even when earlier names drop fine)
         for (n in st.names) {
             val schema = s.schemaOf(n)
-            if (db.table(schema, n.name) != null) continue
+            val found = db.table(schema, n.name)
+            if (found != null) {
+                val isForeign = found.foreignServer != null
+                if (isForeign && !st.foreign) {
+                    throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP FOREIGN TABLE to remove a foreign table." }
+                }
+                if (!isForeign && st.foreign) {
+                    throw PgException("42809", "\"${n.name}\" is not a foreign table").also { it.hint = "Use DROP TABLE to remove a table." }
+                }
+                continue
+            }
             if (db.view(schema, n.name) != null) throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP VIEW to remove a view." }
             if (db.sequence(schema, n.name) != null) throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP SEQUENCE to remove a sequence." }
         }
@@ -731,7 +749,9 @@ internal class Ddl(private val s: EngineSession) {
             if (t == null) {
                 if (db.view(schema, n.name) != null) throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP VIEW to remove a view." }
                 if (db.sequence(schema, n.name) != null) throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP SEQUENCE to remove a sequence." }
-                if (st.ifExists) continue; throw PgException(SqlState.UNDEFINED_TABLE, "table \"${n.name}\" does not exist")
+                val noun = if (st.foreign) "foreign table" else "table"
+                if (st.ifExists) { s.notices += PgNotice("NOTICE", "00000", "$noun \"${n.name}\" does not exist, skipping"); continue }
+                throw PgException(if (st.foreign) SqlState.UNDEFINED_OBJECT else SqlState.UNDEFINED_TABLE, "$noun \"${n.name}\" does not exist")
             }
             if (t.matviewQuery != null) throw PgException("42809", "\"${n.name}\" is not a table").also { it.hint = "Use DROP MATERIALIZED VIEW to remove a materialized view." }
             val policyReaders = db.allTables().filter { o -> o !== t && o.policies.any { t in it.relations } }
@@ -898,6 +918,7 @@ internal class Ddl(private val s: EngineSession) {
 
     private fun createIndex0(st: S.CreateIndex): Result {
         val t = s.tableOf(st.table)
+        if (t.foreignServer != null) s.foreignTables.refuse(t, "create index on")
         val populated = run { val snap = s.snapshot(); t.data.scan().any { it.visibleTo(snap) } }
         val plain = st.keys.all { it.column != null } && st.where == null
         val cols = if (plain) st.keys.map { k -> t.columnIndex(k.column!!).also { if (it < 0) throw PgException(SqlState.UNDEFINED_COLUMN, "column \"${k.column}\" does not exist") } } else emptyList()
@@ -955,6 +976,7 @@ internal class Ddl(private val s: EngineSession) {
             val leaves = s.tableOf(name).leaves()
             if (i in st.only) leaves else leaves.flatMap { it.inheritanceTree() }
         }.distinct()
+        tables.firstOrNull { it.foreignServer != null }?.let { s.foreignTables.noHandler(it) }
         for (t in tables) {
             val ref = db.allTables().flatMap { it.foreignKeys }.firstOrNull { it.refTable === t && it.table !in tables }
             if (ref != null) {
@@ -976,6 +998,7 @@ internal class Ddl(private val s: EngineSession) {
     fun alterTable(st: S.AlterTable): Result {
         val schema = s.schemaOf(st.table)
         val t = db.table(schema, st.table.name) ?: ((db.view(schema, st.table.name)?.name ?: db.sequence(schema, st.table.name)?.name)?.let { nm -> st.commands.filterIsInstance<S.AlterCommand.RowSecurity>().firstOrNull()?.let { c -> throw PgException("42809", "ALTER action ${rowSecurityWords(c.kind)} cannot be performed on relation \"$nm\"").also { e -> if (db.view(schema, st.table.name) != null) e.detail = "This operation is not supported for views." } } }) ?: if (st.ifExists) return Result.Command("ALTER TABLE") else throw PgException(SqlState.UNDEFINED_TABLE, "relation \"${st.table}\" does not exist")
+        if (st.foreign && t.foreignServer == null) throw PgException("42809", "\"${t.name}\" is not a foreign table")
         for (cmd in st.commands) {
             val wasCheck = cmd is S.AlterCommand.DropConstraint && t.checks.any { it.name == cmd.name }
             inheritance.guard(t, cmd, st.only)
@@ -1008,6 +1031,14 @@ internal class Ddl(private val s: EngineSession) {
             is S.AlterCommand.AddIdentity -> addIdentity(t, cmd)
             is S.AlterCommand.SetIdentity -> setIdentity(t, cmd)
             is S.AlterCommand.DropIdentity -> dropIdentity(t, cmd)
+            is S.AlterCommand.ForeignOptions -> {
+                if (t.foreignServer == null) throw PgException("42809", "\"${t.name}\" is not a foreign table")
+                s.foreignTables.alterOptions(t, cmd)
+            }
+            is S.AlterCommand.ColumnForeignOptions -> {
+                if (t.foreignServer == null) throw PgException("42809", "\"${t.name}\" is not a foreign table")
+                s.foreignTables.alterColumnOptions(t, cmd)
+            }
             is S.AlterCommand.Inherit -> inheritance.inherit(t, cmd.parent)
             is S.AlterCommand.NoInherit -> inheritance.noInherit(t, cmd.parent)
             is S.AlterCommand.AttachPartition -> attachPartition(t, cmd)
@@ -1021,7 +1052,13 @@ internal class Ddl(private val s: EngineSession) {
             is S.AlterCommand.SetDefault -> setDefault(t, cmd)
             is S.AlterCommand.RenameColumn -> renameColumn(t, cmd)
             is S.AlterCommand.RenameConstraint -> renameConstraint(t, cmd)
-            is S.AlterCommand.Ignored -> {}
+            is S.AlterCommand.Ignored -> {
+                if (t.foreignServer != null && cmd.what in setOf("AT_SetRelOptions", "AT_ResetRelOptions")) {
+                    val word = if (cmd.what == "AT_SetRelOptions") "SET" else "RESET"
+                    throw PgException("42809", "ALTER action $word cannot be performed on relation \"${t.name}\"")
+                        .withDetail("This operation is not supported for foreign tables.")
+                }
+            }
             is S.AlterCommand.TriggerState -> triggerState(t, cmd)
             is S.AlterCommand.SetLogged -> setLogged(t, cmd.logged)
             is S.AlterCommand.RowSecurity -> rowSecurity(t, cmd.kind)
@@ -1363,6 +1400,7 @@ internal class Ddl(private val s: EngineSession) {
     }
 
     private fun addConstraint(t: Table, c: S.TableConstraint) {
+        if (t.foreignServer != null) s.foreignTables.refuseConstraint(c)
         when (c) {
             is S.TableConstraint.Exclusion -> addExclusion(t, c)
             is S.TableConstraint.NotNull -> {

@@ -171,7 +171,10 @@ internal sealed interface Statement {
         val partitionBy: PartitionSpec? = null, /** `PARTITION OF parent` */ val partitionOf: QName? = null, val bound: PartitionBoundSpec? = null,
         /** `p` permanent, `u` unlogged, `t` temporary. */ val persistence: Char = 'p', /** ON COMMIT of a temporary table: PRESERVE, DELETE or DROP; null when not written. */ val onCommit: String? = null,
         /** `LIKE source ...` elements; their columns go before column number `at` of [columns]. */ val likes: List<TableLike> = emptyList(),
-        /** `INHERITS (parent, ...)`. */ val inherits: List<QName> = emptyList()) : Statement
+        /** `INHERITS (parent, ...)`. */ val inherits: List<QName> = emptyList(),
+        /** `CREATE FOREIGN TABLE ... SERVER s`: the server, the table's options and the options of each column. */
+        val foreignServer: String? = null, val foreignOptions: List<ForeignOption> = emptyList(),
+        val columnOptions: Map<String, List<ForeignOption>> = emptyMap()) : Statement
     /** `LIKE table [INCLUDING|EXCLUDING ...]` in CREATE TABLE; [options] is the server's bit mask of the INCLUDING choices. */
     data class TableLike(val table: QName, val options: Int, val at: Int)
     /** `CREATE POLICY`: [command] is ALL, SELECT, INSERT, UPDATE or DELETE; [roles] holds names, `$public`, `$current_user` or `$session_user`. */
@@ -180,7 +183,7 @@ internal sealed interface Statement {
     data class AlterPolicy(val name: String, val table: QName, val roles: List<String>?, val using: Expr?, val withCheck: Expr?) : Statement
     data class DropPolicy(val name: String, val table: QName, val ifExists: Boolean) : Statement
     data class RenamePolicy(val table: QName, val name: String, val to: String) : Statement
-    data class DropTable(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean = false) : Statement
+    data class DropTable(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean = false, val foreign: Boolean = false) : Statement
     data class CreateSequence(val name: QName, val options: SequenceOptions, val ifNotExists: Boolean, val persistence: Char = 'p') : Statement
     /** `ALTER SEQUENCE name RESTART [WITH n]`; the only form supported. */
     /** `ALTER SEQUENCE|INDEX name RENAME TO new`. */
@@ -233,10 +236,19 @@ internal sealed interface Statement {
         data class AlterType(val column: String, val type: TypeRef, val using: Expr?, val collation: String? = null) : AlterCommand
         /** `INHERIT parent` and `NO INHERIT parent`. */
         data class Inherit(val parent: QName) : AlterCommand
+        /** `ALTER FOREIGN TABLE t OPTIONS (...)` and `ALTER COLUMN c OPTIONS (...)`. */
+        data class ForeignOptions(val options: List<ForeignOption>) : AlterCommand
+        data class ColumnForeignOptions(val column: String, val options: List<ForeignOption>) : AlterCommand
         data class NoInherit(val parent: QName) : AlterCommand
     }
     /** [only]: written `ALTER TABLE ONLY name`, so the tables that inherit from it are left alone. */
-    data class AlterTable(val table: QName, val commands: List<AlterCommand>, val ifExists: Boolean, val only: Boolean = false) : Statement
+    data class AlterTable(
+        val table: QName,
+        val commands: List<AlterCommand>,
+        val ifExists: Boolean,
+        val only: Boolean = false,
+        /** Written `ALTER FOREIGN TABLE`. */ val foreign: Boolean = false,
+    ) : Statement
 
     /** `SET col = value`, or `SET col.field[2] = value` where [path] names the part of the column to change. */
     data class Assignment(val column: String, val value: Expr, val path: List<PathStep> = emptyList())
