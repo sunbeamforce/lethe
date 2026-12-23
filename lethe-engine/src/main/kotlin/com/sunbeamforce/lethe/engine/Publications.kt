@@ -11,28 +11,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 private val SYSTEM_COLUMNS = setOf("tableoid", "xmin", "cmin", "xmax", "cmax", "ctid")
 
-/** The volatility letters (`i`, `s`, `v`) of the built-in functions of each name, from the server's own `pg_proc`. */
-internal object BuiltinVolatility {
-    private val byName: Map<Pair<String, Int>, Set<Char>> by lazy {
-        val major = PostgresVersion.default.major
-        val columns = RegistryTypes.columns("pg_proc", major).map { it.name }
-        val name = columns.indexOf("proname")
-        val volatility = columns.indexOf("provolatile")
-        val kind = columns.indexOf("prokind")
-        val arguments = columns.indexOf("pronargs")
-        val out = HashMap<Pair<String, Int>, MutableSet<Char>>()
-        for (row in RegistryTypes.rows("pg_proc", major)) {
-            val letters = out.getOrPut((row[name] as String) to (row[arguments] as Number).toInt()) { HashSet() }
-            // an aggregate or a window function is never allowed, whatever its volatility
-            letters += if (row[kind] == "a" || row[kind] == "w") 'a' else row[volatility].toString().single()
-        }
-        out
-    }
-
-    /** The letters for [name] with [arguments] arguments, or null when no built-in function has it. 'a' stands for an aggregate. */
-    fun of(name: String, arguments: Int): Set<Char>? = byName[name to arguments]
-}
-
 /**
  * A publication: which tables a subscriber would receive and which operations it would see (plan M10 W10, stage P1).
  * Lethe has no logical decoding, so a publication is catalog state and the rule that a published table needs a replica
@@ -280,7 +258,7 @@ internal class Publications(private val s: EngineSession) {
         val columns = item.columns?.let { names -> checkedColumns(table, names) }
         val filter = item.filter ?: return RelSpec(null, columns)
         s.ddl.analysePolicy(table, filter, "PUBLICATION WHERE")
-        checkFilter(filter)
+        checkFilter(table, filter)
         return RelSpec(filter, columns)
     }
 
@@ -354,40 +332,17 @@ internal class Publications(private val s: EngineSession) {
         return table.columns.map { it.name }.filter { it in seen }
     }
 
-    /** A row filter may use columns, constants and immutable built-in functions only. */
-    private fun checkFilter(filter: Expr) {
-        var mutable = false
-        var invalid = false
-        AstWalk.visit(filter) { node, inSub ->
-            when {
-                inSub || node is Expr.SubQuery -> invalid = true
-                node is Expr.Call -> when (volatility(node)) {
-                    'u' -> invalid = true
-                    'i' -> {}
-                    else -> mutable = true
-                }
-                node is Expr.Param || node is Expr.WholeRow || node is Expr.FieldStar -> invalid = true
-            }
-        }
-        if (invalid) {
-            throw PgException("0A000", "invalid publication WHERE expression").withDetail(
+    /** A row filter may use columns, constants and immutable built-in functions, operators and casts only. */
+    private fun checkFilter(table: Table, filter: Expr) {
+        when (FilterChecker(s, table).verdict(filter)) {
+            FilterChecker.Verdict.VALID -> {}
+            FilterChecker.Verdict.MUTABLE -> throw PgException("0A000", "invalid publication WHERE expression")
+                .withDetail("User-defined or built-in mutable functions are not allowed.")
+            FilterChecker.Verdict.INVALID -> throw PgException("0A000", "invalid publication WHERE expression").withDetail(
                 "Only columns, constants, built-in operators, built-in data types, built-in collations, and immutable " +
                     "built-in functions are allowed.",
             )
         }
-        if (mutable) {
-            throw PgException("0A000", "invalid publication WHERE expression")
-                .withDetail("User-defined or built-in mutable functions are not allowed.")
-        }
-    }
-
-    /** i, s or v for a built-in function (the least stable overload counts), u for one the user defined or an aggregate. */
-    private fun volatility(call: Expr.Call): Char {
-        if (call.over != null || call.star || call.distinct) return 'u'
-        if (db.functionsNamed(call.name.schema ?: "public", call.name.name).isNotEmpty()) return 'u'
-        val kinds = BuiltinVolatility.of(call.name.name, call.args.size) ?: return 'u'
-        if ('a' in kinds) return 'u'
-        return if ('v' in kinds) 'v' else if ('s' in kinds) 's' else 'i'
     }
 
     private fun currentSchema(): String = s.searchPath().firstOrNull()

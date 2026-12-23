@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-189 corpora, 12083 statements.
+190 corpora, 12115 statements.
 
 | Area | Statements |
 |---|---|
@@ -148,6 +148,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | publication columns | 61 |
 | publication ddl | 78 |
 | publication dependencies | 24 |
+| publication filter volatility | 32 |
 | publication filters | 35 |
 | publication generated | 16 |
 | publication identity | 43 |

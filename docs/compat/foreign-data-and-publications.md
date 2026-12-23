@@ -47,9 +47,10 @@ Corpora: `replica-identity`, `replica-identity-index`, `replica-identity-kinds`.
   server's (55000 and 42P10 with their hints and details).
 * Lethe does no logical decoding: a publication is catalog state and the rules above, nothing is sent anywhere.
 
-Known limits: a row filter that uses an I/O conversion cast (`id::text`) is accepted where the server refuses it; the
-volatility of a built-in function in a filter is looked up by name and argument count, not by the overload the server would
-choose; virtual generated columns (PostgreSQL 18) are not modelled.
+Row filters check functions, operators and casts by the types of their arguments against the server's own `pg_proc`,
+`pg_operator` and `pg_cast` (so `to_char(timestamptz, ...)`, `timestamptz + interval` and `id::text` are refused and
+`extract(year from d)` is accepted, as on the server). Known limit: when an argument's type cannot be told, the least stable
+function of that name counts; virtual generated columns (PostgreSQL 18) are not modelled.
 
 Corpora: `publication-ddl`, `publication-membership`, `publication-roles`, `publication-filters`, `publication-columns`,
-`publication-identity`, `publication-dependencies`, `publication-generated`.
+`publication-identity`, `publication-dependencies`, `publication-generated`, `publication-filter-volatility`.

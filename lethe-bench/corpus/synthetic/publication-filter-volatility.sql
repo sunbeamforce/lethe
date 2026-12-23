@@ -1,0 +1,34 @@
+-- sqlstate: exact
+-- Row filters: volatility of functions, operators and casts chosen by argument types; I/O conversion casts.
+drop publication if exists m1,m2,m3,m4,m5,m6,m7,m8,f1,f2,f3,f7,f8,f9,f13,f14,f15,f16,f17,f18,f19,k1,k2,k3,k4,k5,k6,k7,k8,k9,k10,k11,k12,k13,k14,k15,k16,k17,k18;
+drop table if exists kt cascade;
+create table kt (id int primary key, a int, b text, v varchar(5), d date, ts timestamptz, n numeric, bb bytea);
+create publication k1 for table kt where (id::text = '1');
+create publication k2 for table kt where (d::text > 'x');
+create publication k3 for table kt where (b::int > 1);
+create publication k4 for table kt where (id::bigint > 1);
+create publication k5 for table kt where (b::varchar = 'x');
+create publication k6 for table kt where (v::text = 'x');
+create publication k7 for table kt where (n::int > 1);
+create publication k8 for table kt where (to_char(ts, 'YYYY') = '2020');
+create publication k9 for table kt where (to_char(n, '999') = '1');
+create publication k10 for table kt where (date_trunc('day', ts) > ts);
+create publication k11 for table kt where (d + 1 > d);
+create publication k12 for table kt where (extract(year from d) = 2020);
+create publication k13 for table kt where (ts > '2020-01-01'::timestamptz);
+create publication k14 for table kt where (ts::date = d);
+create publication k15 for table kt where (length(bb) > 1);
+create publication k16 for table kt where (b like 'x%' and lower(b) = 'y');
+create publication k17 for table kt where (d = current_date);
+create publication k18 for table kt where (age(d) > interval '1 day');
+select pubname from pg_publication order by length(pubname), 1;
+drop publication if exists m1,m2,m3,m4,m5,m6,m7,m8;
+create publication m1 for table kt where (ts + interval '1 day' > ts);
+create publication m2 for table kt where (d + interval '1 day' > d);
+create publication m3 for table kt where (n::float8 > 1.5);
+create publication m4 for table kt where (a::text::int > 1);
+create publication m5 for table kt where (b || 'x' = 'yx');
+create publication m6 for table kt where (ts::timestamp > '2020-01-01');
+create publication m7 for table kt where (d::timestamp > '2020-01-01');
+create publication m8 for table kt where (abs(a) + ceil(n) > 1 and left(b, 2) = 'ab');
+select pubname from pg_publication where pubname like 'm%' order by 1;
