@@ -19,6 +19,12 @@ internal class Grants(private val s: EngineSession, private val extras: Extras) 
         else -> { if (!extras.isRole(n)) throw PgException(SqlState.UNDEFINED_OBJECT, "role \"$n\" does not exist"); n }
     }
 
+    private fun foreignWrapper(name: String) = db.foreign.wrapper(name)
+        ?: throw PgException(SqlState.UNDEFINED_OBJECT, "foreign-data wrapper \"$name\" does not exist")
+
+    private fun foreignServer(name: String) = db.foreign.server(name)
+        ?: throw PgException(SqlState.UNDEFINED_OBJECT, "server \"$name\" does not exist")
+
     private fun holder(h: AclHolder, kind: Char, noun: String, name: String) =
         Target(kind, noun, name, h.owner, { h.acl }, { a -> val old = h.acl; h.acl = a; s.undo += { h.acl = old } }, h)
 
@@ -78,6 +84,8 @@ internal class Grants(private val s: EngineSession, private val extras: Extras) 
                     Target('p', "parameter", n, "postgres", { db.parameterAcls[n] }, { a -> val old = db.parameterAcls[n]; if (a == null || a.isEmpty() || a.toSet() == Acls.default('p', "postgres").toSet()) db.parameterAcls.remove(n) else db.parameterAcls[n] = a; s.undo += { if (old == null) db.parameterAcls.remove(n) else db.parameterAcls[n] = old } })
                 }
                 "LANGUAGE" -> Target('l', "language", o.name.name, "postgres", { null }, { })
+                "FDW" -> holder(foreignWrapper(o.name.name), 'F', "foreign-data wrapper", o.name.name)
+                "FOREIGN_SERVER" -> holder(foreignServer(o.name.name), 'V', "foreign server", o.name.name)
                 else -> throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "GRANT on ${st.kind} is not supported")
             }
         }
@@ -283,6 +291,23 @@ internal class Grants(private val s: EngineSession, private val extras: Extras) 
                 val cn = if (a[1] is String) a[1] as String else cols.getOrNull((a[1] as Number).toInt() - 1)?.name ?: return null
                 if (cols.none { it.name == cn }) throw PgException("42703", "column \"$cn\" of relation \"${rel.name}\" does not exist")
                 tableLevel || list.any { (l, o) -> Acls.allows(map[cn] ?: emptyList(), who, l, o) }
+            }
+            "has_foreign_data_wrapper_privilege", "has_server_privilege" -> {
+                val wrapperFn = fn == "has_foreign_data_wrapper_privilege"
+                val target = a[0]
+                val holder: AclHolder? = when {
+                    target is String && wrapperFn -> db.foreign.wrapper(target)
+                    target is String -> db.foreign.server(target)
+                    wrapperFn -> db.foreign.wrappers().firstOrNull { db.oidOf(it) == (target as Number).toLong() }
+                    else -> db.foreign.servers().firstOrNull { db.oidOf(it) == (target as Number).toLong() }
+                }
+                if (holder == null && target is Number) return null
+                val kind = if (wrapperFn) 'F' else 'V'
+                if (holder == null) {
+                    val noun = if (wrapperFn) "foreign-data wrapper" else "server"
+                    throw PgException(SqlState.UNDEFINED_OBJECT, "$noun \"$target\" does not exist")
+                }
+                anyHeld(user, kind, holder.owner, holder.acl, parseList(kind, priv))
             }
             "has_schema_privilege" -> {
                 val n = if (a[0] is String) a[0] as String else (a[0] as Number).let { oid -> db.schemaNames().firstOrNull { namespaceOidOf(it) == oid.toLong() } ?: return null }

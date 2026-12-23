@@ -1,5 +1,4 @@
 admin-explain-analyze
-admin-foreign-data-wrapper
 admin-publication
 ddl-create-rule
 function-long-tail-remaining

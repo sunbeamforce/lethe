@@ -8,6 +8,27 @@ import com.sunbeamforce.lethe.engine.types.TypeSupport
 
 /** Creates databases as copies of a template (`CREATE DATABASE ... TEMPLATE`): the schema, sequence positions and the committed rows. Rows are frozen (visible to everyone) in the copy. */
 internal object Cloning {
+    /** The foreign-data wrappers, servers and user mappings of [template], as new objects of [copy] (servers point at the copied wrappers). */
+    private fun cloneForeignData(template: Database, copy: Database) {
+        val wrappers = java.util.IdentityHashMap<ForeignDataWrapper, ForeignDataWrapper>()
+        for (wrapper in template.foreign.wrappers()) {
+            val clone = ForeignDataWrapper(wrapper.name, wrapper.owner, wrapper.options)
+            clone.acl = wrapper.acl
+            wrappers[wrapper] = clone
+            copy.foreign.add(clone)
+        }
+        val servers = java.util.IdentityHashMap<ForeignServer, ForeignServer>()
+        for (server in template.foreign.servers()) {
+            val clone = ForeignServer(server.name, wrappers.getValue(server.wrapper), server.type, server.version, server.options, server.owner)
+            clone.acl = server.acl
+            servers[server] = clone
+            copy.foreign.add(clone)
+        }
+        for (mapping in template.foreign.mappings()) {
+            copy.foreign.add(UserMapping(servers.getValue(mapping.server), mapping.user, mapping.options))
+        }
+    }
+
     /** A new database with the committed contents of [template]. Row value arrays are shared (they are never modified in place); only the version records and indexes are new. */
     internal fun clone(template: Database, name: String): Database {
         val copy = Database(name)
@@ -50,6 +71,7 @@ internal object Cloning {
             n.policies += t.policies.map { Policy(it.name, it.command, it.permissive, it.roles, it.using, it.check, it.usingText, it.checkText, it.relations.map { r -> (r as? Table)?.let { x -> tableMap[x] } ?: r }.toSet(), it.calls, it.columns) }
         }
         copy.roles += template.roles; copy.roleAttrs.putAll(template.roleAttrs); copy.memberships.addAll(template.memberships); copy.defaultAcls.addAll(template.defaultAcls); copy.schemaAcls.putAll(template.schemaAcls); copy.databaseAcls.putAll(template.databaseAcls)          // roles belong to the cluster, so a clone keeps them
+        cloneForeignData(template, copy)
         val pending = ArrayList(template.allViews().filter { !isTempSchema(it.schema) })
         while (pending.isNotEmpty()) {
             val ready = pending.filter { v -> v.dependsOn.all { d -> d !is View || viewMap.containsKey(d) } }.ifEmpty { pending.toList() }

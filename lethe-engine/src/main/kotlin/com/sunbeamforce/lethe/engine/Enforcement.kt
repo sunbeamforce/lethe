@@ -46,7 +46,7 @@ internal class Enforcement(private val s: EngineSession) {
     /** Reading [rel]: SELECT on it, or on every column the statement names. */
     fun requireRead(rel: Relation) {
         if (!active()) return
-        if (rel is VirtualRelation && rel.schema == "pg_catalog" && rel.name in SUPERUSER_RELATIONS) denied(if (rel.name == "pg_shadow") "view" else "table", rel.name)
+        if ((rel is VirtualRelation || rel is RegistryBackedRelation) && rel.schema == "pg_catalog" && rel.name in SUPERUSER_RELATIONS) denied(if (rel.name == "pg_shadow") "view" else "table", rel.name)
         val h = rel as? AclHolder ?: return
         val r = role(); val owner = ownerOf(h)
         if (s.grants.holds(r, 'r', owner, h.acl, 'r')) return

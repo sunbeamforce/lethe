@@ -59,3 +59,8 @@ create table app.inh_other (id int, note text);
 create table app.inh_child (extra int) inherits (app.inh_parent);
 create table app.inh_multi (z int) inherits (app.inh_parent, app.inh_other);
 create table app.inh_grand () inherits (app.inh_child);
+create foreign data wrapper app_fdw options (debug 'true');
+create server app_srv foreign data wrapper app_fdw options (host 'db.example', port '5432');
+create user mapping for postgres server app_srv options ("user" 'reader', password 'x');
+comment on server app_srv is 'the reporting server';
+grant usage on foreign server app_srv to psql_reader;

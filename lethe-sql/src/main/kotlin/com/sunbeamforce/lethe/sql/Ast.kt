@@ -271,6 +271,62 @@ internal sealed interface Statement {
     /** `CREATE COLLATION [IF NOT EXISTS] name (option = value, ...)` or `... FROM existing` ([from]); [options] are lower-cased names with their values as text. */
     data class CreateCollation(val name: QName, val options: Map<String, String>, val from: QName?, val ifNotExists: Boolean) : Statement
     data class DropCollation(val names: List<QName>, val ifExists: Boolean, val cascade: Boolean) : Statement
+
+    /**
+     * One entry of an `OPTIONS (...)` list. [action] is ADD, SET or DROP in an ALTER and null in a CREATE; [value] is
+     * null for DROP.
+     */
+    data class ForeignOption(val name: String, val value: String?, val action: String?)
+
+    /** `HANDLER f`, `VALIDATOR f` or the `NO` forms: [given] is false when the clause was not written, [name] null for `NO ...`. */
+    data class FdwFunction(val given: Boolean, val name: QName?)
+
+    data class CreateForeignDataWrapper(
+        val name: String,
+        val handler: FdwFunction,
+        val validator: FdwFunction,
+        val options: List<ForeignOption>,
+    ) : Statement
+
+    /** `ALTER FOREIGN DATA WRAPPER`: what is not written stays as it was; [options] may be empty. */
+    data class AlterForeignDataWrapper(
+        val name: String,
+        val handler: FdwFunction,
+        val validator: FdwFunction,
+        val options: List<ForeignOption>,
+    ) : Statement
+
+    data class CreateForeignServer(
+        val name: String,
+        val type: String?,
+        val version: String?,
+        val wrapper: String,
+        val ifNotExists: Boolean,
+        val options: List<ForeignOption>,
+    ) : Statement
+
+    /** `ALTER SERVER`: [version] is the new version when [versionGiven] (null with it for `VERSION NULL`). */
+    data class AlterForeignServer(
+        val name: String,
+        val versionGiven: Boolean,
+        val version: String?,
+        val options: List<ForeignOption>,
+    ) : Statement
+
+    /** `CREATE|ALTER USER MAPPING FOR user SERVER s`: [user] is a role name, `$public`, `$current_user` or `$session_user`. */
+    data class CreateUserMapping(
+        val user: String,
+        val server: String,
+        val ifNotExists: Boolean,
+        val options: List<ForeignOption>,
+    ) : Statement
+
+    data class AlterUserMapping(val user: String, val server: String, val options: List<ForeignOption>) : Statement
+    data class DropUserMapping(val user: String, val server: String, val ifExists: Boolean) : Statement
+
+    /** `DROP FOREIGN DATA WRAPPER` and `DROP SERVER`: [kind] is WRAPPER or SERVER. */
+    data class DropForeign(val kind: String, val names: List<String>, val ifExists: Boolean, val cascade: Boolean) :
+        Statement
     /** `ALTER COLLATION name RENAME TO | OWNER TO | SET SCHEMA | REFRESH VERSION`: [action] is RENAME, OWNER, SCHEMA or REFRESH. */
     data class AlterCollation(val name: QName, val action: String, val argument: String?, val ifExists: Boolean) : Statement
     /** One item of `CREATE STATISTICS`: a column name or an expression. */

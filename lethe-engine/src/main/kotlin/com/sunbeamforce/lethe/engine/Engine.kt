@@ -376,7 +376,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     override fun lastval(): Long = lastNextval ?: throw PgException("55000", "lastval is not yet defined in this session")
     internal val currentXid get() = xid
 
-    private val ddl = Ddl(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
+    private val ddl = Ddl(this); internal val foreignData = ForeignData(this); internal val statistics = ExtendedStatistics(this); internal val collations = UserCollations(this, ddl); internal val operators = UserOperators(this); internal val casts = UserCasts(this); internal val tsConfigs = UserTsConfigs(this); internal val domains = Domains(this, ddl); internal val cursors = Cursors(this); private val copy = CopyCommands(this); internal val extras = Extras(this, ddl); internal val grants = Grants(this, extras); internal val enforce = Enforcement(this); internal val rls = RowSecurity(this); internal val dml = Dml(this); internal val queries = Queries(this, dml)
 
     /** `I` idle, `T` in a transaction block, `E` in a failed one (the pgwire ReadyForQuery status). */
     internal val transactionStatus: Char get() = if (!explicit) 'I' else if (failed) 'E' else 'T'
@@ -1089,6 +1089,7 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
 
     private fun comment(st: S.Comment): Result {
         when (st.objectType) {
+            "OBJECT_FDW", "OBJECT_FOREIGN_SERVER" -> foreignData.requireForComment(st.objectType, st.names.last())
             "OBJECT_POLICY" -> {
                 val t = tableOf(QName(if (st.names.size == 3) st.names[0] else null, st.names[st.names.size - 2]))
                 if (t.policies.none { it.name == st.names.last() }) throw PgException(SqlState.UNDEFINED_OBJECT, "policy \"${st.names.last()}\" for table \"${t.name}\" does not exist")
@@ -1280,6 +1281,19 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.CreateOperator -> prepared(null) { checkWritable("CREATE OPERATOR"); schemaChanged { operators.create(stmt) } }
             is S.AlterOperator -> prepared(null) { checkWritable("ALTER OPERATOR"); schemaChanged { operators.alter(stmt) } }
             is S.DropOperator -> prepared(null) { checkWritable("DROP OPERATOR"); schemaChanged { operators.drop(stmt) } }
+            is S.CreateForeignDataWrapper ->
+                prepared(null) { checkWritable("CREATE FOREIGN DATA WRAPPER"); schemaChanged { foreignData.createWrapper(stmt) } }
+            is S.AlterForeignDataWrapper ->
+                prepared(null) { checkWritable("ALTER FOREIGN DATA WRAPPER"); schemaChanged { foreignData.alterWrapper(stmt) } }
+            is S.CreateForeignServer -> prepared(null) { checkWritable("CREATE SERVER"); schemaChanged { foreignData.createServer(stmt) } }
+            is S.AlterForeignServer -> prepared(null) { checkWritable("ALTER SERVER"); schemaChanged { foreignData.alterServer(stmt) } }
+            is S.CreateUserMapping -> prepared(null) { checkWritable("CREATE USER MAPPING"); schemaChanged { foreignData.createMapping(stmt) } }
+            is S.AlterUserMapping -> prepared(null) { checkWritable("ALTER USER MAPPING"); schemaChanged { foreignData.alterMapping(stmt) } }
+            is S.DropUserMapping -> prepared(null) { checkWritable("DROP USER MAPPING"); schemaChanged { foreignData.dropMapping(stmt) } }
+            is S.DropForeign -> prepared(null) {
+                checkWritable("DROP ${if (stmt.kind == "WRAPPER") "FOREIGN DATA WRAPPER" else "SERVER"}")
+                schemaChanged { foreignData.drop(stmt) }
+            }
             is S.CreateCollation -> prepared(null) { checkWritable("CREATE COLLATION"); schemaChanged { collations.create(stmt) } }
             is S.AlterCollation -> prepared(null) { checkWritable("ALTER COLLATION"); schemaChanged { collations.alter(stmt) } }
             is S.DropCollation -> prepared(null) { checkWritable("DROP COLLATION"); schemaChanged { collations.drop(stmt) } }
@@ -1335,7 +1349,10 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.AlterFunction -> prepared(null) { checkWritable("ALTER FUNCTION"); schemaChanged { extras.alterFunction(stmt) } }
             is S.RenameFunction -> prepared(null) { checkWritable("ALTER FUNCTION"); schemaChanged { extras.renameFunction(stmt) } }
             is S.Utility -> prepared(null) { extras.utility(stmt) }
-            is S.AlterOwner -> prepared(null) { checkWritable("ALTER ${stmt.kind}"); schemaChanged { extras.alterOwner(stmt) } }
+            is S.AlterOwner -> prepared(null) {
+                checkWritable("ALTER ${stmt.kind}")
+                schemaChanged { if (stmt.kind == "WRAPPER" || stmt.kind == "SERVER") foreignData.setOwner(stmt) else extras.alterOwner(stmt) }
+            }
             is S.OwnedBy -> prepared(null) { checkWritable(if (stmt.newOwner == null) "DROP OWNED" else "REASSIGN OWNED"); schemaChanged { extras.ownedBy(stmt) } }
             is S.DropRole -> prepared(null) { checkWritable("DROP ROLE"); extras.dropRole(stmt) }
             is S.Privileges -> prepared(null) { extras.privileges(stmt) }
@@ -1343,7 +1360,11 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
             is S.AlterSequence -> prepared(null) { checkWritable("ALTER SEQUENCE"); schemaChanged { ddl.alterSequence(stmt) } }
             is S.CreateDatabase -> prepared(null, control = true) { if (explicit && !implicit) throw PgException("25001", "CREATE DATABASE cannot run inside a transaction block"); (engine.host ?: throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "CREATE DATABASE needs a server")).createDatabase(stmt.name, stmt.template); Result.Command("CREATE DATABASE") }
             is S.DropDatabase -> prepared(null, control = true) { if (explicit && !implicit) throw PgException("25001", "DROP DATABASE cannot run inside a transaction block"); (engine.host ?: throw PgException(SqlState.FEATURE_NOT_SUPPORTED, "DROP DATABASE needs a server")).dropDatabase(stmt.name, stmt.ifExists, stmt.force); Result.Command("DROP DATABASE") }
-            is S.RenameAny -> prepared(null) { checkWritable("ALTER ${stmt.kind}"); schemaChanged { ddl.renameAny(stmt) } }
+            is S.RenameAny -> prepared(null) {
+                checkWritable("ALTER ${stmt.kind}")
+                val foreign = stmt.kind == "FOREIGN DATA WRAPPER" || stmt.kind == "SERVER"
+                schemaChanged { if (foreign) foreignData.rename(stmt) else ddl.renameAny(stmt) }
+            }
             is S.RenameRelation -> prepared(null) { checkWritable("ALTER"); schemaChanged { ddl.renameRelation(stmt) } }
             is S.DropSequence -> prepared(null) { checkWritable("DROP SEQUENCE"); schemaChanged { ddl.dropSequence(stmt) } }
             is S.CreateIndex -> prepared(null) { checkWritable("CREATE INDEX"); lockDdlTables(stmt); schemaChanged { ddl.createIndex(stmt) } }

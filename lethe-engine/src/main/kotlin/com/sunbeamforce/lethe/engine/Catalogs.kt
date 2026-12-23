@@ -317,6 +317,8 @@ internal object Catalogs {
                 "OBJECT_SEQUENCE" -> s.db.allSequences().firstOrNull { (sch, q) -> rest == q.name || rest == sch + "." + q.name }?.let { out += row(s.db.oidOf(it.second), 1259L, 0) }
                 "OBJECT_INDEX" -> indexes(s).firstOrNull { rest == it.name || rest == it.table.schema + "." + it.name }?.let { out += row(indexOid(s, it), 1259L, 0) }
                 "OBJECT_SCHEMA" -> if (rest in s.db.schemaNames()) out += row(namespaceOid(rest), 2615L, 0)
+                "OBJECT_FDW" -> s.db.foreign.wrapper(rest)?.let { out += row(s.db.oidOf(it), catalogRelationOid("pg_foreign_data_wrapper"), 0) }
+                "OBJECT_FOREIGN_SERVER" -> s.db.foreign.server(rest)?.let { out += row(s.db.oidOf(it), catalogRelationOid("pg_foreign_server"), 0) }
                 "OBJECT_TYPE", "OBJECT_DOMAIN" -> try { (s.regObject("regtype", rest) as? PgReg)?.let { out += row(it.oid, 1247L, 0) } } catch (e: PgException) { }
                 else -> classOf[kind]?.let { c -> rest.toLongOrNull()?.let { out += row(it, c, 0) } }
             }
@@ -863,9 +865,60 @@ internal object Catalogs {
     private val pgLargeObject = VirtualRelation("pg_catalog", "pg_largeobject", listOf(col("loid", oid), col("pageno", Int4), col("data", Bytea))) { s ->
         s.db.largeObjects.objects.values.sortedBy { it.oid }.flatMap { o -> val d = o.data; (0 until (d.size + 2047) / 2048).map { pg -> arrayOf<Any?>(o.oid, pg, d.copyOfRange(pg * 2048, minOf(d.size, pg * 2048 + 2048))) } }
     }
-    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_foreign_data_wrapper", "pg_foreign_server", "pg_foreign_table", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
-        "pg_publication_rel", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_user_mapping", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
+    private val registryOnly = listOf("pg_amop", "pg_amproc", "pg_conversion", "pg_event_trigger", "pg_foreign_table", "pg_opclass", "pg_opfamily", "pg_publication", "pg_publication_namespace",
+        "pg_publication_rel", "pg_shdescription", "pg_subscription", "pg_subscription_rel", "pg_tablespace", "pg_ts_config_map", "pg_ts_dict", "pg_ts_parser", "pg_ts_template", "pg_init_privs", "pg_seclabel", "pg_shseclabel",
         "pg_transform").map { RegistryBackedRelation(it) }
+
+    // ---- foreign-data wrappers, servers and user mappings (plan M10 W10) --------------------------------------------------
+
+    /** An option list as the catalogs store it: `name=value` strings, NULL for none. */
+    private fun optionStrings(options: List<Pair<String, String>>): List<String>? =
+        options.takeIf { it.isNotEmpty() }?.map { "${it.first}=${it.second}" }
+
+    private val pgForeignDataWrapper = RegistryBackedRelation("pg_foreign_data_wrapper") { s, _ ->
+        s.db.foreign.wrappers().map { wrapper ->
+            mapOf(
+                "oid" to s.db.oidOf(wrapper), "fdwname" to wrapper.name, "fdwowner" to ownerOid(s, wrapper.owner),
+                "fdwhandler" to 0L, "fdwvalidator" to 0L, "fdwacl" to aclText(wrapper.acl), "fdwoptions" to optionStrings(wrapper.options),
+            )
+        }
+    }
+
+    private val pgForeignServer = RegistryBackedRelation("pg_foreign_server") { s, _ ->
+        s.db.foreign.servers().map { server ->
+            mapOf(
+                "oid" to s.db.oidOf(server), "srvname" to server.name, "srvowner" to ownerOid(s, server.owner),
+                "srvfdw" to s.db.oidOf(server.wrapper), "srvtype" to server.type, "srvversion" to server.version,
+                "srvacl" to aclText(server.acl), "srvoptions" to optionStrings(server.options),
+            )
+        }
+    }
+
+    private fun mappedRoleOid(s: EngineSession, user: String): Long = if (user.isEmpty()) 0L else roleOid(s, user)
+
+    private val pgUserMapping = RegistryBackedRelation("pg_user_mapping") { s, _ ->
+        s.db.foreign.mappings().map { mapping ->
+            mapOf(
+                "oid" to s.db.oidOf(mapping), "umuser" to mappedRoleOid(s, mapping.user),
+                "umserver" to s.db.oidOf(mapping.server), "umoptions" to optionStrings(mapping.options),
+            )
+        }
+    }
+
+    /** The mappings with their options shown only to the server's owner and the mapped role (the options hold passwords). */
+    private val pgUserMappings = VirtualRelation(
+        "pg_catalog", "pg_user_mappings",
+        listOf(col("umid", oid), col("srvid", oid), col("srvname", Name), col("umuser", oid), col("usename", Name), col("umoptions", ArrayType(Text))),
+    ) { s ->
+        s.db.foreign.mappings().map { mapping ->
+            val who = s.enforce.role()
+            val sees = !s.enforce.active() || who == mapping.server.owner || who == mapping.user || mapping.server.owner in s.db.inheritedRoles(who)
+            arrayOf<Any?>(
+                s.db.oidOf(mapping), s.db.oidOf(mapping.server), mapping.server.name, mappedRoleOid(s, mapping.user),
+                mapping.user.ifEmpty { "public" }, if (sees) optionStrings(mapping.options) else null,
+            )
+        }
+    }
 
     /** The oid of a catalog table or view (`pg_class`, `pg_proc`, ...) in the major this process runs as. */
     fun catalogRelationOid(name: String): Long = catalogOids.getOrPut(PostgresVersion.default.major) {
@@ -919,12 +972,98 @@ internal object Catalogs {
         s.db.allViews().map { v -> mapOf("oid" to s.db.oidOf(Pair(v, "rule")), "rulename" to "_RETURN", "ev_class" to s.db.oidOf(v), "ev_type" to "1", "ev_enabled" to "O", "is_instead" to true, "ev_qual" to "<>", "ev_action" to "<>") }
     }
 
-    private val pgRelations = (registryOnly + listOf(pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
+    private val pgRelations = (registryOnly + listOf(pgForeignDataWrapper, pgForeignServer, pgUserMapping, pgUserMappings, pgRewrite, pgSequence, pgRange, pgAggregate, pgLanguage, pgTsConfig, pgCast, pgOperator, pgCollation, pgStatisticExt, pgStatisticExtData, pgStatsExt, pgPreparedXacts, pgLargeObjectMetadata, pgLargeObject, pgStatsRel, pgPolicy, pgPolicies, pgParameterAcl, pgDefaultAcl, pgAuthMembers, pgAuthid, pgUser, pgShadow, pgGroup, pgTrigger, statActivity, locks, pgIndexes, settings, namespaces, roles, pgMatviews, pgExtension, dbRoleSetting, pgSequences, pgAvailableExtensions, pgAvailableExtensionVersions, pgCursors, pgPreparedStatements, pgPartitioned, pgInherits, types, classes, attributes, attrdefs, indexRel, constraints, descriptions, depends, procs, am, databases, pgViews, pgTables, pgEnum)).associateBy { it.name }
+    // ---- information_schema views of foreign data -------------------------------------------------------------------------------
+
+    /** Is the session's role [role] or a member of it (pg_has_role(role, 'USAGE'))? Everything is visible when privileges are not enforced. */
+    private fun actsAs(s: EngineSession, role: String): Boolean {
+        if (!s.enforce.active()) return true
+        val me = s.enforce.role()
+        return me == role.ifEmpty { "postgres" } || role.ifEmpty { "postgres" } in s.db.inheritedRoles(me)
+    }
+
+    private fun hasUsage(s: EngineSession, holder: AclHolder, kind: Char): Boolean =
+        !s.enforce.active() || s.grants.holds(s.enforce.role(), kind, holder.owner.ifEmpty { "postgres" }, holder.acl, 'U')
+
+    private fun wrapperVisible(s: EngineSession, wrapper: ForeignDataWrapper) = actsAs(s, wrapper.owner) || hasUsage(s, wrapper, 'F')
+    private fun serverVisible(s: EngineSession, server: ForeignServer) = actsAs(s, server.owner) || hasUsage(s, server, 'V')
+
+    private fun mappingVisible(s: EngineSession, mapping: UserMapping): Boolean {
+        val mappedToMe = mapping.user.isEmpty() && actsAs(s, mapping.server.owner) || mapping.user.isNotEmpty() && actsAs(s, mapping.user)
+        return mappedToMe || actsAs(s, mapping.server.owner) || hasUsage(s, mapping.server, 'V')
+    }
+
+    private fun infoForeignWrappers() = info(
+        "foreign_data_wrappers",
+        listOf("foreign_data_wrapper_catalog", "foreign_data_wrapper_name", "authorization_identifier", "library_name", "foreign_data_wrapper_language").map { col(it) },
+    ) { s ->
+        s.db.foreign.wrappers().filter { wrapperVisible(s, it) }
+            .map { arrayOf<Any?>(s.databaseName, it.name, ownerName(it.owner), null, "c") }
+    }
+
+    private fun infoForeignWrapperOptions() = info(
+        "foreign_data_wrapper_options",
+        listOf("foreign_data_wrapper_catalog", "foreign_data_wrapper_name", "option_name", "option_value").map { col(it) },
+    ) { s ->
+        s.db.foreign.wrappers().filter { wrapperVisible(s, it) }
+            .flatMap { w -> w.options.map { (name, value) -> arrayOf<Any?>(s.databaseName, w.name, name, value) } }
+    }
+
+    private fun infoForeignServers() = info(
+        "foreign_servers",
+        listOf(
+            "foreign_server_catalog", "foreign_server_name", "foreign_data_wrapper_catalog", "foreign_data_wrapper_name",
+            "foreign_server_type", "foreign_server_version", "authorization_identifier",
+        ).map { col(it) },
+    ) { s ->
+        s.db.foreign.servers().filter { serverVisible(s, it) }.map {
+            arrayOf<Any?>(s.databaseName, it.name, s.databaseName, it.wrapper.name, it.type, it.version, ownerName(it.owner))
+        }
+    }
+
+    private fun infoForeignServerOptions() = info(
+        "foreign_server_options",
+        listOf("foreign_server_catalog", "foreign_server_name", "option_name", "option_value").map { col(it) },
+    ) { s ->
+        s.db.foreign.servers().filter { serverVisible(s, it) }
+            .flatMap { v -> v.options.map { (name, value) -> arrayOf<Any?>(s.databaseName, v.name, name, value) } }
+    }
+
+    private fun infoUserMappings() = info(
+        "user_mappings",
+        listOf("authorization_identifier", "foreign_server_catalog", "foreign_server_name").map { col(it) },
+    ) { s ->
+        s.db.foreign.mappings().filter { mappingVisible(s, it) }
+            .map { arrayOf<Any?>(it.user.ifEmpty { "PUBLIC" }, s.databaseName, it.server.name) }
+    }
+
+    private fun infoUserMappingOptions() = info(
+        "user_mapping_options",
+        listOf("authorization_identifier", "foreign_server_catalog", "foreign_server_name", "option_name", "option_value").map { col(it) },
+    ) { s ->
+        s.db.foreign.mappings().filter { mappingVisible(s, it) }.flatMap { m ->
+            val shown = actsAs(s, m.server.owner) || m.user.isNotEmpty() && actsAs(s, m.user)
+            m.options.map { (name, value) ->
+                arrayOf<Any?>(m.user.ifEmpty { "PUBLIC" }, s.databaseName, m.server.name, name, if (shown) value else null)
+            }
+        }
+    }
+
+    private val infoForeign: List<Relation> = listOf(
+        infoForeignWrappers(), infoForeignWrapperOptions(), infoForeignServers(), infoForeignServerOptions(),
+        infoUserMappings(), infoUserMappingOptions(),
+    )
+
     /** The views Lethe fills only in part get the server's columns; the ones about things Lethe has none of (foreign data) are empty. */
-    private val infoShaped = setOf("columns", "domains", "routines", "table_constraints", "views")
-    private val infoEmpty = listOf("_pg_foreign_data_wrappers", "_pg_foreign_servers", "_pg_foreign_table_columns", "_pg_foreign_tables", "_pg_user_mappings", "column_options", "foreign_data_wrapper_options", "foreign_data_wrappers",
-        "foreign_server_options", "foreign_servers", "foreign_table_options", "foreign_tables", "transforms", "user_mapping_options", "user_mappings")
-    private val infoRelations = (listOf<Relation>(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).map { if (it.name in infoShaped) InformationSchemaView(it.name, it) else it } + infoEmpty.map { InformationSchemaView(it, null) }).associateBy { it.name }
+    private val infoShaped = setOf(
+        "columns", "domains", "routines", "table_constraints", "views", "foreign_data_wrappers", "foreign_data_wrapper_options",
+        "foreign_servers", "foreign_server_options", "user_mappings", "user_mapping_options",
+    )
+    private val infoEmpty = listOf(
+        "_pg_foreign_data_wrappers", "_pg_foreign_servers", "_pg_foreign_table_columns", "_pg_foreign_tables", "_pg_user_mappings",
+        "column_options", "foreign_table_options", "foreign_tables", "transforms",
+    )
+    private val infoRelations = (listOf<Relation>(infoTables, infoColumns, infoViews, infoDomains, infoDomainConstraints, infoSequences, infoSchemata, infoTablePrivileges, infoRoleTableGrants, infoColumnPrivileges, infoRoleColumnGrants, infoUsagePrivileges, infoRoleUsageGrants, infoRoutines, infoRoutinePrivileges, infoRoleRoutineGrants, infoUdtPrivileges, infoRoleUdtGrants, infoApplicableRoles, infoEnabledRoles, infoTableConstraints, infoKeyColumns, infoConstraintColumns, infoConstraintTables, infoReferentialConstraints, infoCheckConstraints, infoViewTables, infoTriggers).map { if (it.name in infoShaped) InformationSchemaView(it.name, it) else it } + infoForeign.map { InformationSchemaView(it.name, it) } + infoEmpty.map { InformationSchemaView(it, null) }).associateBy { it.name }
 
     fun relation(schema: String, name: String): Relation? = when (schema) { "pg_catalog" -> pgRelations[name]; "information_schema" -> infoRelations[name]; else -> null }
 }

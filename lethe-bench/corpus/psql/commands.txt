@@ -71,3 +71,9 @@
 \d app.inh_multi
 \d+ app.inh_grand
 \dt app.inh_*
+\dew
+\dew+
+\des
+\des+
+\deu
+\deu+

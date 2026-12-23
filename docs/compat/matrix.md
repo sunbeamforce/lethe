@@ -19,7 +19,7 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 
 ## Statement corpora (`lethe-bench/corpus/synthetic`)
 
-169 corpora, 11209 statements.
+173 corpora, 11351 statements.
 
 | Area | Statements |
 |---|---|
@@ -57,6 +57,10 @@ Measured 2026-12-09 on commit of P3.1/P3.6, WebAssembly parser, against real Pos
 | evidence quick fixes | 186 |
 | exclusion constraints | 80 |
 | explain constant | 25 |
+| fdw ddl | 51 |
+| fdw information schema | 29 |
+| fdw privilege functions | 21 |
+| fdw roles | 41 |
 | fetch with ties | 24 |
 | fk deferrable cascade | 12 |
 | for update skip locked | 8 |

@@ -388,6 +388,9 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         for (f in db.allFunctions()) if (ownerName(f.owner) == role) out += db.oidOf(f).toDouble() to "owner of function ${qualified(f.schema, f.name)}(${f.inputParams.joinToString(",") { TypeSupport.display(it.type) }})"
         for (o in db.allOperators()) if (ownerName(o.owner) == role) out += db.oidOf(o).toDouble() to "owner of operator ${qualified(o.schema, o.name)}(${listOfNotNull(o.left, o.right).joinToString(",") { TypeSupport.display(it) }})"
         for (c in db.allCollations()) if (ownerName(c.owner) == role) out += db.oidOf(c).toDouble() to "owner of collation ${qualified(c.schema, c.name)}"
+        for (w in db.foreign.wrappers()) if (ownerName(w.owner) == role) out += db.oidOf(w).toDouble() to "owner of foreign-data wrapper ${w.name}"
+        for (sv in db.foreign.servers()) if (ownerName(sv.owner) == role) out += db.oidOf(sv).toDouble() to "owner of server ${sv.name}"
+        for (m in db.foreign.mappings()) if (m.user == role) out += db.oidOf(m).toDouble() to "owner of user mapping for ${m.user} on server ${m.server.name}"
         for (o in db.allStatistics()) if (ownerName(o.owner) == role) out += db.oidOf(o).toDouble() to "owner of statistics object ${qualified(o.schema, o.name)}"
         for (e in db.allEnums()) if (ownerName(e.owner) == role) out += db.oidOf(e).toDouble() to "owner of type ${qualified(e.schema, e.name)}"
         for (d in db.allDomains()) if (ownerName(d.owner) == role) out += db.oidOf(d).toDouble() to "owner of type ${qualified(d.schema, d.name)}"
@@ -399,6 +402,8 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         for (e in db.allEnums()) if (ownerName(e.owner) != role && names(e.acl)) out += db.oidOf(e) + 0.25 to "privileges for type ${qualified(e.schema, e.name)}"
         for (d in db.allDomains()) if (ownerName(d.owner) != role && names(d.acl)) out += db.oidOf(d) + 0.25 to "privileges for type ${qualified(d.schema, d.name)}"
         for (n in db.schemaNames()) if (db.schemaOwners[n] != role && names(db.schemaAcls[n])) out += (db.schemaStamp[n] ?: 0L) + 0.25 to "privileges for schema $n"
+        for (w in db.foreign.wrappers()) if (ownerName(w.owner) != role && names(w.acl)) out += db.oidOf(w) + 0.25 to "privileges for foreign-data wrapper ${w.name}"
+        for (sv in db.foreign.servers()) if (ownerName(sv.owner) != role && names(sv.acl)) out += db.oidOf(sv) + 0.25 to "privileges for server ${sv.name}"
         for ((n, acl) in db.databaseAcls) if (names(acl)) out += 1.0 to "privileges for database $n"
         for (d in db.defaultAcls) if (d.role == role) out += db.oidOf(d) + 0.0 to "owner of default privileges on new ${when (d.kind) { 'r' -> "relations"; 'S' -> "sequences"; 'f' -> "functions"; 'T' -> "types"; else -> "schemas" }} belonging to role $role${d.schema?.let { " in schema $it" } ?: ""}"
         for (d in db.defaultAcls) if (d.role != role && names(d.acl)) out += db.oidOf(d) + 0.25 to "privileges for default privileges on new ${when (d.kind) { 'r' -> "relations"; 'S' -> "sequences"; 'f' -> "functions"; 'T' -> "types"; else -> "schemas" }} belonging to role ${d.role}${d.schema?.let { " in schema $it" } ?: ""}"
@@ -419,6 +424,8 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
             for (e in db.allEnums()) if (ownerName(e.owner) in roles) retarget(e, to)
             for (d in db.allDomains()) if (ownerName(d.owner) in roles) retarget(d, to)
             for (n in db.schemaNames()) if (db.schemaOwners[n] in roles) setSchemaOwner(n, to)
+            for (w in db.foreign.wrappers()) if (ownerName(w.owner) in roles) retarget(w, to)
+            for (sv in db.foreign.servers()) if (ownerName(sv.owner) in roles) retarget(sv, to)
             return Result.Command("REASSIGN OWNED")
         }
         for (n in db.schemaNames().filter { db.schemaOwners[it] in roles }) dropSchema(S.DropSchema(listOf(n), true, st.cascade))
@@ -429,7 +436,10 @@ internal class Extras(private val s: EngineSession, private val ddl: Ddl) {
         for (e in db.allEnums().filter { ownerName(it.owner) in roles }) { db.dropEnum(e); s.undo += { db.addEnum(e) } }
         for (d in db.allDomains().filter { ownerName(it.owner) in roles }) { db.dropDomain(d); s.undo += { db.addDomain(d) } }
         fun strip(acl: List<AclEntry>?) = acl?.filter { it.grantee !in roles && it.grantor !in roles }
-        for (h in db.allTables().map { it as AclHolder } + db.allViews() + db.allSequences().map { it.second } + db.allFunctions() + db.allEnums() + db.allDomains()) {
+        s.foreignData.dropOwnedBy(roles, st.cascade)
+        val holders = db.allTables().map { it as AclHolder } + db.allViews() + db.allSequences().map { it.second } + db.allFunctions() +
+            db.allEnums() + db.allDomains() + db.foreign.wrappers() + db.foreign.servers()
+        for (h in holders) {
             val before = h.acl; if (before != null && strip(before) != before) { h.acl = strip(before); s.undo += { h.acl = before } }
             val map = (h as? Table)?.columnAcls ?: (h as? View)?.columnAcls
             if (map != null) for ((c, a) in map.entries.map { it.key to it.value }) { val x = strip(a)!!; if (x != a) { if (x.isEmpty()) map.remove(c) else map[c] = x; s.undo += { map[c] = a } } }

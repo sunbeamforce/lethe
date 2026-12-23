@@ -40,6 +40,28 @@ internal object AstBuilder {
             "SelectStmt" -> selectStatement(v)
             "CreateStmt" -> createTable(v)
             "DropStmt" -> drop(v)
+            "CreateFdwStmt" -> CreateForeignDataWrapper(
+                v.need("fdwname").str.orEmpty(), fdwFunction(v, "handler"), fdwFunction(v, "validator"), foreignOptions(v["options"]),
+            )
+            "AlterFdwStmt" -> AlterForeignDataWrapper(
+                v.need("fdwname").str.orEmpty(), fdwFunction(v, "handler"), fdwFunction(v, "validator"), foreignOptions(v["options"]),
+            )
+            "CreateForeignServerStmt" -> CreateForeignServer(
+                v.need("servername").str.orEmpty(), v["servertype"]?.str, v["version"]?.str, v.need("fdwname").str.orEmpty(),
+                v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false, foreignOptions(v["options"]),
+            )
+            "AlterForeignServerStmt" -> AlterForeignServer(
+                v.need("servername").str.orEmpty(), v["has_version"]?.let { it is Json.Bool && it.value } ?: false, v["version"]?.str,
+                foreignOptions(v["options"]),
+            )
+            "CreateUserMappingStmt" -> CreateUserMapping(
+                roleName(v.need("user")), v.need("servername").str.orEmpty(), v["if_not_exists"]?.let { it is Json.Bool && it.value } ?: false,
+                foreignOptions(v["options"]),
+            )
+            "AlterUserMappingStmt" -> AlterUserMapping(roleName(v.need("user")), v.need("servername").str.orEmpty(), foreignOptions(v["options"]))
+            "DropUserMappingStmt" -> DropUserMapping(
+                roleName(v.need("user")), v.need("servername").str.orEmpty(), v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false,
+            )
             "CreateStatsStmt" -> createStatistics(v)
             "CreateCastStmt" -> {
                 val fn = v["func"]?.let(::functionRef)
@@ -267,6 +289,26 @@ internal object AstBuilder {
 
     // ---- DDL -------------------------------------------------------------------------------------------------------------------------
 
+    /** `HANDLER f` / `NO HANDLER` (the same for VALIDATOR) among the function options of a foreign-data wrapper. */
+    private fun fdwFunction(v: Json, which: String): FdwFunction {
+        val option = v["func_options"]?.items?.map { it.need("DefElem") }?.firstOrNull { it["defname"]?.str == which }
+            ?: return FdwFunction(false, null)
+        val names = option["arg"]?.get("List")?.get("items")?.let { strings(it) } ?: return FdwFunction(true, null)
+        return FdwFunction(true, QName(if (names.size == 2) names[0] else null, names.last()))
+    }
+
+    /** An `OPTIONS (...)` list: names with their text values and, in an ALTER, ADD, SET or DROP. */
+    private fun foreignOptions(list: Json?): List<ForeignOption> = list?.items.orEmpty().map { item ->
+        val option = item.need("DefElem")
+        val action = when (option["defaction"]?.str) {
+            "DEFELEM_ADD" -> "ADD"
+            "DEFELEM_SET" -> "SET"
+            "DEFELEM_DROP" -> "DROP"
+            else -> null
+        }
+        ForeignOption(option["defname"]?.str.orEmpty(), option["arg"]?.get("String")?.get("sval")?.str, action)
+    }
+
     private fun truncate(v: Json): Truncate {
         val relations = v.need("relations").items.map { it.need("RangeVar") }
         val restartIdentity = v["restart_seqs"]?.let { it is Json.Bool && it.value } ?: false
@@ -464,6 +506,10 @@ internal object AstBuilder {
         if (v["renameType"]?.str == "OBJECT_ROLE") return RenameRole(v["subname"]!!.str!!, v["newname"]!!.str!!)
         if (v["renameType"]?.str == "OBJECT_FUNCTION" || v["renameType"]?.str == "OBJECT_PROCEDURE") { val (n, a, _) = functionRef(v["object"]!!["ObjectWithArgs"]!!); return RenameFunction(v["renameType"]!!.str == "OBJECT_PROCEDURE", n, a, v["newname"]!!.str!!) }
         val missing0 = v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
+        if (v["renameType"]?.str == "OBJECT_FDW" || v["renameType"]?.str == "OBJECT_FOREIGN_SERVER") {
+            val kind = if (v["renameType"]?.str == "OBJECT_FDW") "FOREIGN DATA WRAPPER" else "SERVER"
+            return RenameAny(kind, QName(null, v.need("object").need("String").need("sval").str.orEmpty()), v.need("newname").str.orEmpty(), missing0)
+        }
         if ((v["renameType"]?.str == "OBJECT_SEQUENCE" || v["renameType"]?.str == "OBJECT_INDEX") && v["relation"] != null)
             return RenameRelation(v["renameType"]!!.str == "OBJECT_SEQUENCE", qname(v["relation"]!!), v["newname"]!!.str!!, missing0)
         if (v["renameType"]?.str == "OBJECT_POLICY") return RenamePolicy(qname(v["relation"]!!), v["subname"]!!.str!!, v["newname"]!!.str!!)
@@ -559,6 +605,10 @@ internal object AstBuilder {
                 AlterOwner(if (t == "OBJECT_DOMAIN") "DOMAIN" else "TYPE", QName(if (parts.size == 2) parts[0] else null, parts.last()), owner, null, false)
             }
             "OBJECT_DATABASE", "OBJECT_EXTENSION" -> Privileges("ALTER OWNER", listOf(owner), emptyList())
+            "OBJECT_FDW", "OBJECT_FOREIGN_SERVER" -> {
+                val name = v.need("object").need("String").need("sval").str.orEmpty()
+                AlterOwner(if (t == "OBJECT_FDW") "WRAPPER" else "SERVER", QName(null, name), owner, null, false)
+            }
             else -> unsupported("ALTER ${t} OWNER TO", v)
         }
     }
@@ -645,6 +695,15 @@ internal object AstBuilder {
 
     private fun drop(v: Json): Statement {
         val cascade = v["behavior"]?.str == "DROP_CASCADE"
+        val foreignKind = when (v["removeType"]?.str) {
+            "OBJECT_FDW" -> "WRAPPER"
+            "OBJECT_FOREIGN_SERVER" -> "SERVER"
+            else -> null
+        }
+        if (foreignKind != null) {
+            val names = v.need("objects").items.map { it.need("String").need("sval").str.orEmpty() }
+            return DropForeign(foreignKind, names, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
+        }
         if (v["removeType"]!!.str == "OBJECT_TSCONFIGURATION") return DropTsConfig(v["objects"]!!.items.map { o -> val p = strings(o["List"]!!["items"]); QName(if (p.size == 2) p[0] else null, p.last()) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)
         if (v["removeType"]!!.str == "OBJECT_CAST") { val items = v["objects"]!!.items.single()["List"]!!["items"]!!.items; return DropCast(typeRef(items[0]["TypeName"]!!), typeRef(items[1]["TypeName"]!!), v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false) }
         if (v["removeType"]!!.str == "OBJECT_OPERATOR") return DropOperator(v["objects"]!!.items.map { operatorRef(it["ObjectWithArgs"]!!) }, v["missing_ok"]?.let { it is Json.Bool && it.value } ?: false, cascade)

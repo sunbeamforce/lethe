@@ -1,0 +1,31 @@
+-- sqlstate: exact
+-- information_schema views of foreign data and who sees what.
+drop foreign data wrapper if exists ia, ib cascade;
+drop role if exists iu1;
+create role iu1 login;
+create foreign data wrapper ia options (a '1', "b c" 'd e');
+create server ib type 't' version '2' foreign data wrapper ia options (host 'h');
+create user mapping for current_user server ib options (user 'u', password 'p');
+create user mapping for public server ib options (x 'y');
+select foreign_data_wrapper_name, authorization_identifier, library_name, foreign_data_wrapper_language from information_schema.foreign_data_wrappers where foreign_data_wrapper_name = 'ia';
+select foreign_data_wrapper_name, option_name, option_value from information_schema.foreign_data_wrapper_options where foreign_data_wrapper_name = 'ia' order by option_name;
+select foreign_server_name, foreign_data_wrapper_name, foreign_server_type, foreign_server_version, authorization_identifier from information_schema.foreign_servers where foreign_server_name = 'ib';
+select foreign_server_name, option_name, option_value from information_schema.foreign_server_options where foreign_server_name = 'ib';
+select authorization_identifier, foreign_server_name from information_schema.user_mappings where foreign_server_name = 'ib' order by 1;
+select authorization_identifier, foreign_server_name, option_name, option_value from information_schema.user_mapping_options where foreign_server_name = 'ib' order by 1, 4;
+set role iu1;
+select foreign_data_wrapper_name, authorization_identifier, library_name, foreign_data_wrapper_language from information_schema.foreign_data_wrappers where foreign_data_wrapper_name = 'ia';
+select foreign_server_name, foreign_data_wrapper_name, foreign_server_type, foreign_server_version, authorization_identifier from information_schema.foreign_servers where foreign_server_name = 'ib';
+select authorization_identifier, foreign_server_name from information_schema.user_mappings where foreign_server_name = 'ib' order by 1;
+select authorization_identifier, foreign_server_name, option_name, option_value from information_schema.user_mapping_options where foreign_server_name = 'ib' order by 1, 4;
+reset role;
+grant usage on foreign data wrapper ia to iu1;
+grant usage on foreign server ib to iu1;
+set role iu1;
+select foreign_data_wrapper_name, authorization_identifier, library_name, foreign_data_wrapper_language from information_schema.foreign_data_wrappers where foreign_data_wrapper_name = 'ia';
+select foreign_server_name from information_schema.foreign_servers where foreign_server_name = 'ib';
+select authorization_identifier, foreign_server_name from information_schema.user_mappings where foreign_server_name = 'ib' order by 1;
+select authorization_identifier, foreign_server_name, option_name, option_value from information_schema.user_mapping_options where foreign_server_name = 'ib' order by 1, 4;
+reset role;
+drop foreign data wrapper ia cascade;
+drop role iu1;

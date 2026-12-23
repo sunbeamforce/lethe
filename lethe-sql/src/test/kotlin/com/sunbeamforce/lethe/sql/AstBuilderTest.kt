@@ -24,6 +24,24 @@ class AstBuilderTest {
         assertEquals(listOf(TableConstraint.Unique(listOf("name", "n"), null)), s.constraints)
     }
 
+    @Test fun foreignDataStatements() {
+        val wrapper = one("create foreign data wrapper w handler h no validator options (a '1', b '2')") as CreateForeignDataWrapper
+        assertEquals(FdwFunction(true, QName(null, "h")), wrapper.handler)
+        assertEquals(FdwFunction(true, null), wrapper.validator)
+        assertEquals(listOf(ForeignOption("a", "1", null), ForeignOption("b", "2", null)), wrapper.options)
+        val altered = one("alter foreign data wrapper w options (add a '1', set b '2', drop c)") as AlterForeignDataWrapper
+        assertEquals(FdwFunction(false, null), altered.handler)
+        assertEquals(listOf("ADD", "SET", "DROP"), altered.options.map { it.action })
+        val server = one("create server if not exists s type 't' version '1' foreign data wrapper w options (host 'h')") as CreateForeignServer
+        assertEquals(listOf("s", "t", "1", "w"), listOf(server.name, server.type, server.version, server.wrapper))
+        assertTrue(server.ifNotExists)
+        assertEquals(AlterForeignServer("s", true, "2", emptyList()), one("alter server s version '2'"))
+        assertEquals(CreateUserMapping("\$current_user", "s", false, emptyList()), one("create user mapping for current_user server s"))
+        assertEquals(DropUserMapping("public", "s", true), one("drop user mapping if exists for public server s"))
+        assertEquals(DropForeign("SERVER", listOf("a", "b"), false, true), one("drop server a, b cascade"))
+        assertEquals(DropForeign("WRAPPER", listOf("w"), true, false), one("drop foreign data wrapper if exists w"))
+    }
+
     @Test fun insertWithValuesParamsAndReturning() {
         val s = one("insert into t (name, n) values ('a', 1.5), (\$1, \$2) returning id, name as nm") as Insert
         assertEquals(listOf("name", "n"), s.columns)

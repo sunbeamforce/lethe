@@ -51,7 +51,7 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             if (it.isEmpty()) throw PgException(if (item.qualifier == null) SqlState.SYNTAX_ERROR else SqlState.UNDEFINED_TABLE, if (item.qualifier == null) "SELECT * with no tables specified is not valid" else "missing FROM-clause entry for table \"${item.qualifier}\"")
         }
 
-        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "pg_partition_ancestors", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
+        private val srfNames = setOf("generate_series", "unnest", "_pg_expandarray", "pg_listening_channels", "pg_partition_ancestors", "pg_options_to_table", "regexp_matches", "regexp_split_to_table", "aclexplode", "string_to_table", "generate_subscripts", "skeys", "svals") + JsonOps.srfNames
         /** A call of a user-defined function that returns a set. */
         internal fun isUserSrf(e: Expr.Call): Boolean = e.over == null && (PlScopes.session.get()?.db?.functionsNamed(e.name.schema ?: "public", e.name.name)?.any { it.returnKind == ReturnKind.SET_SCALAR || it.returnKind == ReturnKind.SET_ROWS } ?: false)
         private fun containsSrf(e: Expr): Boolean = when (e) {
@@ -520,6 +520,16 @@ internal class Queries(private val s: EngineSession, private val dml: Dml) {
             val q = f.alias ?: name; val names = listOf("name", "default_version", "comment").mapIndexed { i, n -> f.columnAliases.getOrNull(i) ?: n }
             return FromPlan(Scope(listOf(ScopeColumn(q, names[0], Name, 0), ScopeColumn(q, names[1], Text, 1), ScopeColumn(q, names[2], Text, 2)))) { _, _ ->
                 Extras.available.entries.sortedBy { it.key }.map { (n, v) -> arrayOf<Any?>(n, v.first, v.second) }
+            }
+        }
+        if (name == "pg_options_to_table") {
+            val options = a.coerce(a.bind(f.call.args.single(), argScope), ArrayType(Text))
+            val qualifier = f.alias ?: name
+            val names = listOf("option_name", "option_value").mapIndexed { i, n -> f.columnAliases.getOrNull(i) ?: n }
+            val scope = Scope(listOf(ScopeColumn(qualifier, names[0], Text, 0), ScopeColumn(qualifier, names[1], Text, 1)))
+            return FromPlan(scope) { ctx, _ ->
+                val entries = options.eval(emptyArray(), ctx) as List<*>?
+                entries.orEmpty().map { entry -> entry.toString().let { arrayOf<Any?>(it.substringBefore('='), it.substringAfter('=', "")) } }
             }
         }
         if (name == "pg_partition_ancestors") {

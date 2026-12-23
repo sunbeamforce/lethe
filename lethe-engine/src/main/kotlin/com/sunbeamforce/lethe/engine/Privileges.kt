@@ -50,13 +50,14 @@ internal object Acls {
         'T', 'l' -> listOf(AclEntry("", owner, "U", ""), AclEntry(owner, owner, "U", ""))
         'p' -> listOf(AclEntry(owner, owner, "sA", ""))
         'd' -> listOf(AclEntry("", owner, "Tc", ""), AclEntry(owner, owner, "CTc", ""))
+        'F', 'V' -> listOf(AclEntry(owner, owner, "U", ""))          // a foreign-data wrapper and a foreign server: usage for the owner only
         else -> emptyList()
     }
 
     /** The privileges of a table: PostgreSQL 17 adds MAINTAIN (letter `m`). */
     val relationAll: String get() = if (PostgresVersion.default.isAtLeast17) "arwdDxtm" else "arwdDxt"
 
-    fun allPrivileges(kind: Char): String = when (kind) { 'r' -> relationAll; 'S' -> "rwU"; 'n' -> "UC"; 'f' -> "X"; 'T', 'l' -> "U"; 'd' -> "CTc"; 'c' -> "arwx"; 'p' -> "sA"; else -> "" }
+    fun allPrivileges(kind: Char): String = when (kind) { 'r' -> relationAll; 'S' -> "rwU"; 'n' -> "UC"; 'f' -> "X"; 'T', 'l' -> "U"; 'd' -> "CTc"; 'c' -> "arwx"; 'p' -> "sA"; 'F', 'V' -> "U"; else -> "" }
 
     fun grant(acl: List<AclEntry>, grantee: String, grantor: String, privs: String, withOption: Boolean): List<AclEntry> {
         val i = acl.indexOfFirst { it.grantee == grantee && it.grantor == grantor }
@@ -110,7 +111,7 @@ internal object Acls {
         'S' -> mapOf("select" to 'r', "update" to 'w', "usage" to 'U')
         'n' -> mapOf("usage" to 'U', "create" to 'C')
         'f' -> mapOf("execute" to 'X')
-        'T', 'l' -> mapOf("usage" to 'U')
+        'T', 'l', 'F', 'V' -> mapOf("usage" to 'U')
         'd' -> mapOf("create" to 'C', "connect" to 'c', "temporary" to 'T', "temp" to 'T')
         'p' -> mapOf("set" to 's', "alter system" to 'A')
         else -> emptyMap()

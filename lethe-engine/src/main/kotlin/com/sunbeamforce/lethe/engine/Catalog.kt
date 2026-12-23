@@ -492,6 +492,8 @@ internal class Database(public val name: String = "lethe") {
     private var nextOid = 16384L
     /** Where the catalog rows of each installed extension start (`CREATE EXTENSION` reserves a block of oids for them). */
     internal val extensionBases = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Foreign-data wrappers, servers and user mappings. */
+    internal val foreign = ForeignDataStore()
     internal @Synchronized fun reserveOids(n: Int): Long { val at = nextOid; nextOid += n; return at }
     /** A stable object identifier for a catalog object (table, sequence, constraint, index), allocated on first use. */
     internal @Synchronized fun oidOf(o: Any): Long =
