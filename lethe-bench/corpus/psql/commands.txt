@@ -84,3 +84,6 @@
 \d app.ft_orders
 \d+ app.ft_orders
 \dt app.*
+\d+ app.ri_full
+\d+ app.ri_index
+\d+ app.ri_nothing

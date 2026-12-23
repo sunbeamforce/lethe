@@ -295,6 +295,9 @@ internal class Table(override var schema: String, name: String, columns: List<Co
     /** Columns whose NOT NULL was also written on this table although a parent has it (PostgreSQL 18 keeps the constraint local then). */
     val columnLocalNotNull = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** A foreign table: its server and the options of the table and of each column. [foreignServer] is null for an ordinary table. */
+    /** REPLICA IDENTITY: d default, f full, n nothing, i index (named by [replicaIndex], which stays null if that index was dropped). */
+    @Volatile var replicaIdentity: Char = 'd'
+    @Volatile var replicaIndex: String? = null
     @Volatile var foreignServer: ForeignServer? = null
     @Volatile var foreignOptions: List<Pair<String, String>> = emptyList()
     val columnForeignOptions = java.util.concurrent.ConcurrentHashMap<String, List<Pair<String, String>>>()

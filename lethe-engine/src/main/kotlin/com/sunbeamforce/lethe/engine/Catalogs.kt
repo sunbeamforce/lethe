@@ -170,7 +170,7 @@ internal object Catalogs {
         val out = ArrayList<Array<Any?>>()
         val referenced = s.db.allTables().flatMap { it.foreignKeys }.map { it.refTable }.toSet()     // the server keeps internal triggers on the referenced table too
         for (t in s.db.allTables()) out += arrayOf<Any?>(relOid(s, t), t.name, namespaceOid(t.schema), 0L, 0L, ownerOid(s, t.owner), if (t.partitionKey != null || t.foreignServer != null) 0L else 2L, 0L, 0L, if (t.foreignServer != null) 0 else t.relPages, if (t.foreignServer != null) -1f else t.relTuples, 0, 0L, t.constraints.isNotEmpty() || t.plainIndexes.isNotEmpty(), false, if (isTempSchema(t.schema)) "t" else if (t.unlogged) "u" else "p", if (t.matviewQuery != null) "m" else if (t.partitionKey != null) "p" else if (t.foreignServer != null) "f" else "r",
-            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, "d", t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
+            t.columns.size.toShort(), t.checks.size.toShort(), false, t.foreignKeys.isNotEmpty() || t.triggers.isNotEmpty() || referenced.contains(t), t.partitions.isNotEmpty() || t.inheritChildren.isNotEmpty(), t.rowSecurity, t.forceRowSecurity, true, if (t.foreignServer != null) "n" else t.replicaIdentity.toString(), t.partitionParent != null, 0L, 0, 0, aclText(t.acl), null, t.partitionBound?.let { Partitions.describe(t.partitionParent!!, it) })
         for (v in s.db.allViews()) out += arrayOf<Any?>(s.db.oidOf(v), v.name, namespaceOid(v.schema), 0L, 0L, ownerOid(s, v.owner), 2L, 0L, 0L, 0, 0f, 0, 0L, false, false, if (isTempSchema(v.schema)) "t" else "p", "v",
             v.columns.size.toShort(), 0.toShort(), false, false, false, false, false, true, "n", false, 0L, 0, 0, aclText(v.acl), null, null)
         for (c in s.db.allComposites()) out += arrayOf<Any?>(s.db.oidOf(Pair(c, "relation")), c.typeName, namespaceOid(c.schema), s.db.oidOf(c), 0L, 10L, 0L, 0L, 0L, 0, 0f, 0, 0L, false, false, "p", "c",
@@ -218,7 +218,7 @@ internal object Catalogs {
 
     private val indexRel = legacyBacked("pg_index", listOf("indexrelid", "indrelid", "indnatts", "indnkeyatts", "indisunique", "indnullsnotdistinct", "indisprimary", "indisexclusion", "indimmediate", "indisclustered", "indisvalid", "indcheckxmin", "indisready", "indislive", "indisreplident", "indkey", "indcollation", "indclass", "indoption", "indexprs", "indpred")) { s ->
         indexes(s).map { ix ->
-            arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, false,
+            arrayOf<Any?>(indexOid(s, ix), relOid(s, ix.table), ix.cols.size.toShort(), ix.cols.size.toShort(), ix.unique, false, ix.primary, ix.exclusion != null, true, false, true, false, true, true, ix.table.replicaIdentity == 'i' && ix.table.replicaIndex == ix.name,
                 VectorType.of(ix.cols.map { (it + 1).toShort() }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0L }), VectorType.of(ix.cols.map { 0.toShort() }), ix.constraint?.keyExprs?.let { "expr" }, ix.constraint?.where?.let { Deparse.expr(it) })
         }
     }

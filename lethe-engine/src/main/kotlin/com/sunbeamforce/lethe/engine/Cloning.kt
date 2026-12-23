@@ -54,6 +54,8 @@ internal object Cloning {
             n.columnInhCount.putAll(t.columnInhCount)
             n.columnInheritedOnly.addAll(t.columnInheritedOnly)
             n.columnLocalNotNull.addAll(t.columnLocalNotNull)
+            n.replicaIdentity = t.replicaIdentity
+            n.replicaIndex = t.replicaIndex
             n.foreignServer = t.foreignServer?.let { servers.getValue(it) }
             n.foreignOptions = t.foreignOptions
             n.columnForeignOptions.putAll(t.columnForeignOptions)

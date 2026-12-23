@@ -12,6 +12,7 @@ import com.sunbeamforce.lethe.sql.Statement as S
 /** CREATE/DROP/ALTER TABLE, sequences, indexes and TRUNCATE. DDL applies immediately and is undone if its transaction aborts (not MVCC-versioned: other sessions see it at once). */
 internal class Ddl(private val s: EngineSession) {
     private val db get() = s.db
+    private val replicaIdentity = ReplicaIdentity(s)
     private val inheritance = Inheritance(s) { table, command -> applyAlter(table, command) }
 
     /** Postgres's name for an unnamed constraint or index: `table_columns_label`, shortened to 63 bytes by trimming the longer of the two leading parts. */
@@ -835,6 +836,10 @@ internal class Ddl(private val s: EngineSession) {
             ?: if (st.ifExists) return Result.Command("ALTER INDEX") else throw PgException(SqlState.UNDEFINED_TABLE, "relation \"${st.name}\" does not exist")
         if (indexExists(schema, st.to)) throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${st.to}\" already exists")
         val c = owner.constraints.firstOrNull { it.name == st.name.name }
+        if (owner.replicaIndex == st.name.name) {
+            owner.replicaIndex = st.to
+            s.undo += { owner.replicaIndex = st.name.name }
+        }
         if (c != null) { val old = c.name; c.name = st.to; s.undo += { c.name = old } }
         else { val cols = owner.plainIndexes.remove(st.name.name)!!; val data = owner.plainData.remove(st.name.name); owner.plainIndexes[st.to] = cols; if (data != null) owner.plainData[st.to] = data; s.undo += { owner.plainIndexes.remove(st.to); owner.plainData.remove(st.to); owner.plainIndexes[st.name.name] = cols; if (data != null) owner.plainData[st.name.name] = data } }
         return Result.Command("ALTER INDEX")
@@ -997,6 +1002,7 @@ internal class Ddl(private val s: EngineSession) {
 
     fun alterTable(st: S.AlterTable): Result {
         val schema = s.schemaOf(st.table)
+        replicaIdentity.refuseOnNonTable(st, schema)
         val t = db.table(schema, st.table.name) ?: ((db.view(schema, st.table.name)?.name ?: db.sequence(schema, st.table.name)?.name)?.let { nm -> st.commands.filterIsInstance<S.AlterCommand.RowSecurity>().firstOrNull()?.let { c -> throw PgException("42809", "ALTER action ${rowSecurityWords(c.kind)} cannot be performed on relation \"$nm\"").also { e -> if (db.view(schema, st.table.name) != null) e.detail = "This operation is not supported for views." } } }) ?: if (st.ifExists) return Result.Command("ALTER TABLE") else throw PgException(SqlState.UNDEFINED_TABLE, "relation \"${st.table}\" does not exist")
         if (st.foreign && t.foreignServer == null) throw PgException("42809", "\"${t.name}\" is not a foreign table")
         for (cmd in st.commands) {
@@ -1048,7 +1054,10 @@ internal class Ddl(private val s: EngineSession) {
             is S.AlterCommand.AddConstraint -> { val before = run { val sn = s.snapshot(); t.data.scan().any { it.visibleTo(sn) } }; addConstraint(t, cmd.constraint); if (cmd.constraint is S.TableConstraint.PrimaryKey || cmd.constraint is S.TableConstraint.Unique) { noteIndexBuilt(t); if (before) t.constraints.lastOrNull()?.let { t.bulkBuilt += it.name } } }
             is S.AlterCommand.DropConstraint -> dropConstraint(t, cmd)
             is S.AlterCommand.SetNotNull -> setNotNull(t, cmd.column, true)
-            is S.AlterCommand.DropNotNull -> setNotNull(t, cmd.column, false)
+            is S.AlterCommand.DropNotNull -> {
+                replicaIdentity.requireNotKeyColumn(t, cmd.column)
+                setNotNull(t, cmd.column, false)
+            }
             is S.AlterCommand.SetDefault -> setDefault(t, cmd)
             is S.AlterCommand.RenameColumn -> renameColumn(t, cmd)
             is S.AlterCommand.RenameConstraint -> renameConstraint(t, cmd)
@@ -1062,6 +1071,7 @@ internal class Ddl(private val s: EngineSession) {
             is S.AlterCommand.TriggerState -> triggerState(t, cmd)
             is S.AlterCommand.SetLogged -> setLogged(t, cmd.logged)
             is S.AlterCommand.RowSecurity -> rowSecurity(t, cmd.kind)
+            is S.AlterCommand.ReplicaIdentity -> replicaIdentity.alter(t, cmd)
             is S.AlterCommand.ClusterOn -> if (t.plainIndexes.keys.none { it == cmd.index } && t.constraints.none { it.name == cmd.index }) throw PgException(SqlState.UNDEFINED_OBJECT, "index \"${cmd.index}\" for table \"${t.name}\" does not exist") else { val old = t.clusteredOn; t.clusteredOn = cmd.index; s.undo += { t.clusteredOn = old } }
             is S.AlterCommand.AlterType -> alterType(t, cmd)
             is S.AlterCommand.RenameTable -> { val old = t.name; if (relationNameTaken(t.schema, cmd.to)) throw PgException(SqlState.DUPLICATE_TABLE, "relation \"${cmd.to}\" already exists"); db.renameTable(t, cmd.to); s.undo += { db.renameTable(t, old) } }

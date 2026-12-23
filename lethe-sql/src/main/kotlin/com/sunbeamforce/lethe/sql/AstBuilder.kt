@@ -460,7 +460,11 @@ internal object AstBuilder {
     }
 
     private fun alterTable(v: Json): AlterTable {
-        if (v["objtype"]?.str != "OBJECT_TABLE" && v["objtype"]?.str != "OBJECT_FOREIGN_TABLE") unsupported("ALTER ${v["objtype"]?.str}", v)
+        val matview = v["objtype"]?.str in setOf("OBJECT_MATVIEW", "OBJECT_VIEW") &&
+            v.need("cmds").items.all { it.need("AlterTableCmd")["subtype"]?.str == "AT_ReplicaIdentity" }
+        if (!matview && v["objtype"]?.str != "OBJECT_TABLE" && v["objtype"]?.str != "OBJECT_FOREIGN_TABLE") {
+            unsupported("ALTER ${v["objtype"]?.str}", v)
+        }
         val cmds = v["cmds"]!!.items.map { c ->
             val cmd = c["AlterTableCmd"]!!
             val missing = cmd["missing_ok"]?.let { it is Json.Bool && it.value } ?: false
@@ -477,6 +481,10 @@ internal object AstBuilder {
                 "AT_EnableTrigAll", "AT_EnableTrigUser" -> AlterCommand.TriggerState(null, true)
                 "AT_DisableTrigAll", "AT_DisableTrigUser" -> AlterCommand.TriggerState(null, false)
                 "AT_ClusterOn" -> AlterCommand.ClusterOn(cmd["name"]!!.str!!)
+                "AT_ReplicaIdentity" -> {
+                    val identity = cmd.need("def").need("ReplicaIdentityStmt")
+                    AlterCommand.ReplicaIdentity(identity.need("identity_type").str.orEmpty().single(), identity["name"]?.str)
+                }
                 "AT_EnableRowSecurity" -> AlterCommand.RowSecurity("ENABLE")
                 "AT_DisableRowSecurity" -> AlterCommand.RowSecurity("DISABLE")
                 "AT_ForceRowSecurity" -> AlterCommand.RowSecurity("FORCE")

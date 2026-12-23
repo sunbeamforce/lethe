@@ -229,6 +229,8 @@ internal sealed interface Statement {
         data class Ignored(val what: String) : AlterCommand
         /** `CLUSTER ON index`: nothing is stored differently, but the index has to exist. */
         data class ClusterOn(val index: String) : AlterCommand
+        /** REPLICA IDENTITY: [kind] is the server's letter (d default, f full, n nothing, i index) and [index] the index of `i`. */
+        data class ReplicaIdentity(val kind: Char, val index: String?) : AlterCommand
         /** `SET LOGGED` (true) or `SET UNLOGGED` (false). */
         data class SetLogged(val logged: Boolean) : AlterCommand
         /** `ENABLE | DISABLE | FORCE | NO FORCE ROW LEVEL SECURITY`: [kind] is ENABLE, DISABLE, FORCE or NO_FORCE. */
