@@ -13,6 +13,12 @@ import com.sunbeamforce.lethe.sql.Statement as S
  * documented rules (most common values, histogram interpolation, default selectivities); they can differ from the server's by a row or two, so the
  * promise is the shape of the plan, measured against the server, not its numbers.
  */
+/** The rows the server reads for its statistics (300 times the default statistics target): a bigger table is sampled, so its estimates are not reproducible. */
+private const val SAMPLED_ROWS = 30000
+
+private fun sampledTable() =
+    "a table of more than $SAMPLED_ROWS rows (the server samples its statistics, so its estimates differ from run to run)"
+
 internal class Planner(private val s: EngineSession) {
     /** How a table is read: [kind] is `seq`, `index`, `bitmap` or `bitmapor`; [index] the index used; [quals] the conditions the index answers. */
     class Path(val kind: String, val index: String? = null, val quals: List<Expr> = emptyList())
@@ -49,6 +55,7 @@ internal class Planner(private val s: EngineSession) {
             if (r.sample != null) "TABLESAMPLE" else when (val rel = runCatching { s.relationOf(r.name) }.getOrNull()) {
                 is Table -> if (rel.foreignServer != null) s.foreignTables.noHandler(rel) else if (rel.partitions.isNotEmpty() || rel.partitionParent != null) "a partitioned table" else if (rel.inheritChildren.isNotEmpty() && !r.only) "a table with inheritance children" else if (rel.inheritParents.isNotEmpty()) "a table that inherits" else if (rel.rowSecurity) "a table with row level security"
                     else if (s.engine.version.major >= 18 && rel.relTuples < 0f && rangeOnIndexedColumn(rel, conjuncts((folded as? S.Select)?.where))) "a range condition on an indexed column of a table that was never analyzed (PostgreSQL 18 sizes it from its pages)"
+                    else if (rel.stats.isNotEmpty() && rel.relTuples > SAMPLED_ROWS) sampledTable()
                     else null
                 null -> null
                 else -> "a view or other non-table relation"

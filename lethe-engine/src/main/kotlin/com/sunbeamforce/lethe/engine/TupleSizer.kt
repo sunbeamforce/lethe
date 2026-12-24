@@ -26,6 +26,7 @@ internal object TupleSizer {
     private fun dataLen(t: PgType, v: Any): Int = when {
         v is String -> v.toByteArray(Charsets.UTF_8).size
         v is ByteArray -> v.size
+        v is PgInet -> 2 + v.addr.size          // the family and the mask length, then the address bytes
         v is PgNumeric.Finite -> { val digits = v.value.abs().stripTrailingZeros().let { b -> val intDigits = (b.precision() - b.scale()).coerceAtLeast(0); val ndInt = (intDigits + 3) / 4; val ndFrac = (b.scale().coerceAtLeast(0) + 3) / 4; ndInt + ndFrac }
             2 + 2 * digits }
         else -> v.toString().length

@@ -43,6 +43,18 @@ class ExplainGuardTest {
         }
     }
 
+    @Test fun aTableTheServerWouldSampleIsRefused() {
+        val s = session()
+        s.execute("create table big (k int, v int)")
+        s.execute("insert into big select g % 977, g from generate_series(1, 31000) g")
+        s.execute("analyze big")
+        val refused = assertThrows(PgException::class.java) { s.execute("explain select * from big where k = 5") }
+        assertEquals("0A000", refused.sqlState)
+        assertTrue(refused.message.orEmpty().contains("more than 30000 rows"))
+        s.execute("delete from big where v > 30000"); s.execute("analyze big")
+        assertTrue(plan(s, "explain select * from big where k = 5").first().startsWith("Seq Scan on big"))
+    }
+
     @Test fun joinsArePrintedOnlyWhenSettled() {
         val s = session()
         s.execute("create table jb (id int primary key, ref int)"); s.execute("insert into jb select g, g % 300 from generate_series(1, 500) g"); s.execute("analyze jb")

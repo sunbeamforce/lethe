@@ -1,0 +1,8 @@
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'ja' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'jb' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'jc' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'jd' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'ty' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'ty_small' order by attname
+select attname, null_frac, avg_width, n_distinct, most_common_vals::text, most_common_freqs::text, histogram_bounds::text, correlation from pg_stats where schemaname = 'public' and tablename = 'ty_big' order by attname
+select relname, relpages, reltuples from pg_class where relname in ('ja','jb','jc','jd','ty','ty_small','ty_big') order by 1
