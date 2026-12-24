@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Sunbeamforce Limited
+"""Checks a model of the output rows of `NOT EXISTS (... inn.ref = o.k)` against a real server on random data (plan M7c, stage H1).
+
+The model reads the statistics the server holds for both key columns (pg_stats) and predicts the printed row estimate; the random
+design makes the held-out set. Usage: tools/explain-fit/anti_rows.py [--image postgres:16] [--points 60] [--seed 7]"""
+import argparse, random, struct, sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import measure as m
+
+
+def f4(x):
+    """A value as the server keeps it in a 4-byte float."""
+    return struct.unpack("f", struct.pack("f", float(x)))[0]
+
+
+def parse_list(text):
+    return [] if not text else text.strip("{}").split(",")
+
+
+def stats(table, column):
+    row = m.psql(f"select null_frac, n_distinct, coalesce(most_common_vals::text, ''), coalesce(most_common_freqs::text, '') from pg_stats where tablename = '{table}' and attname = '{column}'").strip()
+    nf, nd, vals, freqs = row.split("|")
+    return f4(nf), f4(nd), parse_list(vals), [f4(x) for x in parse_list(freqs)]
+
+
+def predict(o_rows, o_stats, i_stats):
+    nf_o, nd_o, mv_o, mf_o = o_stats
+    nf_i, nd_i, mv_i, mf_i = i_stats
+    nd_o = -nd_o * o_rows if nd_o < 0 else nd_o
+    nd_i = -nd_i * i_stats_rows[0] if nd_i < 0 else nd_i
+    matched = 0.0
+    nm = 0
+    if mv_i:
+        inner = set(mv_i)
+        for v, f in zip(mv_o, mf_o):
+            if v in inner:
+                matched += f
+                nm += 1
+    elif mv_o:
+        share = min(1.0, nd_i / len(mv_o))
+        matched = sum(mf_o) * share
+        nm = min(len(mv_o), int(nd_i))
+    rest = 1.0 - nf_o - matched
+    if nd_o - nm > 0:
+        matched += rest * max(0.0, min(1.0, (nd_i - nm) / (nd_o - nm)))
+    elif nd_i >= nm:
+        matched += rest
+    unmatched = o_rows * (1.0 - matched)
+    return max(1, round(unmatched)), o_rows * matched
+
+
+i_stats_rows = [0]
+
+
+def round_half_even(x):
+    return float(round(x))          # Python rounds halves to even, as the server's rint does
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--image", default="postgres:16"); ap.add_argument("--points", type=int, default=60); ap.add_argument("--seed", type=int, default=7)
+    args = ap.parse_args()
+    rnd = random.Random(args.seed)
+    m.start(args.image)
+    bad = 0
+    try:
+        for n in range(args.points):
+            i_rows = rnd.choice([300, 600, 900, 1500, 2500])
+            i_nd = rnd.choice([5, 20, 50, 90, 100, 130, 250, 400])
+            i_nd = min(i_nd, i_rows)
+            o_rows = rnd.choice([150, 300, 700, 1200, 2000, 4000])
+            commons = rnd.choice([0, 20, 60, 100, 150])
+            reps = rnd.choice([2, 3, 5])
+            commons = min(commons, o_rows // reps)
+            singles = o_rows - commons * reps
+            shift = rnd.choice([0, 0, 10, 40, 80, 200])
+            null_frac = rnd.choice([0.0, 0.0, 0.1, 0.3])
+            key = f"case when random() < {null_frac} then null else k end" if null_frac else "k"
+            m.psql("drop table if exists inn; drop table if exists o;"
+                   f"create table inn (id int, ref int); insert into inn select g, g % {i_nd} from generate_series(1, {i_rows}) g; analyze inn;"
+                   "create table o (id int, k int);"
+                   f"insert into o select g, {shift} + (g - 1) % greatest({commons}, 1) from generate_series(1, {commons * reps}) g;"
+                   f"insert into o select {commons * reps} + g, {shift} + {commons} + g - 1 from generate_series(1, {singles}) g;"
+                   + (f"update o set k = null where random() < {null_frac};" if null_frac else "") + "analyze o;")
+            node, _ = m.plan(m.ANTI)
+            if node is None or node[0] != "Hash Anti Join":
+                continue
+            i_stats_rows[0] = i_rows
+            got, unrounded = predict(o_rows, stats("o", "k"), stats("inn", "ref"))
+            pages = {x.split("|")[0]: int(x.split("|")[1]) for x in m.psql("select relname, relpages from pg_class where relname in ('o','inn')").split()}
+            startup = pages["inn"] + 0.01 * i_rows + 0.0125 * i_rows
+            i_st = stats("inn", "ref")
+            nd_i = -i_st[1] * i_rows if i_st[1] < 0 else i_st[1]
+            match_count = i_rows / max(nd_i, 1.0)          # inner rows matching one outer row, on average
+            bucket_fraction = max(i_st[3]) if i_st[3] else 1.0 / max(nd_i, 1.0)          # the most common inner key fills the biggest bucket
+            scan = max(1.0, round_half_even(i_rows * bucket_fraction * 2.0 / (match_count + 1.0))) * 0.5
+            matched_rows = round_half_even(unrounded)          # what the server charges the qualifier for: whole rows
+            unmatched_rows = o_rows - matched_rows
+            total = startup + pages["o"] + 0.01 * o_rows + 0.0025 * o_rows + 0.0025 * (scan * matched_rows + 0.05 * unmatched_rows) + 0.01 * got
+            costs_ok = abs(round(startup, 2) - node[1]) < 0.0051 and abs(round(total, 2) - node[2]) < 0.0051
+            ok = got == node[3] and costs_ok
+            bad += 0 if ok else 1
+            print("%s I=%4d nd=%3d  O=%4d commons=%3dx%d singles=%4d shift=%3d nulls=%.1f  rows server=%5d model=%5d  total server=%9.2f model=%9.2f" % ("ok " if ok else "BAD", i_rows, i_nd, o_rows, commons, reps, singles, shift, null_frac, node[3], got, node[2], total))
+    finally:
+        m.stop()
+    print("mismatches:", bad)
+
+
+if __name__ == "__main__":
+    main()
