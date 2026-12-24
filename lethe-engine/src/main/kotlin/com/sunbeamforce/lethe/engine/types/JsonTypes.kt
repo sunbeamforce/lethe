@@ -11,7 +11,7 @@ internal object JsonType : PgType(114, "json", -1) {
     override fun format(value: Any, session: Session) = value as String
     override fun encode(value: Any): ByteArray = (value as String).toByteArray(Charsets.UTF_8)
     override fun decode(bytes: ByteArray): Any = String(bytes, Charsets.UTF_8)
-    internal fun validate(input: String): Json = try { JsonReader.parse(input) } catch (e: JsonReader.JsonException) { throw PgException(SqlState.INVALID_TEXT_REPRESENTATION, "invalid input syntax for type json").withDetail(e.message ?: "") }
+    internal fun validate(input: String): Json = try { JsonReader.parse(input) } catch (e: JsonReader.JsonDepthException) { throw PgException("54001", "stack depth limit exceeded").also { it.hint = "Increase the configuration parameter \"max_stack_depth\", after ensuring the platform's stack depth limit is adequate." } } catch (e: JsonReader.JsonException) { throw PgException(SqlState.INVALID_TEXT_REPRESENTATION, "invalid input syntax for type json").withDetail(e.message ?: "") }
 }
 
 /** A jsonb value: its normalised text, with Postgres's equality (1 equals 1.0) and ordering (object > array > boolean > number > string > null; longer arrays and bigger objects first). */

@@ -31,6 +31,15 @@ internal sealed interface Json {
 internal object JsonReader {
     class JsonException(message: String) : RuntimeException(message)
 
+    /** The text nests deeper than the stack depth the session allows (PostgreSQL: 54001 stack depth limit exceeded). */
+    class JsonDepthException : RuntimeException("nesting too deep")
+
+    /**
+     * The deepest nesting a text may have; the engine sets it for the statement it runs from `max_stack_depth`, so the
+     * answer does not depend on the size of the JVM's thread stacks.
+     */
+    val nestingLimit: ThreadLocal<Int> = ThreadLocal.withInitial { Int.MAX_VALUE }
+
     /** Does any object in [s] repeat a key? (`IS JSON WITH UNIQUE KEYS`); false when [s] is not JSON. */
     fun hasDuplicateKeys(s: String): Boolean {
         val p = Parser(s)
@@ -49,6 +58,13 @@ internal object JsonReader {
     private class Parser(val s: String) {
         var i = 0
         var dup = false
+        private var depth = 0
+        private val limit = nestingLimit.get()
+
+        private inline fun <T> nested(body: () -> T): T {
+            if (++depth > limit) throw JsonDepthException()
+            try { return body() } finally { depth-- }
+        }
 
         fun skipWs() { while (i < s.length && s[i].let { it == ' ' || it == '\n' || it == '\t' || it == '\r' }) i++ }
 
@@ -103,7 +119,9 @@ internal object JsonReader {
             }
         }
 
-        fun arr(): Json {
+        fun arr(): Json = nested { arr0() }
+
+        private fun arr0(): Json {
             i++; val items = ArrayList<Json>()
             skipWs()
             if (s[i] == ']') { i++; return Json.Arr(items) }
@@ -113,7 +131,9 @@ internal object JsonReader {
             }
         }
 
-        fun obj(): Json {
+        fun obj(): Json = nested { obj0() }
+
+        private fun obj0(): Json {
             i++; val fields = LinkedHashMap<String, Json>()
             skipWs()
             if (s[i] == '}') { i++; return Json.Obj(fields) }
