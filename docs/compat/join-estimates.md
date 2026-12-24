@@ -1,0 +1,33 @@
+# What PostgreSQL 16 prints for anti joins: measured rules (plan M7c, stage H1)
+
+Everything here was measured on PostgreSQL 16.16 (`tools/explain-fit/measure.py`, `tools/explain-fit/anti_rows.py`, data in
+`tools/explain-fit/data/`); no planner source was read. Lethe still refuses `EXISTS`, `NOT EXISTS` and `IN` with a subquery in EXPLAIN:
+this page records what is known so far and what is not.
+
+## Settled
+
+* The statistics the estimates read (`pg_stats`, `relpages`, `reltuples`) are identical in Lethe for tables up to 30,000 rows (corpus `explain-stats`).
+  Above that the server samples and its numbers vary between runs, so EXPLAIN refuses such tables.
+* A `Hash Anti Join` total is the inner scan and hash build (startup = inner pages + 0.0225 x inner rows), the outer scan (pages + 0.01 x rows), then
+  `0.0025 x O` for hashing the outer key, `0.0025 x (a x M + 0.05 x (O - M))` for the qualifier and `0.01 x output rows`, with `O` the outer rows, `M = rint(O x matched)` the
+  matched outer rows and `a = 0.5 x rint(I x b x 2 / (m + 1))` (`b` the frequency of the most common inner key or `1 / nd`, `m` the average inner matches per key). The unmatched
+  coefficient 0.05 is constant across inner sizes 300 to 2,000 and 50 to 500 distinct keys.
+* The jumps of about 1.0 every 225 outer rows seen in the total are the page count of the outer scan, not part of the join.
+* The output rows are `O x (1 - matched)` where `matched` comes from the most-common-value lists of both key columns: outer values found in the inner list count in full (a
+  non-matching value counts nothing); the remaining outer mass is matched in proportion `(nd_inner - n_matched) / (nd_outer - n_matched)`; without an inner list all outer common values
+  match when there are no more of them than `nd_inner`. This reproduced every non-unique-inner point of 288 random designs.
+* The server stores frequencies and `n_distinct` as 4-byte floats; a model has to use them so, or a value that is exactly 1.5 rounds the wrong way. Where a rounding sits on such a tie
+  (inner rows x frequency x 2 / (matches + 1) = k + 0.5), the server's choice is decided by float noise: such cases have to be refused, not predicted.
+
+## Not settled
+
+* About 90% of held-out points are exact to the cent in rows and costs after the close-call refusal; the rest are 0.01 off (rounding at the printed cent), or larger in these regimes: a unique
+  inner key (the row estimate and matched coefficient differ), outer keys with nulls (up to 0.4), many matches per key with all outer rows matched. Each needs its own series.
+* `Hash Right Anti Join`, the semi forms (the server turns `EXISTS` into an inner join over a unique-ified inner side with a `HashAggregate`), nested loop anti joins with an index probe, and the same
+  row estimate for ordinary inner and left joins have not been measured yet.
+* The choice among hash, merge and nested loop plans is a comparison of these costs; a model with a residual of this size would print the wrong plan in close calls.
+
+## Decision rule (plan M7c)
+
+EXPLAIN prints a plan only when it is exact. With the residual above, semi and anti joins stay refused by name until the open regimes are measured and the held-out silent-error rate is at or
+below 2% of printed plans.
