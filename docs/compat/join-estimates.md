@@ -19,10 +19,15 @@ this page records what is known so far and what is not.
 * The server stores frequencies and `n_distinct` as 4-byte floats; a model has to use them so, or a value that is exactly 1.5 rounds the wrong way. Where a rounding sits on such a tie
   (inner rows x frequency x 2 / (matches + 1) = k + 0.5), the server's choice is decided by float noise: such cases have to be refused, not predicted.
 
+## Result of the refusal rules (2026-12-24, six seeds, about 480 random designs)
+
+When the model refuses (a) a total within 0.08 of a hundredth of a printing boundary, (b) a rounding tie in `a` (`2 I b / (m + 1)` within 0.001 of k + 0.5), (c) a point where the average-matches and the
+join-selectivity estimates of `m` round `a` differently, and (d) a unique inner key, the 130 non-unique, null-free designs it still prints are **all exact to the cent (0 wrong)**; with null outer keys 93 are tested
+and 2 are wrong (2%), a unique inner key 3 of 6. Roughly half of the plain designs are refused by these rules.
+
 ## Not settled
 
-* About 90% of held-out points are exact to the cent in rows and costs after the close-call refusal; the rest are 0.01 off (rounding at the printed cent), or larger in these regimes: a unique
-  inner key (the row estimate and matched coefficient differ), outer keys with nulls (up to 0.4), many matches per key with all outer rows matched. Each needs its own series.
+* A unique inner key (the row estimate and the matched coefficient differ) and outer keys with nulls (2% wrong after the refusals) are not understood and stay refused.
 * `Hash Right Anti Join`, the semi forms (the server turns `EXISTS` into an inner join over a unique-ified inner side with a `HashAggregate`), nested loop anti joins with an index probe, and the same
   row estimate for ordinary inner and left joins have not been measured yet.
 * The choice among hash, merge and nested loop plans is a comparison of these costs; a model with a residual of this size would print the wrong plan in close calls.

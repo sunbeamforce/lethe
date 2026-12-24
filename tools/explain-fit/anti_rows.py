@@ -149,8 +149,13 @@ def main():
             joint = o_rows * i_rows * inner_selectivity(o_rows, i_rows, o_st, i_st)
             match_count = (joint / unrounded) if unrounded > 0 else i_rows / max(nd_i, 1.0)          # inner rows per matched outer row
             bucket_fraction = max(i_st[3]) if i_st[3] else 1.0 / max(nd_i, 1.0)          # the most common inner key fills the biggest bucket
-            ratio = i_rows * bucket_fraction * 2.0 / (match_count + 1.0)
-            tie = abs((ratio % 1.0) - 0.5) < 1e-3 or abs(((o_rows * (1 - 0)) and (unrounded % 1.0)) - 0.5) < 1e-3          # a rounding the server decides on float noise
+            ratio_join = i_rows * bucket_fraction * 2.0 / (match_count + 1.0)
+            ratio_avg = i_rows * bucket_fraction * 2.0 / (i_rows / max(nd_i, 1.0) + 1.0)
+            ratio = ratio_join
+            # the two estimates of the matches per row must agree on the rounding, and neither may sit on a tie
+            tie = (abs((ratio_join % 1.0) - 0.5) < 1e-3 or abs((ratio_avg % 1.0) - 0.5) < 1e-3
+                   or round_half_even(ratio_join) != round_half_even(ratio_avg)
+                   or abs(((o_rows * (1 - 0)) and (unrounded % 1.0)) - 0.5) < 1e-3)
             scan = max(1.0, round_half_even(ratio)) * 0.5
             matched_rows = round_half_even(unrounded)          # what the server charges the qualifier for: whole rows
             unmatched_rows = o_rows - matched_rows
