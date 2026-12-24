@@ -4,7 +4,7 @@
 
 A PostgreSQL-compatible database that runs **inside your test JVM**: no Docker, no downloaded server, no install. Your tests talk to it with the normal `pgjdbc` driver, Flyway, Liquibase or Hibernate, and it behaves like PostgreSQL (16, 17, 18 or 19, your choice; 19 by default) where it matters: SQL, types, locking, isolation, catalogs, roles and privileges, row level security, `EXPLAIN` for the shapes it models.
 
-> **Status: experimental, version 0.1.0.** Everything here is verified against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
+> **Status: experimental, version 0.2.0.** Everything here is verified against real PostgreSQL 16.16, 17.12, 18.7 and 19.0 servers, but the API and behaviour may still change between 0.x releases. Not a security boundary and not for production data: see [what Lethe is not](docs/guides/what-lethe-is-not.md).
 
 Not affiliated with or endorsed by the PostgreSQL project. PostgreSQL is a trademark of the PostgreSQL Community Association of Canada.
 
@@ -21,7 +21,7 @@ Add Lethe and the PostgreSQL JDBC driver as test dependencies (Maven; JUnit 5 it
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-junit</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 <dependency>
@@ -32,7 +32,7 @@ Add Lethe and the PostgreSQL JDBC driver as test dependencies (Maven; JUnit 5 it
 </dependency>
 ```
 
-Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.1.0")` and `testImplementation("org.postgresql:postgresql:42.7.7")`. The driver is not pulled in for you: Lethe is reached through the normal driver, so use the one your application uses. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
+Gradle: `testImplementation("com.sunbeamforce:lethe-junit:0.2.0")` and `testImplementation("org.postgresql:postgresql:42.7.7")`. The driver is not pulled in for you: Lethe is reached through the normal driver, so use the one your application uses. Spring Boot projects use the starter instead (below). To keep every Lethe module on one version import the `com.sunbeamforce:lethe-bom` bill of materials. Requires JDK 17 or later.
 
 JUnit 5 (here with Flyway for the migrations; any tool that takes a JDBC URL works the same way, and [Getting started](docs/guides/getting-started.md) has a complete example without Flyway):
 
@@ -47,7 +47,7 @@ class FlywayRecipeTest {
 }
 ```
 
-Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) version `0.1.0` and the PostgreSQL driver as test dependencies. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
+Spring Boot 3 or 4: add `com.sunbeamforce:lethe-spring-boot-starter` (Boot 4: `lethe-spring-boot4-starter`) version `0.2.0` and the PostgreSQL driver as test dependencies. The context gets a Lethe `DataSource`; `@DataJpaTest` and friends keep it; the database goes back to its migrated state after every test. Switch it off with `lethe.enabled=false`; keep state between tests with `lethe.reset-between-tests=false`.
 
 Choosing the parser: the default is the WebAssembly parser inside `lethe-sql`, nothing to configure. The optional native parser is the extra module `lethe-parser-native` plus `-Dlethe.parser=native` (details in [the guide](docs/guides/using-lethe-in-tests.md#the-parser-and-the-jvm)).
 

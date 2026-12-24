@@ -8,7 +8,7 @@ See [Using Lethe in tests](../docs/guides/using-lethe-in-tests.md#spring-boot).
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-spring-boot4-starter</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 ```

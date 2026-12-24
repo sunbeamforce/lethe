@@ -11,7 +11,7 @@ Lethe and the PostgreSQL JDBC driver, both as test dependencies. Lethe does not 
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-junit</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 <dependency>
@@ -25,7 +25,7 @@ Lethe and the PostgreSQL JDBC driver, both as test dependencies. Lethe does not 
 Gradle:
 
 ```kotlin
-testImplementation("com.sunbeamforce:lethe-junit:0.1.0")
+testImplementation("com.sunbeamforce:lethe-junit:0.2.0")
 testImplementation("org.postgresql:postgresql:42.7.7")
 ```
 

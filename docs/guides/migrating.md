@@ -28,7 +28,7 @@ Lethe behaves like PostgreSQL 16, 17, 18 and 19 where the differential suites ca
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-spring-boot-starter</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 <dependency>
@@ -37,7 +37,7 @@ Lethe behaves like PostgreSQL 16, 17, 18 and 19 where the differential suites ca
 </dependency>
 ```
 
-Gradle: `testImplementation("com.sunbeamforce:lethe-spring-boot-starter:0.1.0")` and `testImplementation("org.postgresql:postgresql")`; delete `testImplementation("com.h2database:h2")`.
+Gradle: `testImplementation("com.sunbeamforce:lethe-spring-boot-starter:0.2.0")` and `testImplementation("org.postgresql:postgresql")`; delete `testImplementation("com.h2database:h2")`.
 
 **2. Delete the test datasource configuration.** Typical lines to remove from `application-test.properties` (or the test resources):
 

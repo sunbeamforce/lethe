@@ -8,7 +8,7 @@ Add it as a test dependency with the PostgreSQL driver; nothing else. Properties
 <dependency>
   <groupId>com.sunbeamforce</groupId>
   <artifactId>lethe-spring-boot-starter</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <scope>test</scope>
 </dependency>
 ```
