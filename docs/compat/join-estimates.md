@@ -47,14 +47,13 @@ because the choice between the two is a cost comparison.
 EXPLAIN prints a plan only when it is exact. With the residual above, semi and anti joins stay refused by name until the open regimes are measured and the held-out silent-error rate is at or
 below 2% of printed plans.
 
-## What EXPLAIN prints (stage H3a-narrow, 2026-12-24, PostgreSQL 16 only)
+## What EXPLAIN prints (stage H3a-narrow, 2026-12-24; PostgreSQL 16 to 18)
 
 `explain [(costs off)] select * from o where not exists (select 1 from i where i.ref = o.k)` over two plain, analysed tables of at most 30,000 rows is printed as `Hash Anti Join` with the `Hash Cond`, the
 outer `Seq Scan` and the `Hash` over the inner `Seq Scan`, when ALL of these hold; otherwise it is refused by name (`EXPLAIN of a NOT EXISTS join ... is not supported yet`):
 no nulls in the outer key; the inner key is not unique and has no index; neither table is partitioned, inherited, temporary or has row security; no planner method is switched off; the outer side has more than
 130 rows and the cost is below 0.6 times an approximate cost of the `Hash Right Anti Join` the server prefers for small outer sides; no rounding tie (the matches per row and the matched rows), and no total within
-0.08 of a hundredth of a printing boundary; the estimate does not saturate without a matched common value. Switch off with `-Dlethe.explain.anti=false`. Other PostgreSQL versions refuse (the same series printed
-identical plans on 16, 17 and 18, but only 16 has been checked against the whole gate).
+0.08 of a hundredth of a printing boundary; the estimate does not saturate without a matched common value. Switch off with `-Dlethe.explain.anti=false`. PostgreSQL 19 refuses (not measured). The whole gate below was run against the servers of 16.16, 17.12 and 18.7 with refusals counted as refusals: the same 70 and 158 statements are printed and every one is identical on all three.
 
 Gate (held out, none of it used to fit a rule): corpus `explain-anti-gate`, seed 777: 240 `NOT EXISTS` queries, 70 printed, **0 different from the server**, 170 refused; seed 888 with construct probes (aliases,
 schema names, a view, a temporary table, a row-security table, a partitioned table, `EXISTS`, `IN`, filters, `count(*)`, `ORDER BY`, `LIMIT`, `EXPLAIN ANALYZE`, a second subquery): 260 statements, 158 printed or

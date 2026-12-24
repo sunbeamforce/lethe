@@ -74,7 +74,7 @@ internal class AntiJoin(
     private fun width(table: Table, column: Column) = table.stats[column.name]?.avgWidth ?: if (column.type.typlen > 0) column.type.typlen else 32
 
     private fun build(shape: Shape): Planner.Node {
-        if (s.engine.version.major != 16) refuse("under this PostgreSQL version")
+        if (s.engine.version.major !in 16..18) refuse("under this PostgreSQL version")
         if (!costs.hashJoinEnabled || costs.others) refuse("with join methods switched off")
         val outer = shape.outer
         val inner = shape.inner

@@ -24,6 +24,12 @@ class AntiJoinTest {
 
     private val query = "explain select * from o where not exists (select 1 from i where i.ref = o.k)"
 
+    @Test fun versions16To18PrintTheSamePlan() {
+        val plans = listOf(PostgresVersion.V16, PostgresVersion.V17, PostgresVersion.V18).map { plan(session(it), query) }
+        assertEquals(plans[0], plans[1])
+        assertEquals(plans[0], plans[2])
+    }
+
     @Test fun aPlainNotExistsIsPrintedAsAHashAntiJoin() {
         val lines = plan(session(), query)
         assertTrue(lines.first().startsWith("Hash Anti Join  (cost="), lines.toString())
@@ -48,7 +54,7 @@ class AntiJoinTest {
             val e = assertThrows(PgException::class.java, { plan(session(), sql) }, what)
             assertEquals("0A000", e.sqlState, what)
         }
-        val e = assertThrows(PgException::class.java) { plan(session(PostgresVersion.V17), query) }
+        val e = assertThrows(PgException::class.java) { plan(session(PostgresVersion.V19), query) }
         assertTrue(e.message.orEmpty().contains("under this PostgreSQL version"), e.message)
     }
 
