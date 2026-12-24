@@ -1,8 +1,7 @@
-# What PostgreSQL 16 prints for anti joins: measured rules (plan M7c, stage H1)
+# What PostgreSQL 16 prints for anti joins: measured rules and the NOT EXISTS plan (plan M7c)
 
 Everything here was measured on PostgreSQL 16.16 (`tools/explain-fit/measure.py`, `tools/explain-fit/anti_rows.py`, data in
-`tools/explain-fit/data/`); no planner source was read. Lethe still refuses `EXISTS`, `NOT EXISTS` and `IN` with a subquery in EXPLAIN:
-this page records what is known so far and what is not.
+`tools/explain-fit/data/`); no planner source was read. Since stage H3a-narrow Lethe prints one shape of anti join (below); `EXISTS`, `IN` and every other `NOT EXISTS` stay refused by name.
 
 ## Settled
 
@@ -47,3 +46,16 @@ because the choice between the two is a cost comparison.
 
 EXPLAIN prints a plan only when it is exact. With the residual above, semi and anti joins stay refused by name until the open regimes are measured and the held-out silent-error rate is at or
 below 2% of printed plans.
+
+## What EXPLAIN prints (stage H3a-narrow, 2026-12-24, PostgreSQL 16 only)
+
+`explain [(costs off)] select * from o where not exists (select 1 from i where i.ref = o.k)` over two plain, analysed tables of at most 30,000 rows is printed as `Hash Anti Join` with the `Hash Cond`, the
+outer `Seq Scan` and the `Hash` over the inner `Seq Scan`, when ALL of these hold; otherwise it is refused by name (`EXPLAIN of a NOT EXISTS join ... is not supported yet`):
+no nulls in the outer key; the inner key is not unique and has no index; neither table is partitioned, inherited, temporary or has row security; no planner method is switched off; the outer side has more than
+130 rows and the cost is below 0.6 times an approximate cost of the `Hash Right Anti Join` the server prefers for small outer sides; no rounding tie (the matches per row and the matched rows), and no total within
+0.08 of a hundredth of a printing boundary; the estimate does not saturate without a matched common value. Switch off with `-Dlethe.explain.anti=false`. Other PostgreSQL versions refuse (the same series printed
+identical plans on 16, 17 and 18, but only 16 has been checked against the whole gate).
+
+Gate (held out, none of it used to fit a rule): corpus `explain-anti-gate`, seed 777: 240 `NOT EXISTS` queries, 70 printed, **0 different from the server**, 170 refused; seed 888 with construct probes (aliases,
+schema names, a view, a temporary table, a row-security table, a partitioned table, `EXISTS`, `IN`, filters, `count(*)`, `ORDER BY`, `LIMIT`, `EXPLAIN ANALYZE`, a second subquery): 260 statements, 158 printed or
+accepted unchanged, **0 different**, 102 refused. The printed statements are kept as the synthetic corpora `planner-anti-hash-1` and `-2` (identical on 16; refused-by-name accepted on 17 to 19).

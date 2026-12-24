@@ -45,6 +45,10 @@ internal class Planner(private val s: EngineSession) {
         val strict = !ExplainGuard.approximate()
         if (strict) ExplainGuard.checkOptions(st.options) else s.notices += PgNotice("NOTICE", "00000", "EXPLAIN output is approximate (lethe.explain=approximate)")
         val folded = ExplainGuard.foldStatement(st.query)
+        antiJoinPlan(folded)?.let { anti ->
+            val lines = render(anti, costs)
+            return if (actual == null) lines else withActual(lines, anti, costs, st.options, actual)
+        }
         explaining = true
         ExplainGuard.seventeen = s.engine.version.isAtLeast17
         if (strict) ExplainGuard.check(folded, notNull = { col -> (folded as? S.Select)?.from?.singleOrNull()?.let { it as? com.sunbeamforce.lethe.sql.TableRef }?.let { r -> runCatching { s.tableOf(r.name).columns.firstOrNull { c -> c.name == col }?.notNull }.getOrNull() } ?: false }, colType = { q, n ->
@@ -72,6 +76,19 @@ internal class Planner(private val s: EngineSession) {
         val lines = render(plan, costs)
         if (actual == null) return lines
         return withActual(lines, plan, costs, st.options, actual)
+    }
+
+    /**
+     * `NOT EXISTS` over two plain tables as a Hash Anti Join, only where it is exact (plan M7c, stage H3a-narrow); null for any other query.
+     * `-Dlethe.explain.anti=false` switches it off.
+     */
+    private fun antiJoinPlan(q: S): Node? {
+        if (System.getProperty("lethe.explain.anti") == "false" || ExplainGuard.approximate() || q !is S.Select) return null
+        val costs = AntiJoin.Costs(
+            seqPage, cpuTuple, cpuOperator, on("enable_hashjoin"),
+            !(on("enable_nestloop") && on("enable_mergejoin") && on("enable_seqscan") && on("enable_indexscan") && on("enable_material")),
+        )
+        return AntiJoin(s, costs) { t -> relOf(t).let { it.pages to it.tuples } }.plan(q)
     }
 
     /** True for an expression made of constants alone (literals, casts of them, arithmetic on them): the planner folds it, so it adds no cost of its own. */

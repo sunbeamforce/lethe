@@ -15,6 +15,7 @@ import argparse, datetime, difflib, pathlib, subprocess, sys, time, uuid
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
 ap.add_argument("--oracle-image", default="postgres:17"); ap.add_argument("--only", default=""); ap.add_argument("--set", default="psql", help="the directory under lethe-bench/corpus with fixture.sql and commands.txt"); ap.add_argument("--classify", action="store_true", help="count identical, refused (named 0A000) and silently different instead of failing on any difference"); ap.add_argument("--online", action="store_true", help="let Maven download (CI); the default builds offline"); ap.add_argument("--keep", action="store_true", help="leave the containers running (stop them with docker rm -f); prints their names")
+ap.add_argument("--jvm-arg", action="append", default=[], help="an extra argument for the Lethe JVM, e.g. -Dlethe.explain.anti=true")
 args = ap.parse_args()
 corpus = ROOT / "lethe-bench" / "corpus" / args.set
 run_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S"); base = ROOT / "bench" / "psql-compare" / run_id
@@ -37,7 +38,7 @@ try:
     sh("docker", "network", "create", net)
     sh("docker", "run", "-d", "--name", names["oracle"], "--network", net, "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", "POSTGRES_INITDB_ARGS=--no-locale -E UTF8", args.oracle_image)
     sh("docker", "run", "-d", "--name", names["lethe"], "--network", net, "-v", f"{m2}:{m2}:ro", "-v", f"{ROOT}:{ROOT}:ro", "eclipse-temurin:21-jre",
-       "java", "-Xmx2g", "-Dlethe.collation=C", f"-Dlethe.postgres.version={args.oracle_image.split(':')[1].split('-')[0]}", "-cp", f"{classpath}:{bind_dir}", "Bind", "55433")
+       "java", "-Xmx2g", "-Dlethe.collation=C", *args.jvm_arg, f"-Dlethe.postgres.version={args.oracle_image.split(':')[1].split('-')[0]}", "-cp", f"{classpath}:{bind_dir}", "Bind", "55433")
     sh("docker", "run", "-d", "--name", names["client"], "--network", net, "-v", f"{corpus}:/corpus:ro", args.oracle_image, "sleep", "86400")
     def psql(host, port, *more):
         return sh("docker", "exec", "-e", "PGTZ=UTC", "-e", "PGCLIENTENCODING=UTF8", names["client"], "psql", "-X", "-h", host, "-p", port, "-U", "postgres", "-d", "regression", *more, check=False)
