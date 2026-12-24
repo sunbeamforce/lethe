@@ -36,7 +36,7 @@ PY
 
 # 2. upstream's extraction and node support generation, in the toolchain image
 docker build -q -f "$HERE/Dockerfile.extract" -t lethe-libpg-query-extract:1 "$HERE" >/dev/null
-docker run --rm -v "$SRC:/src" -v "$PG_TARBALL:/pg.tar.bz2:ro" -v "$HERE/extract.sh:/extract.sh:ro" -w /src lethe-libpg-query-extract:1 bash /extract.sh >"$WORK/extract-pg19.log" 2>&1 \
+docker run --rm -e LETHE_UID="$(id -u)" -e LETHE_GID="$(id -g)" -v "$SRC:/src" -v "$PG_TARBALL:/pg.tar.bz2:ro" -v "$HERE/extract.sh:/extract.sh:ro" -w /src lethe-libpg-query-extract:1 bash /extract.sh >"$WORK/extract-pg19.log" 2>&1 \
   || { tail -30 "$WORK/extract-pg19.log"; echo "extraction failed (full log: $WORK/extract-pg19.log)"; exit 1; }
 
 # 3. what PostgreSQL 19 needs changed in what was extracted
