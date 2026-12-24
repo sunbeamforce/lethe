@@ -25,6 +25,17 @@ When the model refuses (a) a total within 0.08 of a hundredth of a printing boun
 join-selectivity estimates of `m` round `a` differently, and (d) a unique inner key, the 130 non-unique, null-free designs it still prints are **all exact to the cent (0 wrong)**; with null outer keys 93 are tested
 and 2 are wrong (2%), a unique inner key 3 of 6. Roughly half of the plain designs are refused by these rules.
 
+## Fresh seeds (31 to 36, drawn after the refusal rules were fixed)
+
+Non-unique inner, no nulls: 171 printed, 1 wrong (0.6%); null outer keys: 150 printed, 0 wrong (2 of 243 over both seed sets); unique inner: 9 printed, 5 wrong. The one plain miss is an outer key set that lies wholly
+outside the inner list while the estimate says everything matches (`I=1500, nd=130, O=150`, total off by 0.19): the implementation will refuse an estimate that saturates without any matched common value.
+
+## Plans the server picks (120 random designs)
+
+`Hash Anti Join` 66%, `Hash Right Anti Join` 26% (small outer), `Nested Loop Anti Join` with an index on the inner key 7%, `Merge Right Anti Join` 2%. The right form hashes the outer rows
+(startup = outer pages + 0.0225 x outer rows, exact) and its run cost per inner row is about `0.00125 + 0.01 x O / nd_inner` for distinct outer keys (not a full model yet): exact printing of `Hash Anti Join` needs it,
+because the choice between the two is a cost comparison.
+
 ## Not settled
 
 * A unique inner key (the row estimate and the matched coefficient differ) and outer keys with nulls (2% wrong after the refusals) are not understood and stay refused.
