@@ -65,6 +65,8 @@ def main():
     rnd = random.Random(args.seed)
     m.start(args.image)
     bad = 0
+    tested = 0
+    row_bad = 0
     try:
         for n in range(args.points):
             i_rows = rnd.choice([300, 600, 900, 1500, 2500])
@@ -98,14 +100,16 @@ def main():
             scan = max(1.0, round_half_even(i_rows * bucket_fraction * 2.0 / (match_count + 1.0))) * 0.5
             matched_rows = round_half_even(unrounded)          # what the server charges the qualifier for: whole rows
             unmatched_rows = o_rows - matched_rows
-            total = startup + pages["o"] + 0.01 * o_rows + 0.0025 * o_rows + 0.0025 * (scan * matched_rows + 0.05 * unmatched_rows) + 0.01 * got
+            total = startup + pages["o"] + 0.01 * o_rows + 0.0025 * o_rows + 0.0025 * (scan * matched_rows + 0.05 * unmatched_rows) + 0.01 * round_half_even(o_rows - unrounded)
             costs_ok = abs(round(startup, 2) - node[1]) < 0.0051 and abs(round(total, 2) - node[2]) < 0.0051
             ok = got == node[3] and costs_ok
+            tested += 1
+            row_bad += 0 if got == node[3] else 1
             bad += 0 if ok else 1
             print("%s I=%4d nd=%3d  O=%4d commons=%3dx%d singles=%4d shift=%3d nulls=%.1f  rows server=%5d model=%5d  total server=%9.2f model=%9.2f" % ("ok " if ok else "BAD", i_rows, i_nd, o_rows, commons, reps, singles, shift, null_frac, node[3], got, node[2], total))
     finally:
         m.stop()
-    print("mismatches:", bad)
+    print("tested:", tested, "row mismatches:", row_bad, "row or cost mismatches:", bad)
 
 
 if __name__ == "__main__":
