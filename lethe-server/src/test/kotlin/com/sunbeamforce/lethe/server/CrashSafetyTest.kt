@@ -313,7 +313,7 @@ class DefaultCollationTest {
 
 /** The default collation against a real PostgreSQL 16 (glibc `en_US.utf8`): the file holds 360 strings in the order that server returned them (ORDER BY x, ties by byte order). */
 class CollationAgainstGlibcTest {
-    private val expected: List<String> = CollationAgainstGlibcTest::class.java.getResourceAsStream("/collation/glibc-en_US-order.txt")!!.readBytes().toString(Charsets.UTF_8).split("\n").dropLast(1)
+    private val expected: List<String> = CollationAgainstGlibcTest::class.java.getResourceAsStream("/collation/glibc-en_US-order.txt")!!.readBytes().toString(Charsets.UTF_8).split("\n").dropLast(1).map { it.removeSuffix("\r") }          // a Windows checkout may turn the line ends into CR LF
 
     private fun lethesOrder(c: Connection): List<String> {
         c.createStatement().use { it.execute("create table s (x text)") }

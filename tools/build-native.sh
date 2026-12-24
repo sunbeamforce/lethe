@@ -20,7 +20,15 @@ OUT="$ROOT/lethe-parser-native/native-libs/pg$MAJOR"
 SRC="$WORK/libpg_query-$TAG"
 mkdir -p "$WORK" "$OUT"
 BUILD_IMAGE="debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"   # pinned by digest: the Linux libraries are built in this image
-src() { [ -d "$SRC" ] || git clone -q --depth 1 --branch "$TAG" https://github.com/pganalyze/libpg_query.git "$SRC"; }
+src() {
+  [ -d "$SRC" ] || git clone -q --depth 1 --branch "$TAG" https://github.com/pganalyze/libpg_query.git "$SRC"
+  # the same one-line patch as tools/wasm/build-wasm.sh: the PL/pgSQL JSON of 16 and 17 leaves out the variable a RETURN names (`//WRITE_INT_FIELD(retvarno)` is
+  # commented out upstream); Lethe reads it, so both builds write it and the comparison tests see the same text
+  json="$SRC/src/pg_query_json_plpgsql.c"
+  if grep -q '//WRITE_INT_FIELD(retvarno);' "$json"; then
+    sed -i.bak 's#//WRITE_INT_FIELD(retvarno);#WRITE_INT_FIELD(retvarno, retvarno, retvarno);#' "$json" && rm -f "$json.bak"
+  fi
+}
 targets=("$@"); [ ${#targets[@]} -eq 0 ] && targets=(macos)
 for t in "${targets[@]}"; do
   case "$t" in

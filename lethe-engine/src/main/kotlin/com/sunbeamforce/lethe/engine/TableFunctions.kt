@@ -40,7 +40,7 @@ internal object TableFunctions {
         if (step == 0L) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "step size cannot equal zero")
         val out = ArrayList<Long>()
         var x = start
-        while (if (step > 0) x <= stop else x >= stop) { out += x; val n = x + step; if ((step > 0 && n < x) || (step < 0 && n > x)) break; x = n }
+        while (if (step > 0) x <= stop else x >= stop) { out += x; checkRows(out.size); val n = x + step; if ((step > 0 && n < x) || (step < 0 && n > x)) break; x = n }
         return out
     }
 
@@ -48,18 +48,38 @@ internal object TableFunctions {
         if (start !is PgNumeric.Finite || stop !is PgNumeric.Finite || step !is PgNumeric.Finite) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "start, stop and step size must be finite")
         if (step.value.signum() == 0) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "step size cannot equal zero")
         val out = ArrayList<Any?>(); var x = start.value
-        while (if (step.value.signum() > 0) x <= stop.value else x >= stop.value) { out += PgNumeric.Finite(x); x = x.add(step.value) }
+        while (if (step.value.signum() > 0) x <= stop.value else x >= stop.value) { out += PgNumeric.Finite(x); checkRows(out.size); x = x.add(step.value) }
         return out
     }
 
     private fun temporalSeries(start: Long, stop: Long, step: PgInterval, tz: Boolean, zone: java.time.ZoneId): List<Any?> {
         if (step.months == 0 && step.days == 0 && step.micros == 0L) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "step size cannot equal zero")
         val sign = if (step.months < 0 || step.days < 0 || step.micros < 0) -1 else 1
+        val endless = (sign > 0 && stop == PgTimestamp.INFINITY.micros && start != PgTimestamp.INFINITY.micros) ||
+            (sign < 0 && stop == PgTimestamp.NEG_INFINITY.micros && start != PgTimestamp.NEG_INFINITY.micros)
+        if (endless) {
+            throw PgException("54000", "generate_series up to infinity would return more rows than fit in memory")
+                .withDetail("Lethe builds the whole series before it applies LIMIT; use a finite end.")
+        }
         val out = ArrayList<Any?>(); var x = start
         while (if (sign > 0) x <= stop else x >= stop) {
             out += PgTimestamp(x)
+            checkRows(out.size)
             x = if (tz) DateTimeOps.addToInstant(x, step, zone) else DateTimeOps.addToLocal(x, step)
         }
         return out
     }
+
+    /**
+     * A series is built in memory (the server streams it), so one that would not fit is a program limit error at once, not an out-of-memory error after the
+     * heap has been filled: `select generate_series(timestamp, 'infinity', '1 month') limit 10` would otherwise take the connection and its neighbours down.
+     */
+    private fun checkRows(size: Int) {
+        if (size < MIN_ROWS || size < Runtime.getRuntime().maxMemory() / BYTES_PER_ROW) return
+        throw PgException("54000", "generate_series would return more rows than fit in memory")
+            .withDetail("Lethe builds the whole series before it applies LIMIT; use a smaller range.")
+    }
+
+    private const val MIN_ROWS = 1_000_000
+    private const val BYTES_PER_ROW = 100L
 }
