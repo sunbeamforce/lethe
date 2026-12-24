@@ -40,7 +40,13 @@ internal object TableFunctions {
         if (step == 0L) throw PgException(SqlState.INVALID_PARAMETER_VALUE, "step size cannot equal zero")
         val out = ArrayList<Long>()
         var x = start
-        while (if (step > 0) x <= stop else x >= stop) { out += x; checkRows(out.size); val n = x + step; if ((step > 0 && n < x) || (step < 0 && n > x)) break; x = n }
+        while (if (step > 0) x <= stop else x >= stop) {
+            out += x
+            checkRows(out.size)
+            val n = x + step
+            if ((step > 0 && n < x) || (step < 0 && n > x)) break
+            x = n
+        }
         return out
     }
 

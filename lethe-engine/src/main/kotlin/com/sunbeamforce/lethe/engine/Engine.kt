@@ -103,15 +103,25 @@ internal class EngineSession internal constructor(internal val engine: Engine) :
     }
     private val userTypeLookup: (String) -> PgType? = { n -> db.enumType(n) ?: db.domainType(n) ?: db.compositeType(n) ?: db.rangeTypeNamed(n) ?: (if (n == "citext" && db.extensions.containsKey("citext")) Citext else if (n == "hstore" && db.extensions.containsKey("hstore")) Hstore else if (db.extensions.containsKey("ltree")) when (n) { "ltree" -> LtreeType; "lquery" -> LqueryType; "ltxtquery" -> LtxtqueryType; else -> null } else null) }
     /** Makes this session the one whose statement runs on the current thread (for what it can see of uncommitted DDL and of user-defined types). */
-    /** `max_stack_depth` as bytes (`100kB`, `2MB`, or a bare number of kilobytes), and from it how many levels of JSON a text may nest (about 160 bytes of the server's stack each). */
+    /**
+     * `max_stack_depth` as bytes (`100kB`, `2MB`, or a bare number of kilobytes), and from it how many levels of JSON a text may nest
+     * (about 160 bytes of the server's stack each).
+     */
     private fun jsonNestingLimit(): Int {
         val text = (settings["max_stack_depth"] ?: "2MB").trim()
         val digits = text.takeWhile { it.isDigit() }.toLongOrNull() ?: return 13_000
-        val bytes = when (text.drop(digits.toString().length).trim().lowercase()) { "mb" -> digits * 1024 * 1024; "gb" -> digits * 1024 * 1024 * 1024; "b" -> digits; else -> digits * 1024 }
+        val bytes = when (text.drop(digits.toString().length).trim().lowercase()) {
+            "mb" -> digits * 1024 * 1024
+            "gb" -> digits * 1024 * 1024 * 1024
+            "b" -> digits
+            else -> digits * 1024
+        }
         return (bytes / 160).coerceIn(100L, 1_000_000L).toInt()
     }
 
-    private fun enter() { JsonReader.nestingLimit.set(jsonNestingLimit()); db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase)
+    private fun enter() {
+        JsonReader.nestingLimit.set(jsonNestingLimit())
+        db.viewer.set(this); TypeSupport.userTypes.set(userTypeLookup); PlScopes.session.set(this); TextCollation.resolver.set(collationBase)
         RegClass.resolver.set { n -> relationOid(n) }
         RegObjects.resolver.set { kind, text -> regObject(kind, text) }
         RegObjects.namer.set { kind, oid -> regName(kind, oid) }
